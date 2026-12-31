@@ -112,6 +112,14 @@ export const UI_TEXT: Record<
     deletedToast: string;
     movedToast: string;
     copiedToast: string;
+    highlightFullDay: string;
+    searchTitle: string;
+    searchPlaceholder: string;
+    keyEventsLabel: string;
+    keyEventsAll: string;
+    noSearchResults: string;
+    widgetTransparency: string;
+    widgetTransparencyDesc: string;
   }
 > = {
   jv: {
@@ -182,6 +190,14 @@ export const UI_TEXT: Record<
     deletedToast: 'Acara wis dibusek',
     movedToast: 'Acara dipindhah',
     copiedToast: 'Wis kasil diundhuh',
+    highlightFullDay: 'Sorot acara sedina penuh',
+    searchTitle: 'Golek Acara & Dina Penting',
+    searchPlaceholder: 'Golek acara, prei, utawa pasa...',
+    keyEventsLabel: 'Dina Penting',
+    keyEventsAll: 'Kabeh',
+    noSearchResults: 'Ora ana asil sing cocog.',
+    widgetTransparency: 'Transparansi Widget Wulan',
+    widgetTransparencyDesc: 'Setel bening latar widget layar ngarep supaya selaras karo wallpaper.',
   },
   id: {
     navCalendar: 'Kalender',
@@ -251,6 +267,14 @@ export const UI_TEXT: Record<
     deletedToast: 'Acara berhasil dihapus',
     movedToast: 'Acara berhasil dipindahkan',
     copiedToast: 'Berhasil diunduh',
+    highlightFullDay: 'Highlight full-day events',
+    searchTitle: 'Cari Acara & Momen Penting',
+    searchPlaceholder: 'Cari acara, libur nasional, atau puasa...',
+    keyEventsLabel: 'Key events',
+    keyEventsAll: 'Semua',
+    noSearchResults: 'Tidak ada jadwal yang cocok.',
+    widgetTransparency: 'Transparansi Widget Bulan',
+    widgetTransparencyDesc: 'Atur tingkat transparansi latar widget kalender bulanan agar menyatu dengan wallpaper.',
   },
   en: {
     navCalendar: 'Calendar',
@@ -320,5 +344,13 @@ export const UI_TEXT: Record<
     deletedToast: 'Event deleted',
     movedToast: 'Event rescheduled',
     copiedToast: 'Downloaded successfully',
+    highlightFullDay: 'Highlight full-day events',
+    searchTitle: 'Search Events & Key Dates',
+    searchPlaceholder: 'Search events, holidays, or fasting days...',
+    keyEventsLabel: 'Key events',
+    keyEventsAll: 'All',
+    noSearchResults: 'No matching events found.',
+    widgetTransparency: 'Month Widget Transparency',
+    widgetTransparencyDesc: 'Adjust the home-screen month widget backdrop opacity to blend with your wallpaper.',
   },
 };

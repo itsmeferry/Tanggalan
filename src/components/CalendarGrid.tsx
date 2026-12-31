@@ -9,6 +9,7 @@ export interface DisplayLayers {
   showHijriPasaran: boolean;
   showFastingDots: boolean;
   showHolidayLabels: boolean;
+  highlightFullDayEvents: boolean;
 }
 
 interface CalendarGridProps {
@@ -77,6 +78,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
   const pointerMovedRef = useRef(false);
+  const lastWheelRef = useRef<number>(0);
 
   const threeMonths = useMemo(() => {
     const prev = new Date(year, month - 1, 1);
@@ -127,18 +129,28 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     setDragOffsetPx(0);
   };
 
+  const handleWheel = (e: React.WheelEvent) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) < 28) return;
+    const now = Date.now();
+    if (now - lastWheelRef.current < 420) return;
+    lastWheelRef.current = now;
+    triggerHaptic('swipe', hapticsEnabled);
+    onChangeMonth(e.deltaX > 0 ? 1 : -1);
+  };
+
   return (
     <div
       className="t-pager-viewport"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onWheel={handleWheel}
     >
       <div
         className="t-pager-track"
         style={{
           transform: `translate3d(calc(-33.333333% + ${dragOffsetPx}px), 0, 0)`,
-          transition: isSwiping ? 'none' : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: isSwiping ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
         {threeMonths.map((m) => (
@@ -177,10 +189,15 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                   summary.hijri.fastingTags.length > 0 &&
                   !summary.hijri.isFastingProhibited;
 
+                const hasAllDayEvent = dayEvents.some((ev) => !ev.time);
+                const shouldShadeFullDay =
+                  layers.highlightFullDayEvents && (hasNational || hasCuti || hasAllDayEvent);
+
                 const classes = ['t-date-cell'];
                 if (!cell.isCurrentMonth) classes.push('is-outside');
                 if (hasNational) classes.push('is-holiday');
                 if (hasCuti) classes.push('is-cuti');
+                if (shouldShadeFullDay) classes.push('is-full-day-shaded');
                 if (cell.isSunday) classes.push('is-sunday');
                 if (isToday) classes.push('is-today');
                 if (isSelected) classes.push('is-selected');

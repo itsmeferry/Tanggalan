@@ -21,9 +21,11 @@ interface ThemesAndIconsViewProps {
   globalTheme: GlobalThemeId;
   activePalette: PaletteDefinition;
   selectedIconCode: string | null; // null = follow active theme/month
+  widgetOpacity: number; // 0..100
   hapticsEnabled: boolean;
   onSelectTheme: (id: GlobalThemeId) => void;
   onSelectIconCode: (code: string | null) => void;
+  onChangeWidgetOpacity: (opacity: number) => void;
   onToast: (msg: string) => void;
 }
 
@@ -32,9 +34,11 @@ export const ThemesAndIconsView: React.FC<ThemesAndIconsViewProps> = ({
   globalTheme,
   activePalette,
   selectedIconCode,
+  widgetOpacity,
   hapticsEnabled,
   onSelectTheme,
   onSelectIconCode,
+  onChangeWidgetOpacity,
   onToast,
 }) => {
   const t = UI_TEXT[lang];
@@ -253,6 +257,97 @@ export const ThemesAndIconsView: React.FC<ThemesAndIconsViewProps> = ({
               Ikuti tema otomatis
             </button>
           )}
+        </div>
+      </section>
+
+      {/* Month Widget Transparency Option (synced to native Glance WidgetPrefs) */}
+      <section className="t-card flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display font-bold text-lg">{t.widgetTransparency}</h2>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--t-on-surface-muted)' }}>
+              {t.widgetTransparencyDesc}
+            </p>
+          </div>
+          <span className="font-display font-bold text-sm tabular-nums" style={{ color: 'var(--t-primary)' }}>
+            {widgetOpacity}%
+          </span>
+        </div>
+
+        <div
+          className="rounded-3xl p-5 flex items-center justify-center"
+          style={{
+            background: `linear-gradient(135deg, ${activePalette.primaryContainer}, ${activePalette.tertiary}55, ${activePalette.primary}40)`,
+          }}
+        >
+          <div
+            className="w-full max-w-[320px] rounded-2xl p-4"
+            style={{
+              backgroundColor: `rgba(255, 255, 255, ${(widgetOpacity / 100).toFixed(2)})`,
+              color: '#0E1F24',
+              boxShadow: '0 8px 24px -14px rgba(0, 0, 0, 0.25)',
+            }}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-display font-extrabold text-xs" style={{ color: activePalette.primary }}>
+                JANUARI 2027
+              </span>
+              <span className="text-[11px] font-semibold opacity-70">Widget Bulan</span>
+            </div>
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold opacity-75 mb-1">
+              <span>M</span><span>S</span><span>S</span><span>R</span><span>K</span><span>J</span><span>S</span>
+            </div>
+            <div className="grid grid-cols-7 gap-1 text-center text-xs tabular-nums">
+              {[27, 28, 29, 30, 31, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n, i) => (
+                <span
+                  key={`${n}-${i}`}
+                  className="py-0.5 rounded-md"
+                  style={
+                    n === 5
+                      ? { backgroundColor: activePalette.primary, color: '#FFFFFF', fontWeight: 700 }
+                      : i < 5
+                      ? { opacity: 0.35 }
+                      : undefined
+                  }
+                >
+                  {n}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            aria-label={t.widgetTransparency}
+            value={widgetOpacity}
+            onChange={(e) => onChangeWidgetOpacity(Number(e.target.value))}
+            style={{ width: '100%', accentColor: 'var(--t-primary)' }}
+          />
+          <div className="flex flex-wrap gap-2">
+            {[
+              { label: 'Transparan (30%)', val: 30 },
+              { label: 'Semi (70%)', val: 70 },
+              { label: 'Solid (95%)', val: 95 },
+            ].map((preset) => (
+              <button
+                key={preset.val}
+                type="button"
+                className={`t-option-pill ${widgetOpacity === preset.val ? 'is-active-tonal' : ''}`}
+                style={{ minHeight: 36, padding: '5px 14px', fontSize: '0.78rem' }}
+                onClick={() => {
+                  triggerHaptic('tick', hapticsEnabled);
+                  onChangeWidgetOpacity(preset.val);
+                }}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
     </div>

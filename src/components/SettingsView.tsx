@@ -21,6 +21,7 @@ interface SettingsViewProps {
   globalTheme: GlobalThemeId;
   activePalette: PaletteDefinition;
   selectedIconCode: string | null;
+  widgetOpacity: number;
   hijriMethod: HijriMethod;
   hijriOffset: number;
   maghribRollover: boolean;
@@ -34,6 +35,7 @@ interface SettingsViewProps {
   onChangeRegion: (region: HolidayRegion) => void;
   onSelectTheme: (id: GlobalThemeId) => void;
   onSelectIconCode: (code: string | null) => void;
+  onChangeWidgetOpacity: (opacity: number) => void;
   onChangeHijriMethod: (m: HijriMethod) => void;
   onChangeHijriOffset: (offset: number) => void;
   onToggleMaghrib: () => void;
@@ -52,6 +54,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   globalTheme,
   activePalette,
   selectedIconCode,
+  widgetOpacity,
   hijriMethod,
   hijriOffset,
   maghribRollover,
@@ -65,6 +68,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onChangeRegion,
   onSelectTheme,
   onSelectIconCode,
+  onChangeWidgetOpacity,
   onChangeHijriMethod,
   onChangeHijriOffset,
   onToggleMaghrib,
@@ -245,6 +249,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <button
               type="button"
+              className={`t-option-pill justify-between w-full ${layers.highlightFullDayEvents ? 'is-active-tonal' : ''}`}
+              onClick={() => {
+                triggerHaptic('tick', hapticsEnabled);
+                onChangeLayers({
+                  ...layers,
+                  highlightFullDayEvents: !layers.highlightFullDayEvents,
+                });
+              }}
+            >
+              <span>{t.highlightFullDay}</span>
+              <span className="text-xs opacity-80">
+                {layers.highlightFullDayEvents ? 'Aktif' : 'Nonaktif'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               className={`t-option-pill justify-between w-full ${dailySummaryEnabled ? 'is-active-tonal' : ''}`}
               onClick={onToggleDailySummary}
             >
@@ -357,9 +378,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         globalTheme={globalTheme}
         activePalette={activePalette}
         selectedIconCode={selectedIconCode}
+        widgetOpacity={widgetOpacity}
         hapticsEnabled={hapticsEnabled}
         onSelectTheme={onSelectTheme}
         onSelectIconCode={onSelectIconCode}
+        onChangeWidgetOpacity={onChangeWidgetOpacity}
         onToast={onToast}
       />
     </div>

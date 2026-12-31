@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
+  Search,
   Settings,
   Sparkles,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import { HolidaysView } from './components/HolidaysView';
 import { IslamicNotesCard } from './components/IslamicNotesCard';
 import { QuickAddModal } from './components/QuickAddModal';
 import { RegionalMotif } from './components/RegionalMotif';
+import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio } from './components/SettingsView';
 import { YearOverviewView } from './components/YearOverviewView';
 import { formatDateKey, getHolidaysForDate, type HolidayRegion } from './data/holidays';
@@ -47,6 +49,7 @@ interface SavedPrefs {
   region: HolidayRegion;
   globalTheme: GlobalThemeId;
   selectedIconCode: string | null;
+  widgetOpacity: number;
   hijriMethod: HijriMethod;
   hijriOffset: number;
   maghribRollover: boolean;
@@ -62,6 +65,7 @@ const DEFAULT_PREFS: SavedPrefs = {
   region: 'ID',
   globalTheme: 'nusantara',
   selectedIconCode: null,
+  widgetOpacity: 92,
   hijriMethod: 'kemenag',
   hijriOffset: 0,
   maghribRollover: false,
@@ -73,6 +77,7 @@ const DEFAULT_PREFS: SavedPrefs = {
     showHijriPasaran: true,
     showFastingDots: true,
     showHolidayLabels: true,
+    highlightFullDayEvents: false,
   },
 };
 
@@ -105,6 +110,7 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState<Date>(today);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -264,11 +270,15 @@ export default function App() {
       if (e.key === 'Escape') {
         setEditorOpen(false);
         setMobileDetailOpen(false);
+        setSearchOpen(false);
         return;
       }
       if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === 'arrowleft') handleChangeMonth(-1);
+      if (e.key === '/') {
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (k === 'arrowleft') handleChangeMonth(-1);
       else if (k === 'arrowright') handleChangeMonth(1);
       else if (k === 't') handleJumpToday();
       else if (k === 'n') {
@@ -469,6 +479,17 @@ export default function App() {
                     >
                       <ChevronRight size={18} />
                     </button>
+                    <button
+                      type="button"
+                      className="t-icon-btn"
+                      aria-label={t.searchTitle}
+                      onClick={() => {
+                        triggerHaptic('tick', prefs.hapticsEnabled);
+                        setSearchOpen(true);
+                      }}
+                    >
+                      <Search size={18} />
+                    </button>
                     <span
                       className="text-xs font-medium ml-1 hidden sm:inline"
                       style={{ color: 'var(--t-on-surface-muted)' }}
@@ -618,6 +639,7 @@ export default function App() {
             globalTheme={prefs.globalTheme}
             activePalette={activePalette}
             selectedIconCode={prefs.selectedIconCode}
+            widgetOpacity={prefs.widgetOpacity}
             hijriMethod={prefs.hijriMethod}
             hijriOffset={prefs.hijriOffset}
             maghribRollover={prefs.maghribRollover}
@@ -649,6 +671,9 @@ export default function App() {
               setPrefs((p) => ({ ...p, selectedIconCode: code }));
               showToast(code ? `Ikon palet ${code} aktif` : 'Ikon mengikuti tema otomatis');
             }}
+            onChangeWidgetOpacity={(widgetOpacity) =>
+              setPrefs((p) => ({ ...p, widgetOpacity }))
+            }
             onChangeHijriMethod={(hijriMethod) => setPrefs((p) => ({ ...p, hijriMethod }))}
             onChangeHijriOffset={(hijriOffset) => setPrefs((p) => ({ ...p, hijriOffset }))}
             onToggleMaghrib={() =>
@@ -742,6 +767,22 @@ export default function App() {
             />
           </div>
         </div>
+      )}
+
+      {/* Search Modal with "Key events" pill row */}
+      {searchOpen && (
+        <SearchModal
+          year={viewYear}
+          lang={prefs.lang}
+          region={prefs.region}
+          hijriMethod={prefs.hijriMethod}
+          hijriOffset={prefs.hijriOffset}
+          maghribRollover={prefs.maghribRollover}
+          events={events}
+          hapticsEnabled={prefs.hapticsEnabled}
+          onJumpToDate={handleJumpToDate}
+          onClose={() => setSearchOpen(false)}
+        />
       )}
 
       {/* S05 Event Editor Modal (Create & Edit) */}

@@ -156,22 +156,46 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
   assert.ok(gradle.includes('versionName = "0.0.1-alpha"'));
-  assert.ok(gradle.includes('versionCode = 2'));
+  assert.ok(gradle.includes('versionCode = 3'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   assert.ok(settingsSrc.includes("const APP_VERSION_NAME = '0.0.1-alpha'"));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
 
-  // Verify Tanggalan Android adaptive & monochrome launcher icons are present
+  // Verify Tanggalan Android adaptive, monochrome, splash & 31 live daily icons are present
   for (const rel of [
     'android-native/app/src/main/res/values/ic_launcher_background.xml',
     'android-native/app/src/main/res/drawable/ic_launcher_foreground.xml',
     'android-native/app/src/main/res/drawable/ic_launcher_monochrome.xml',
+    'android-native/app/src/main/res/drawable/ic_launcher_background.png',
+    'android-native/app/src/main/res/drawable/splash.xml',
     'android-native/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
     'android-native/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml',
     'android-native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+    'android-native/app/src/main/res/mipmap-xxxhdpi/ic_launcher_background.png',
+    'android-native/app/src/main/java/com/tanggalan/fsw/DynamicDateIconManager.kt',
+    'android-native/app/src/main/java/com/tanggalan/fsw/DateIconReceiver.kt',
+    'android-native/app/src/main/java/com/tanggalan/fsw/DateIconMidnightWorker.kt',
   ]) {
-    assert.ok(fs.existsSync(path.resolve(rel)), `Missing icon resource: ${rel}`);
+    assert.ok(fs.existsSync(path.resolve(rel)), `Missing resource: ${rel}`);
   }
+  for (let d = 1; d <= 31; d++) {
+    const dd = String(d).padStart(2, '0');
+    assert.ok(
+      fs.existsSync(path.resolve(`android-native/app/src/main/res/drawable/ic_day_${dd}.xml`)),
+      `Missing ic_day_${dd}.xml`
+    );
+    assert.ok(
+      fs.existsSync(
+        path.resolve(`android-native/app/src/main/res/mipmap-anydpi-v26/ic_launcher_day_${dd}.xml`)
+      ),
+      `Missing ic_launcher_day_${dd}.xml`
+    );
+  }
+  const manifest = fs.readFileSync(
+    path.resolve('android-native/app/src/main/AndroidManifest.xml'),
+    'utf8'
+  );
+  assert.equal((manifest.match(/<activity-alias/g) || []).length, 31);
 });

@@ -43,88 +43,163 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Replace default Capacitor icons with Tanggalan master icon
+      - name: Purge ALL Capacitor default icons/splashes & copy Tanggalan master + 31 live daily icons
         run: |
           rm -f android/app/src/main/res/mipmap-*/ic_launcher*
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
-          rm -f android/app/src/main/res/drawable*/ic_launcher*.xml
+          rm -f android/app/src/main/res/drawable*/ic_launcher*
+          rm -f android/app/src/main/res/drawable*/splash*
           mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable android/app/src/main/res/values
           cp -rf android-native/app/src/main/res/mipmap-* android/app/src/main/res/
           cp -rf android-native/app/src/main/res/drawable/* android/app/src/main/res/drawable/
           cp -rf android-native/app/src/main/res/values/ic_launcher_background.xml android/app/src/main/res/values/ic_launcher_background.xml
-          echo "Installed Tanggalan launcher icon resources:"
-          find android/app/src/main/res -name 'ic_launcher*' | sort
+          echo "Installed Tanggalan icon count:"
+          find android/app/src/main/res -name 'ic_launcher*' -o -name 'ic_day_*' -o -name 'splash*' | wc -l
 
-      - name: Apply safe R8 config, ProGuard rules, and versioning
+      - name: Install DynamicDateIconManager Java sources & WorkManager dependency
+        run: |
+          mkdir -p android/app/src/main/java/com/tanggalan/fsw
+          cp -f android-native/capacitor-java/com/tanggalan/fsw/*.java android/app/src/main/java/com/tanggalan/fsw/
+          python3 - <<'PY'
+          p = "android/app/build.gradle"
+          with open(p, "r", encoding="utf-8") as f:
+              txt = f.read()
+          if "androidx.work:work-runtime" not in txt:
+              target = "dependencies {"
+              assert target in txt, "dependencies block not found in android/app/build.gradle"
+              txt = txt.replace(
+                  target,
+                  target + '\n    implementation "androidx.work:work-runtime:2.10.0"',
+                  1
+              )
+              with open(p, "w", encoding="utf-8") as f:
+                  f.write(txt)
+          print("Injected androidx.work:work-runtime:2.10.0")
+          PY
+
+      - name: Apply safe R8 config, ProGuard rules, and versioning (versionCode 3)
         run: |
           cp android-native/gradle.properties android/gradle.properties
           cp android-native/proguard-rules.pro android/app/proguard-rules.pro
-          sed -i 's/versionCode [0-9]\+/versionCode 2/' android/app/build.gradle || true
+          sed -i 's/versionCode [0-9]\+/versionCode 3/' android/app/build.gradle || true
           sed -i 's/versionName "[^"]*"/versionName "0.0.1-alpha"/' android/app/build.gradle || true
           sed -i 's/shrinkResources true/shrinkResources false/' android/app/build.gradle || true
           grep -n -E 'versionCode|versionName|shrinkResources|minifyEnabled' android/app/build.gradle || true
           grep -n -E 'compileSdk|targetSdk|minSdk' android/variables.gradle android/app/build.gradle || true
 
-      - name: Validate AndroidManifest.xml and icon resources
+      - name: Patch & validate AndroidManifest.xml (31 daily icon aliases + DateIconReceiver)
         run: |
           python3 - <<'PY'
-          import os, sys, xml.etree.ElementTree as ET
+          import os, xml.etree.ElementTree as ET
+
+          ANDROID_NS = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", ANDROID_NS)
+          ns = f"{{{ANDROID_NS}}}"
 
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           res_root = "android/app/src/main/res"
-          ns = "{http://schemas.android.com/apk/res/android}"
 
           tree = ET.parse(manifest_path)
           root = tree.getroot()
+
+          # Ensure RECEIVE_BOOT_COMPLETED permission exists
+          perms = {p.get(f"{ns}name") for p in root.findall("uses-permission")}
+          if "android.permission.RECEIVE_BOOT_COMPLETED" not in perms:
+              perm = ET.Element("uses-permission", {f"{ns}name": "android.permission.RECEIVE_BOOT_COMPLETED"})
+              root.insert(0, perm)
+
           app = root.find("application")
           assert app is not None, "Missing <application> element"
+          app.set(f"{ns}icon", "@mipmap/ic_launcher")
+          app.set(f"{ns}roundIcon", "@mipmap/ic_launcher_round")
 
-          activities = app.findall("activity")
           main_activity = None
-          for act in activities:
+          for act in app.findall("activity"):
               name = act.get(f"{ns}name", "")
               if name.endswith(".MainActivity") or name == "MainActivity":
                   main_activity = act
                   break
-          assert main_activity is not None, "MainActivity not found in AndroidManifest.xml"
-          assert main_activity.get(f"{ns}exported") == "true", "MainActivity must have android:exported=\"true\""
+          assert main_activity is not None, "MainActivity not found"
+          main_name = main_activity.get(f"{ns}name")
+          main_activity.set(f"{ns}exported", "true")
 
-          def has_main_launcher(elem):
-              for flt in elem.findall("intent-filter"):
-                  has_main = any(a.get(f"{ns}name") == "android.intent.action.MAIN" for a in flt.findall("action"))
-                  has_launcher = any(c.get(f"{ns}name") == "android.intent.category.LAUNCHER" for c in flt.findall("category"))
-                  if has_main and has_launcher:
-                      return True
-              return False
+          def is_main_launcher(flt):
+              has_main = any(a.get(f"{ns}name") == "android.intent.action.MAIN" for a in flt.findall("action"))
+              has_launcher = any(c.get(f"{ns}name") == "android.intent.category.LAUNCHER" for c in flt.findall("category"))
+              return has_main and has_launcher
 
-          enabled_launchers = []
-          if main_activity.get(f"{ns}enabled", "true") != "false" and has_main_launcher(main_activity):
-              enabled_launchers.append(main_activity.get(f"{ns}name"))
+          # Remove MAIN/LAUNCHER directly from MainActivity so only .DayIcon01 starts enabled
+          for flt in list(main_activity.findall("intent-filter")):
+              if is_main_launcher(flt):
+                  main_activity.remove(flt)
 
-          for alias in app.findall("activity-alias"):
-              target = alias.get(f"{ns}targetActivity", "")
-              assert target == main_activity.get(f"{ns}name"), f"Alias {alias.get(f'{ns}name')} targets {target}, expected {main_activity.get(f'{ns}name')}"
-              if alias.get(f"{ns}enabled", "true") != "false" and has_main_launcher(alias):
-                  enabled_launchers.append(alias.get(f"{ns}name"))
+          # Remove any previously injected aliases/DateIconReceiver to stay idempotent
+          for elem in list(app.findall("activity-alias")):
+              if elem.get(f"{ns}name", "").startswith(".DayIcon"):
+                  app.remove(elem)
+          for elem in list(app.findall("receiver")):
+              if elem.get(f"{ns}name", "") == ".DateIconReceiver":
+                  app.remove(elem)
 
-          print("Enabled MAIN/LAUNCHER entries:", enabled_launchers)
-          assert len(enabled_launchers) == 1, f"Expected exactly 1 enabled MAIN/LAUNCHER entry, found {len(enabled_launchers)}: {enabled_launchers}"
+          # Add 31 daily activity-alias entries (.DayIcon01 enabled, .DayIcon02..31 disabled)
+          for day in range(1, 32):
+              dd = f"{day:02d}"
+              alias = ET.SubElement(app, "activity-alias", {
+                  f"{ns}name": f".DayIcon{dd}",
+                  f"{ns}enabled": "true" if day == 1 else "false",
+                  f"{ns}exported": "true",
+                  f"{ns}icon": f"@mipmap/ic_launcher_day_{dd}",
+                  f"{ns}roundIcon": f"@mipmap/ic_launcher_day_{dd}",
+                  f"{ns}label": "@string/app_name",
+                  f"{ns}targetActivity": main_name,
+              })
+              flt = ET.SubElement(alias, "intent-filter")
+              ET.SubElement(flt, "action", {f"{ns}name": "android.intent.action.MAIN"})
+              ET.SubElement(flt, "category", {f"{ns}name": "android.intent.category.LAUNCHER"})
 
-          required_files = [
-              "mipmap-anydpi-v26/ic_launcher.xml",
-              "mipmap-anydpi-v26/ic_launcher_round.xml",
-              "drawable/ic_launcher_foreground.xml",
-              "drawable/ic_launcher_monochrome.xml",
-              "values/ic_launcher_background.xml",
-              "mipmap-mdpi/ic_launcher.png",
-              "mipmap-hdpi/ic_launcher.png",
-              "mipmap-xhdpi/ic_launcher.png",
-              "mipmap-xxhdpi/ic_launcher.png",
-              "mipmap-xxxhdpi/ic_launcher.png",
-          ]
-          missing = [p for p in required_files if not os.path.isfile(os.path.join(res_root, p))]
-          assert not missing, f"Missing required launcher icon resources: {missing}"
-          print("AndroidManifest.xml and Tanggalan icon resources validated successfully.")
+          # Add DateIconReceiver for DATE/TIME/TIMEZONE/BOOT changes
+          recv = ET.SubElement(app, "receiver", {
+              f"{ns}name": ".DateIconReceiver",
+              f"{ns}exported": "true",
+          })
+          rflt = ET.SubElement(recv, "intent-filter")
+          for act_name in [
+              "android.intent.action.DATE_CHANGED",
+              "android.intent.action.TIME_CHANGED",
+              "android.intent.action.TIMEZONE_CHANGED",
+              "android.intent.action.BOOT_COMPLETED",
+          ]:
+              ET.SubElement(rflt, "action", {f"{ns}name": act_name})
+
+          ET.indent(tree, space="    ")
+          tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+
+          # Re-parse & validate strictly
+          vtree = ET.parse(manifest_path)
+          vapp = vtree.getroot().find("application")
+          aliases = vapp.findall("activity-alias")
+          assert len(aliases) == 31, f"Expected 31 aliases, found {len(aliases)}"
+          enabled = []
+          for act in vapp.findall("activity") + aliases:
+              if act.get(f"{ns}enabled", "true") != "false" and any(is_main_launcher(f) for f in act.findall("intent-filter")):
+                  enabled.append(act.get(f"{ns}name"))
+          print("Enabled MAIN/LAUNCHER entries:", enabled)
+          assert enabled == [".DayIcon01"], f"Expected only ['.DayIcon01'] enabled, got {enabled}"
+
+          for d in range(1, 32):
+              dd = f"{d:02d}"
+              for p in [
+                  f"drawable/ic_day_{dd}.xml",
+                  f"drawable/ic_day_{dd}_mono.xml",
+                  f"mipmap-anydpi-v26/ic_launcher_day_{dd}.xml",
+              ]:
+                  assert os.path.isfile(os.path.join(res_root, p)), f"Missing {p}"
+
+          for dens in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"]:
+              for fname in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png", "ic_launcher_background.png"]:
+                  assert os.path.isfile(os.path.join(res_root, dens, fname)), f"Missing {dens}/{fname}"
+
+          print("AndroidManifest.xml, 31 daily icon aliases, and ALL legacy mipmap PNGs validated.")
           PY
 
       - name: Prepare signing keystore (secret or installable fallback)
@@ -161,7 +236,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Zipalign, sign (v1+v2+v3), and verify APK
+      - name: Zipalign, sign (v1+v2+v3), verify signature & aapt2 badging
         env:
           KEYSTORE_MODE: ${{ steps.keystore.outputs.mode }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -178,7 +253,6 @@ jobs:
             echo "ERROR: No APK found under android/app/build/outputs/apk/release"
             exit 1
           fi
-          echo "Input APK: $APK_IN"
 
           "$BUILD_TOOLS/zipalign" -p -f 4 "$APK_IN" aligned.apk
 
@@ -211,8 +285,8 @@ jobs:
           echo "=== Verifying APK signature (v1 + v2 + v3) ==="
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs Tanggalan-0.0.1-alpha.apk
 
-          echo "=== Inspecting packaged icons ==="
-          unzip -l Tanggalan-0.0.1-alpha.apk | grep -E 'res/.*ic_launcher|AndroidManifest.xml' | head -n 30
+          echo "=== Inspecting aapt2 dump badging ==="
+          "$BUILD_TOOLS/aapt2" dump badging Tanggalan-0.0.1-alpha.apk | grep -E "^package:|^application:|^application-label|^application-icon|^launchable-activity"
 
           sha256sum Tanggalan-0.0.1-alpha.apk > Tanggalan-0.0.1-alpha.apk.sha256
           cat Tanggalan-0.0.1-alpha.apk.sha256

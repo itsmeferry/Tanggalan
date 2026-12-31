@@ -294,7 +294,7 @@ body {
   }
 }
 
-/* Rounded-Square Squircle Date Cells (strictly NO blur on cells) */
+/* Open, borderless One UI month grid cells (strictly NO blur on cells) */
 .t-date-cell {
   position: relative;
   display: flex;
@@ -305,14 +305,17 @@ body {
   aspect-ratio: 1 / 0.94;
   border-radius: var(--t-radius-cell);
   padding: 6px 2px 5px;
-  background-color: var(--t-surface);
+  background-color: transparent;
   color: var(--t-on-surface);
   border: none;
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   contain: layout style paint;
-  transition: transform 140ms var(--t-ease-expressive), background-color 180ms ease;
+  transition:
+    transform 150ms var(--t-ease-expressive),
+    background-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
 @media (min-width: 640px) {
@@ -344,21 +347,26 @@ body {
 }
 
 .t-date-cell.is-outside {
-  opacity: 0.34;
+  opacity: 0.3;
   background-color: transparent;
 }
 
-.t-date-cell.is-holiday {
+/* Optional full-day event shading (OFF by default so busy days stay calm) */
+.t-date-cell.is-full-day-shaded:not(.is-selected) {
+  background-color: var(--t-surface-tonal);
+}
+
+.t-date-cell.is-holiday.is-full-day-shaded:not(.is-selected) {
   background-color: var(--t-holiday-chip);
+}
+
+.t-date-cell.is-cuti.is-full-day-shaded:not(.is-selected) {
+  background-color: var(--t-cuti-chip);
 }
 
 .t-date-cell.is-holiday .t-cell-greg {
   color: var(--t-holiday-ink);
   font-weight: 800;
-}
-
-.t-date-cell.is-cuti {
-  background-color: var(--t-cuti-chip);
 }
 
 .t-date-cell.is-cuti .t-cell-greg {
@@ -371,10 +379,12 @@ body {
   font-weight: 800;
 }
 
+/* Only selected date carries a crisp rounded-rectangle highlight */
 .t-date-cell.is-selected {
   background-color: var(--t-primary);
   color: var(--t-on-primary);
-  box-shadow: 0 8px 20px -8px var(--t-shadow-tint);
+  border-radius: 18px;
+  box-shadow: 0 10px 22px -10px var(--t-shadow-tint);
 }
 
 .t-date-cell.is-selected .t-cell-greg,
@@ -383,13 +393,14 @@ body {
   opacity: 1;
 }
 
-.t-date-cell.is-today:not(.is-selected) {
-  background-color: var(--t-primary-container);
-}
-
+/* Today uses a calm rounded pill accent on its numeral without boxing the cell */
 .t-date-cell.is-today:not(.is-selected) .t-cell-greg {
+  background-color: var(--t-primary-container);
   color: var(--t-on-primary-container);
   font-weight: 800;
+  border-radius: 9999px;
+  padding: 2px 9px;
+  margin-top: -2px;
 }
 
 .t-date-cell.is-drag-over {
