@@ -2,44 +2,34 @@
 
 **Every Month, a New Mood. Every Day, Connected.**
 
-Tanggalan adalah aplikasi kalender **offline-first** berbasis **Material 3 Expressive** dengan tema bulanan Nusantara yang dinamis, kalender lengkap **Masehi / Hijriah / Jawa**, daftar libur nasional & cuti bersama Indonesia 2027 (SKB 3 Menteri), kalkulator tanggal & selamatan, serta paket **14 ikon aplikasi adaptif**.
-
-<svg xmlns="http://www.w3.org/2000/svg" width="340" height="88" viewBox="0 0 340 88" role="img" aria-label="Arsitektur Tanggalan">
-  <rect x="2" y="4" width="100" height="80" rx="18" fill="#CCF4F3"/>
-  <text x="52" y="40" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#006A6A">UI M3</text>
-  <text x="52" y="56" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#0E1F24">3-Month Pager</text>
-  <path d="M106 44 H118" stroke="#006A6A" stroke-width="2" stroke-linecap="round"/>
-  <rect x="120" y="4" width="100" height="80" rx="18" fill="#DBEAFE"/>
-  <text x="170" y="40" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#1E40AF">Engines</text>
-  <text x="170" y="56" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111827">Hijri · Jawa · SKB</text>
-  <path d="M224 44 H236" stroke="#1E40AF" stroke-width="2" stroke-linecap="round"/>
-  <rect x="238" y="4" width="100" height="80" rx="18" fill="#FEF3C7"/>
-  <text x="288" y="40" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#92400E">Offline</text>
-  <text x="288" y="56" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#22180E">PWA · .ics · PNG</text>
-</svg>
+- **Play Store Title:** `Tanggalan: Multi-Calendar`
+- **Short Description:** `Dynamic Material 3 calendar with monthly themes, Hijri, Javanese & holidays.`
+- **Version:** `0.0.1-alpha` (offline-first, zero login, zero ads, zero tracking SDKs, zero external API keys)
 
 ## Fitur Utama
 
-- **Material 3 Expressive & Layered Dark Mode** — Mode gelap diturunkan dari hue palet bulanan (bukan hitam pekat `#000000`), tipografi `Plus Jakarta Sans` + `DM Sans` dengan angka tabular, dan sel tanggal berbentuk *squircle*.
-- **Zero-Lag 3-Month Pager** — Hanya 3 bulan aktif yang di-mount (sebelumnya, aktif, berikutnya) dengan aturan `contain: layout style paint`, tanpa `backdrop-filter` pada sel tanggal, dan transisi warna ~360ms.
-- **Libur Nasional & Cuti Bersama 2027 (SKB 3 Menteri)** — Lengkap dengan rekomendasi otomatis *Long Weekend 2027* dan saran cuti jembatan.
-- **Kalender Hijriah Lengkap** — Default **Kemenag RI**, dapat diganti ke **KHGT / Muhammadiyah**, **Urfi**, **Aboge**, atau **Asapon**, koreksi manual **±1 / ±2 hari**, opsi pergantian hari saat **Maghrib**, penanda *sidang isbat*, **4 Bulan Haram**, puasa sunnah (*Senin–Kamis, Ayyamul Bidh, Tasu'a–Asyura, Arafah, Syawal*), serta larangan puasa Hari Tasyrik.
-- **Kalender Jawa Lengkap** — **Pasaran**, **Neptu Hari & Weton**, **12 Sasi** + catatan budaya, **Windu**, **30 Wuku**, **Wewaran**, **Pancasuda**, **Pranata Mangsa**, pengulangan acara **selapan (35 hari)**, dan **kalkulator selamatan (3–1000 hari)**.
-- **Produktivitas Offline** — Tambah cepat alami (bahasa Indonesia / Jawa / Inggris), drag-and-drop pindah jadwal, impor/ekspor `.ics`, ekspor kartu ringkasan PNG siap kirim ke WhatsApp, dan instalasi PWA (`autoUpdate`).
-- **Bahasa Tanpa Bendera & UI Bersih** — Urutan bahasa daerah di atas nasional (`Basa Jawa`, `Bahasa Indonesia`, `English`) tanpa bendera negara, serta pilihan aktif *checklist-free* tanpa border tipis.
-- **Paket 14 Ikon Adaptif** — Menggunakan vektor master `rx="280"` squircle dengan lapisan `<monochrome>` Android 17 dan panduan zona aman 60%.
+- **Dynamic Expanding Pill Bottom Navbar (5 Destinasi) + Detached FAB `+`**:
+  1. **Calendar (`S01`)**: Kalender bulanan *squircle* 3-month pager + kartu **Catatan Penting Hari Islam** (4 Bulan Haram, Sidang Isbat, Ayyamul Bidh, puasa Senin–Kamis, Arafah, Asyura, Syawal, larangan Hari Tasyrik).
+  2. **Year (`S02`)**: Ikhtisar 12 bulan dengan mini-grid, aksen palet bulanan, dan penanda libur.
+  3. **Holidays (`S04`)**: Daftar libur & *Long Weekend* dengan region switcher **`ID`**, **`MY`**, **`SG`** (`ID`: 18 Libur Nasional + 8 Cuti Bersama SKB 3 Menteri 2027).
+  4. **Tools (`S06`)**: Selisih tanggal, tambah/kurang hari, hari kerja, **kalkulator usia**, **cek weton & kecocokan neptu**, dan **kalkulator selamatan (3–1000 hari)**.
+  5. **Settings (`S08` + `S07`)**: Bahasa bebas bendera (`Basa Jawa`, `Bahasa Indonesia`, `English`), wilayah libur, metode Hijriah (`Kemenag RI`, `KHGT`, `Urfi`, `Aboge`, `Asapon`, koreksi `-2..+2`, `Maghrib +1`), notifikasi ringkasan pagi, backup `.ics`, dan **Theme & 14-Icon Studio (`S07`)**.
+- **Event Editor (`S05`)**: Create & Edit acara lokal, validasi judul wajib isi, aksen emoji, pengulangan **`Selapan (35 hari)`**, drag-and-drop pindah jadwal, dan modal konfirmasi hapus (`confirmDelete`).
+- **Offline Typography & Glass Discipline**: Font `Plus Jakarta Sans` dan `DM Sans` dibundel lokal di `public/fonts/` (tanpa CDN). `backdrop-filter: blur(18px)` hanya diterapkan pada kelas `.floating-blur` (header, pill navbar, FAB, dan modal).
+- **Export**: Canvas PNG (**Light & Dark**) siap kirim WhatsApp dan ekspor/impor `.ics`.
+- **Android 17 Native Companion (`android-native/`)**: Skema Room/SQLite, `WorkManager`/`AlarmManager` (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`), widget **Jetpack Glance** Home & Lock Screen, 14 `<activity-alias>` ikon launcher dinamis, serta konfigurasi R8 aman (`android.enableR8.fullMode=false`, `isShrinkResources=false`).
 
 ## 14 Palet Tema Dinamis
 
-| Kode | Palet / Bulan | Primary | Container | Secondary | Tertiary | Surface | On Surface |
+| Kode | Palet | Primary | Container | Secondary | Tertiary | Surface | On Surface |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `00` | Default Teal | `#006A6A` | `#CCF4F3` | `#D97706` | `#F59E0B` | `#F2FBFB` | `#0E1F24` |
-| `01` | Jan · Jawa Timur / Malang | `#1E40AF` | `#DBEAFE` | `#F59E0B` | `#0EA5E9` | `#F4F7FF` | `#111827` |
+| `01` | Jan · Jawa Timur | `#1E40AF` | `#DBEAFE` | `#F59E0B` | `#0EA5E9` | `#F4F7FF` | `#111827` |
 | `02` | Feb · Sumatera Barat | `#9F1239` | `#FFE4E6` | `#CA8A04` | `#BE123C` | `#FFF5F6` | `#1F1215` |
 | `03` | Mar · Bali | `#0F766E` | `#CCFBF1` | `#EA580C` | `#D97706` | `#F2FBF9` | `#10201E` |
-| `04` | Apr · Jawa Tengah & DIY | `#78350F` | `#FEF3C7` | `#B45309` | `#0D9488` | `#FCF8F2` | `#231910` |
-| `05` | Mei · Kalimantan / Dayak | `#166534` | `#DCFCE7` | `#DC2626` | `#EAB308` | `#F3FAF5` | `#122017` |
-| `06` | Jun · DKI Jakarta / Betawi | `#C2410C` | `#FFEDD5` | `#0284C7` | `#FACC15` | `#FFF7F2` | `#24140D` |
+| `04` | Apr · Jawa Tengah | `#78350F` | `#FEF3C7` | `#B45309` | `#0D9488` | `#FCF8F2` | `#231910` |
+| `05` | Mei · Kalimantan | `#166534` | `#DCFCE7` | `#DC2626` | `#EAB308` | `#F3FAF5` | `#122017` |
+| `06` | Jun · DKI Jakarta | `#C2410C` | `#FFEDD5` | `#0284C7` | `#FACC15` | `#FFF7F2` | `#24140D` |
 | `07` | Jul · Sulawesi Selatan | `#1D4ED8` | `#DBEAFE` | `#B91C1C` | `#D97706` | `#F3F6FF` | `#111827` |
 | `08` | Agu · Kemerdekaan RI | `#B91C1C` | `#FEE2E2` | `#E11D48` | `#F59E0B` | `#FFF5F5` | `#1F1111` |
 | `09` | Sep · NTT | `#92400E` | `#FEF3C7` | `#1E3A8A` | `#D97706` | `#FDF7F0` | `#22180E` |
@@ -48,7 +38,7 @@ Tanggalan adalah aplikasi kalender **offline-first** berbasis **Material 3 Expre
 | `12` | Des · Papua | `#065F46` | `#D1FAE5` | `#D97706` | `#BE123C` | `#F2FAF6` | `#0E1F18` |
 | `13` | Extra · Burgundy | `#800020` | `#FCE4EC` | `#B45309` | `#D97706` | `#FDF2F5` | `#1F0A10` |
 
-## Pengembangan & Build Web / PWA
+## Verifikasi & Build
 
 ```bash
 npm install
@@ -57,34 +47,11 @@ npm run test
 npm run build
 ```
 
-## Build APK Android (`com.tanggalan.fsw`) via Capacitor
+## Versioning & Build Android (`com.tanggalan.fsw`)
 
-1. Tambahkan proyek Android dan sinkronkan hasil build `dist/`:
-   ```bash
-   npx cap add android
-   npx cap sync android
-   ```
-2. Konfigurasi keamanan R8 pada `android/gradle.properties` dan `android/app/build.gradle`:
-   ```properties
-   android.enableR8.fullMode=false
-   ```
-   ```groovy
-   buildTypes {
-     release {
-       minifyEnabled true
-       shrinkResources false
-       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-     }
-   }
-   ```
-3. Tambahkan aturan `-keep` pada `proguard-rules.pro`:
-   ```proguard
-   -keep class com.getcapacitor.** { *; }
-   -keep class androidx.work.** { *; }
-   -keep class androidx.startup.Initializer { *; }
-   ```
-4. Daftarkan `<activity-alias>` untuk 14 ikon adaptif (`00`–`13`) di `AndroidManifest.xml` agar ikon launcher mengikuti tema aktif lewat `PackageManager.setComponentEnabledSetting()`.
-5. Build APK rilis yang ditandatangani:
-   ```bash
-   cd android && ./gradlew assembleRelease
-   ```
+Lihat aturan rilis resmi dan terkunci di [`VERSIONING.md`](./VERSIONING.md).
+
+- Rilis awal: `versionName = "0.0.1-alpha"` dan `versionCode = 1` (strictly `+1` per APK/AAB).
+- **Aturan UI:** Hanya `versionName` yang ditampilkan di dalam UI aplikasi; `versionCode` disembunyikan (hanya dicatat di Gradle, `CHANGELOG.md`, dan GitHub Releases).
+- Progresi: Alpha `0.0.1-alpha`–`0.0.9-alpha` → Beta `0.1.0-beta`–`0.9.0-beta` → RC `1.0.1-rc`–`1.0.9-rc` → Stable `1.1.0+` (rollover kustom `0..10`; `.10` wajib sebelum naik minor/major).
+- Seluruh konfigurasi R8 aman (`android.enableR8.fullMode=false`, `isShrinkResources=false`, ProGuard `-keep`) dan sumber native Android 17 tersedia di folder `android-native/`.

@@ -2,16 +2,19 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
-## [1.0.0] - 2026-12-31
+## [0.0.1-alpha] - 2026-12-31
+
+- **`versionName`:** `0.0.1-alpha` | **`versionCode`:** `1` (see [`VERSIONING.md`](./VERSIONING.md))
 
 ### Added
-- **Material 3 Expressive UI & Dynamic Color Engine**: 6 global theme modes (`Nusantara`, `Material You`, `Harmoni Tropis`, `Monokrom Zen`, `Pastel Ringan`, `Burgundy`), layered hue-derived dark mode, `Plus Jakarta Sans` + `DM Sans` typography with tabular numerals, and rounded-square squircle date cells.
-- **14 Adaptive Palettes & Master Launcher Icons**: Exact `rx="280"` squircle master SVG vector, Android 17 `<monochrome>` cutout mask layer, adaptive mask shape switcher (`Squircle`, `Circle`, `Rounded`), 60% safe-zone guide, SVG downloads, and live browser favicon sync.
-- **3-Month Virtualized Swipeable Pager**: Only previous, current, and next months are mounted at once with pure CSS layout rules, `contain: layout style paint`, and tactile micro-haptics.
-- **Indonesian Holidays & Cuti Bersama 2027 (SKB 3 Menteri)**: Complete 2027 national holidays and collective leave dates plus automatic long weekend and bridge leave recommendations.
-- **Complete Hijri Calendar**: `Kemenag RI` (default), `KHGT / Muhammadiyah`, `Urfi`, `Aboge`, and `Asapon` methods, manual `±1 / ±2` day offset, sunset (Maghrib) rollover toggle, *sidang isbat* markers, 4 Sacred Months, automated Islamic events, sunnah fasting tags, and Hari Tasyrik restrictions.
-- **Complete Javanese Calendar**: Daily `Pasaran`, `Neptu Hari` / `Neptu Weton`, `12 Sasi` with cultural notes, `Windu`, `30 Wuku`, `Wewaran`, `Pancasuda`, and `Pranata Mangsa`.
-- **Productivity & Calculators**: Day Detail panel/bottom sheet with Shio, Zodiac, ISO week, day-of-year, and days remaining; Date Difference, Add/Subtract Days, Working Days (with Saturday/Sunday/Holiday/Cuti exclusions), and Selamatan Memorial Calculator (3 to 1000 days).
-- **Offline Events & Exports**: Local `localStorage` debounced persistence, **Selapan (35-day)** repeat support, offline natural-language quick add, drag-and-drop rescheduling, `.ics` import/export, and 1080×1350 WhatsApp PNG summary card export.
-- **Localization & Adaptive Shell**: Flag-free regional-first language selector (`Basa Jawa`, `Bahasa Indonesia`, `English`), checklist-free borderless selection UI, adaptive desktop split ratios (`50:50`, `70:30`, `90:10`), keyboard shortcuts, and PWA `autoUpdate` service worker with install prompt.
-- **Automated Verification**: Added `tests/calendar.test.ts` validating holidays, Hijri Kemenag alignment, Javanese Weton, 14 palettes/icons, calculators, Selapan recurrence, and natural-language parsing.
+- **Locked `VERSIONING.md`**: Official release channel progression (Alpha `0.0.1-alpha`–`0.0.9-alpha`, Beta `0.1.0-beta`–`0.9.0-beta`, RC `1.0.1-rc`–`1.0.9-rc`, Stable `1.1.0+` with custom `0..10` rollover), strict `+1` `versionCode` rule, and UI visibility rule (`versionName` only in app UI).
+- **Dynamic Expanding Pill Bottom Navbar (5 destinations) + Detached FAB `+`**: Dark floating pill dock with `env(safe-area-inset-bottom)`, shared `.floating-blur` (`backdrop-filter: blur(18px)`), outline inactive icons, expanded active capsule with label, and detached floating `+` action button.
+- **New Screens**:
+  - `S02` **Year Overview** (12-month mini-grids with palette dots and click-to-jump).
+  - `S04` **Holidays & Long Weekends** with switchable **`ID` / `MY` / `SG`** regions (Indonesia 2027 exact 18 National Holidays + 8 Cuti Bersama).
+  - **`Catatan Penting Hari Islam` Card** on `S01` surfacing 4 Bulan Haram, Sidang Isbat badges, Ayyamul Bidh, Monday–Thursday fasting counts, Arafah, Asyura, Syawal, and Tasyrik prohibitions.
+- **Offline Bundled Fonts**: `Plus Jakarta Sans` and `DM Sans` `.woff2` bundled locally under `public/fonts/` with zero CDN dependency.
+- **Upgraded Event Editor (`S05`) & Calculators (`S06`)**: Create/Edit mode, non-empty validation, emoji/accent selector, accessible `confirmDelete` modal, Light & Dark Canvas PNG card exports, **Age Calculator**, and **Cek Weton & Kecocokan Neptu**.
+- **Settings (`S08`) & Embedded Theme/Icon Studio (`S07`)**: Holiday region switcher, morning daily summary notification toggle, embedded 14-palette theme & adaptive launcher icon studio, displaying `versionName` only (`0.0.1-alpha`).
+- **Android 17 Native Companion (`android-native/`)**: Room/SQLite event DB, `WorkManager` daily summary worker + `AlarmManager` exact reminders, Jetpack Glance Home & Lock Screen widgets, 14 `<activity-alias>` launcher icons, safe R8/ProGuard rules, and `versionCode = 1`.
+- **Automated QA Tests**: Added WCAG 2.1 AA contrast validation across all 14 palettes (Light & Dark), SKB 18+8 verification, MY/SG region check, offline font check, zero duplicate HTML ID scan, and `VERSIONING.md` / `versionCode` UI-hidden verification.

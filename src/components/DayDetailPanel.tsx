@@ -1,6 +1,6 @@
-import React from 'react';
-import { CalendarPlus, Download, Image as ImageIcon, Trash2, X } from 'lucide-react';
-import { getHolidaysForDate } from '../data/holidays';
+import React, { useState } from 'react';
+import { CalendarPlus, Download, Image as ImageIcon, Pencil, Trash2, X } from 'lucide-react';
+import { getHolidaysForDate, type HolidayRegion } from '../data/holidays';
 import { MONTH_NAMES, UI_TEXT, WEEKDAY_FULL, type LangCode } from '../data/i18n';
 import type { PaletteDefinition } from '../data/palettes';
 import type { DaySummary } from '../lib/calendarMath';
@@ -16,9 +16,11 @@ interface DayDetailPanelProps {
   summary: DaySummary;
   palette: PaletteDefinition;
   lang: LangCode;
+  region: HolidayRegion;
   events: CalendarEvent[];
   hapticsEnabled: boolean;
   onAddEvent: () => void;
+  onEditEvent: (ev: CalendarEvent) => void;
   onDeleteEvent: (id: string) => void;
   onClose?: () => void;
   onToast: (msg: string) => void;
@@ -28,9 +30,11 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
   summary,
   palette,
   lang,
+  region,
   events,
   hapticsEnabled,
   onAddEvent,
+  onEditEvent,
   onDeleteEvent,
   onClose,
   onToast,
@@ -38,16 +42,18 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
   const t = UI_TEXT[lang];
   const monthName = MONTH_NAMES[lang][summary.date.getMonth()];
   const weekday = WEEKDAY_FULL[lang][summary.date.getDay()];
-  const holidays = getHolidaysForDate(summary.dateKey);
+  const holidays = getHolidaysForDate(summary.dateKey, region);
+  const [confirmDeleteEv, setConfirmDeleteEv] = useState<CalendarEvent | null>(null);
 
-  const handlePngExport = () => {
+  const handlePngExport = (mode: 'light' | 'dark') => {
     triggerHaptic('confirm', hapticsEnabled);
     exportWhatsAppCardPng(
       summary,
       palette,
       holidays.map((h) => h.name),
       events,
-      monthName
+      monthName,
+      mode
     );
     onToast(t.copiedToast);
   };
@@ -60,7 +66,6 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div>
           <p
@@ -90,18 +95,12 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
         </div>
 
         {onClose && (
-          <button
-            type="button"
-            className="t-icon-btn"
-            aria-label="Tutup"
-            onClick={onClose}
-          >
+          <button type="button" className="t-icon-btn" aria-label="Tutup" onClick={onClose}>
             <X size={18} />
           </button>
         )}
       </div>
 
-      {/* Holidays & Islamic Markers */}
       {(holidays.length > 0 ||
         summary.hijri.events.length > 0 ||
         summary.hijri.fastingTags.length > 0 ||
@@ -119,7 +118,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
               }}
             >
               <div className="text-xs font-semibold">
-                {h.type === 'national' ? t.holidays : t.cutiBersama}
+                {h.type === 'national' ? t.holidays : t.cutiBersama} · {h.region}
               </div>
               <div className="font-display font-bold text-sm mt-0.5">{h.name}</div>
               {h.note && <div className="text-xs mt-0.5 opacity-85">{h.note}</div>}
@@ -172,7 +171,6 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
         </div>
       )}
 
-      {/* 2x2 Dual Calendar & Astrology Grid */}
       <div className="grid grid-cols-2 gap-3">
         <div className="t-card-tonal">
           <div className="text-xs font-medium" style={{ color: 'var(--t-on-surface-muted)' }}>
@@ -221,7 +219,6 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
         </div>
       </div>
 
-      {/* Cultural Notes, Pancasuda & Pranata Mangsa */}
       <div className="t-card-tonal flex flex-col gap-2">
         <div>
           <div className="text-xs font-semibold" style={{ color: 'var(--t-primary)' }}>
@@ -253,7 +250,6 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
         </div>
       </div>
 
-      {/* Local Events List (draggable across calendar dates on desktop) */}
       <div>
         <div className="flex items-center justify-between mb-2">
           <h3 className="font-display font-bold text-sm">{t.events}</h3>
@@ -287,7 +283,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
                     triggerHaptic('longPress', hapticsEnabled);
                     e.dataTransfer.setData('text/plain', ev.id);
                   }}
-                  className="t-card-tonal flex items-start justify-between gap-3 cursor-grab active:cursor-grabbing"
+                  className="t-card-tonal flex items-start justify-between gap-2 cursor-grab active:cursor-grabbing"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold" style={{ color: meta.color }}>
@@ -304,6 +300,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
                         .join(' · ')}
                     </div>
                     <div className="font-display font-semibold text-sm mt-0.5 truncate">
+                      {ev.emoji ? `${ev.emoji} ` : ''}
                       {ev.title}
                     </div>
                     {ev.notes && (
@@ -315,15 +312,26 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
                       </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className="t-icon-btn"
-                    style={{ minWidth: 36, minHeight: 36 }}
-                    aria-label={t.delete}
-                    onClick={() => onDeleteEvent(ev.id)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      className="t-icon-btn"
+                      style={{ minWidth: 34, minHeight: 34 }}
+                      aria-label={t.editEvent}
+                      onClick={() => onEditEvent(ev)}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="t-icon-btn"
+                      style={{ minWidth: 34, minHeight: 34 }}
+                      aria-label={t.delete}
+                      onClick={() => setConfirmDeleteEv(ev)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -331,19 +339,83 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
         )}
       </div>
 
-      {/* Actions */}
+      {/* Light & Dark Canvas PNG + .ics exports */}
       <div className="flex flex-wrap gap-2 pt-1">
-        <button type="button" className="t-btn-primary flex-1" onClick={handlePngExport}>
-          <ImageIcon size={16} />
-          {t.exportPng}
+        <button
+          type="button"
+          className="t-option-pill is-active-tonal flex-1"
+          style={{ fontSize: '0.78rem', padding: '8px 12px' }}
+          onClick={() => handlePngExport('light')}
+        >
+          <ImageIcon size={15} />
+          {t.exportPngLight}
+        </button>
+        <button
+          type="button"
+          className="t-option-pill flex-1"
+          style={{ fontSize: '0.78rem', padding: '8px 12px' }}
+          onClick={() => handlePngExport('dark')}
+        >
+          <ImageIcon size={15} />
+          {t.exportPngDark}
         </button>
         {events.length > 0 && (
-          <button type="button" className="t-option-pill" onClick={handleSingleIcs}>
+          <button
+            type="button"
+            className="t-option-pill w-full"
+            style={{ fontSize: '0.8rem' }}
+            onClick={handleSingleIcs}
+          >
             <Download size={15} />
             {t.exportIcs}
           </button>
         )}
       </div>
+
+      {/* Accessible confirmDelete modal (no window.confirm) */}
+      {confirmDeleteEv && (
+        <div
+          className="t-sheet-backdrop floating-blur is-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.confirmDeleteTitle}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmDeleteEv(null);
+          }}
+        >
+          <div className="t-sheet-panel flex flex-col gap-4" style={{ maxWidth: 420 }}>
+            <div>
+              <h3 className="font-display font-bold text-lg">{t.confirmDeleteTitle}</h3>
+              <p className="text-sm mt-1" style={{ color: 'var(--t-on-surface-muted)' }}>
+                {t.confirmDeleteBody}
+              </p>
+              <div className="t-card-tonal mt-3 text-sm font-semibold">
+                {confirmDeleteEv.emoji ? `${confirmDeleteEv.emoji} ` : ''}
+                {confirmDeleteEv.title}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="t-option-pill"
+                onClick={() => setConfirmDeleteEv(null)}
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                className="t-btn-danger"
+                onClick={() => {
+                  onDeleteEvent(confirmDeleteEv.id);
+                  setConfirmDeleteEv(null);
+                }}
+              >
+                {t.delete}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

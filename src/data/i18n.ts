@@ -46,11 +46,13 @@ export const UI_TEXT: Record<
   LangCode,
   {
     navCalendar: string;
-    navCalc: string;
-    navThemes: string;
+    navYear: string;
+    navHolidays: string;
+    navTools: string;
     navSettings: string;
     today: string;
     addEvent: string;
+    editEvent: string;
     holidays: string;
     cutiBersama: string;
     events: string;
@@ -59,7 +61,10 @@ export const UI_TEXT: Record<
     save: string;
     cancel: string;
     delete: string;
-    exportPng: string;
+    confirmDeleteTitle: string;
+    confirmDeleteBody: string;
+    exportPngLight: string;
+    exportPngDark: string;
     exportIcs: string;
     importIcs: string;
     weton: string;
@@ -79,8 +84,10 @@ export const UI_TEXT: Record<
     sacredMonth: string;
     sidangIsbat: string;
     culturalNote: string;
+    islamicNotesTitle: string;
     longWeekends: string;
     language: string;
+    region: string;
     hijriMethod: string;
     hijriOffset: string;
     maghribRollover: string;
@@ -88,6 +95,7 @@ export const UI_TEXT: Record<
     splitRatio: string;
     darkMode: string;
     haptics: string;
+    dailySummaryNotif: string;
     launcherIcons: string;
     monochromePreview: string;
     safeZone: string;
@@ -96,19 +104,25 @@ export const UI_TEXT: Record<
     addSubtract: string;
     workingDays: string;
     selamatanCalc: string;
+    ageCalc: string;
+    cekWeton: string;
     installApp: string;
     savedToast: string;
+    updatedToast: string;
+    deletedToast: string;
     movedToast: string;
     copiedToast: string;
   }
 > = {
   jv: {
-    navCalendar: 'Tanggalan',
-    navCalc: 'Etungan',
-    navThemes: 'Tema & Ikon',
+    navCalendar: 'Kalender',
+    navYear: 'Taun',
+    navHolidays: 'Prei',
+    navTools: 'Etung',
     navSettings: 'Setelan',
     today: 'Dina Iki',
     addEvent: 'Tambah Acara',
+    editEvent: 'Owah Acara',
     holidays: 'Dina Prei Nasional',
     cutiBersama: 'Cuti Bareng',
     events: 'Acara & Pangeling',
@@ -117,7 +131,10 @@ export const UI_TEXT: Record<
     save: 'Simpen',
     cancel: 'Wurung',
     delete: 'Busek',
-    exportPng: 'Kartu WhatsApp',
+    confirmDeleteTitle: 'Busek acara iki?',
+    confirmDeleteBody: 'Acara bakal ilang permanen saka panyimpenan lokal.',
+    exportPngLight: 'Kartu PNG Terang',
+    exportPngDark: 'Kartu PNG Peteng',
     exportIcs: 'Ekspor .ics',
     importIcs: 'Impor .ics',
     weton: 'Weton',
@@ -137,8 +154,10 @@ export const UI_TEXT: Record<
     sacredMonth: 'Sasi Haram',
     sidangIsbat: 'Ngenteni sidang isbat',
     culturalNote: 'Cathetan Budaya',
+    islamicNotesTitle: 'Cathetan Penting Dina Islam',
     longWeekends: 'Prei Dawa 2027',
     language: 'Basa',
+    region: 'Wilayah Prei',
     hijriMethod: 'Cara Etung Hijriah',
     hijriOffset: 'Koreksi Dina',
     maghribRollover: 'Ganti dina sawise Maghrib',
@@ -146,6 +165,7 @@ export const UI_TEXT: Record<
     splitRatio: 'Rasio Layar Amba',
     darkMode: 'Mode Peteng',
     haptics: 'Getar Alus',
+    dailySummaryNotif: 'Ringkesan saben esuk',
     launcherIcons: 'Ikon Aplikasi (14 Werna)',
     monochromePreview: 'Lapisan Monokrom',
     safeZone: 'Zona Aman 60%',
@@ -154,18 +174,24 @@ export const UI_TEXT: Record<
     addSubtract: 'Tambah / Kurang Dina',
     workingDays: 'Dina Kerja',
     selamatanCalc: 'Etungan Selamatan',
+    ageCalc: 'Etungan Umur',
+    cekWeton: 'Cek Weton & Jodoh',
     installApp: 'Pasang Aplikasi',
     savedToast: 'Acara wis kasimpen',
+    updatedToast: 'Acara wis diowahi',
+    deletedToast: 'Acara wis dibusek',
     movedToast: 'Acara dipindhah',
     copiedToast: 'Wis kasil diundhuh',
   },
   id: {
     navCalendar: 'Kalender',
-    navCalc: 'Kalkulator',
-    navThemes: 'Tema & Ikon',
-    navSettings: 'Pengaturan',
+    navYear: 'Tahun',
+    navHolidays: 'Libur',
+    navTools: 'Alat',
+    navSettings: 'Setelan',
     today: 'Hari Ini',
     addEvent: 'Tambah Acara',
+    editEvent: 'Edit Acara',
     holidays: 'Libur Nasional',
     cutiBersama: 'Cuti Bersama',
     events: 'Acara & Pengingat',
@@ -174,7 +200,10 @@ export const UI_TEXT: Record<
     save: 'Simpan',
     cancel: 'Batal',
     delete: 'Hapus',
-    exportPng: 'Kartu WhatsApp',
+    confirmDeleteTitle: 'Hapus acara ini?',
+    confirmDeleteBody: 'Acara akan dihapus permanen dari penyimpanan lokal perangkat.',
+    exportPngLight: 'Kartu PNG Terang',
+    exportPngDark: 'Kartu PNG Gelap',
     exportIcs: 'Ekspor .ics',
     importIcs: 'Impor .ics',
     weton: 'Weton',
@@ -194,8 +223,10 @@ export const UI_TEXT: Record<
     sacredMonth: 'Bulan Haram',
     sidangIsbat: 'Menunggu sidang isbat',
     culturalNote: 'Catatan Budaya',
-    longWeekends: 'Rekomendasi Long Weekend 2027',
+    islamicNotesTitle: 'Catatan Penting Hari Islam',
+    longWeekends: 'Rekomendasi Long Weekend',
     language: 'Bahasa',
+    region: 'Wilayah Hari Libur',
     hijriMethod: 'Metode Hitung Hijriah',
     hijriOffset: 'Koreksi Hari',
     maghribRollover: 'Ganti hari saat Maghrib',
@@ -203,6 +234,7 @@ export const UI_TEXT: Record<
     splitRatio: 'Rasio Layar Lebar',
     darkMode: 'Mode Gelap',
     haptics: 'Getar Mikro',
+    dailySummaryNotif: 'Ringkasan Harian Pagi',
     launcherIcons: 'Paket Ikon Dinamis (14 Warna)',
     monochromePreview: 'Lapisan Monokrom',
     safeZone: 'Zona Aman 60%',
@@ -211,18 +243,24 @@ export const UI_TEXT: Record<
     addSubtract: 'Tambah / Kurang Hari',
     workingDays: 'Hari Kerja',
     selamatanCalc: 'Kalkulator Selamatan',
+    ageCalc: 'Kalkulator Usia',
+    cekWeton: 'Cek Weton & Kecocokan',
     installApp: 'Pasang Aplikasi',
     savedToast: 'Acara berhasil disimpan',
+    updatedToast: 'Acara berhasil diperbarui',
+    deletedToast: 'Acara berhasil dihapus',
     movedToast: 'Acara berhasil dipindahkan',
     copiedToast: 'Berhasil diunduh',
   },
   en: {
     navCalendar: 'Calendar',
-    navCalc: 'Calculators',
-    navThemes: 'Themes & Icons',
+    navYear: 'Year',
+    navHolidays: 'Holidays',
+    navTools: 'Tools',
     navSettings: 'Settings',
     today: 'Today',
     addEvent: 'Add Event',
+    editEvent: 'Edit Event',
     holidays: 'Public Holiday',
     cutiBersama: 'Collective Leave',
     events: 'Events & Reminders',
@@ -231,7 +269,10 @@ export const UI_TEXT: Record<
     save: 'Save',
     cancel: 'Cancel',
     delete: 'Delete',
-    exportPng: 'WhatsApp Card',
+    confirmDeleteTitle: 'Delete this event?',
+    confirmDeleteBody: 'This event will be permanently removed from local storage.',
+    exportPngLight: 'PNG Card (Light)',
+    exportPngDark: 'PNG Card (Dark)',
     exportIcs: 'Export .ics',
     importIcs: 'Import .ics',
     weton: 'Weton',
@@ -251,8 +292,10 @@ export const UI_TEXT: Record<
     sacredMonth: 'Sacred Month',
     sidangIsbat: 'Awaiting sidang isbat',
     culturalNote: 'Cultural Note',
-    longWeekends: '2027 Long Weekends',
+    islamicNotesTitle: 'Catatan Penting Hari Islam',
+    longWeekends: 'Long Weekend Streaks',
     language: 'Language',
+    region: 'Holiday Region',
     hijriMethod: 'Hijri Calculation Method',
     hijriOffset: 'Day Offset',
     maghribRollover: 'Sunset (Maghrib) rollover',
@@ -260,6 +303,7 @@ export const UI_TEXT: Record<
     splitRatio: 'Desktop Split Ratio',
     darkMode: 'Dark Mode',
     haptics: 'Micro-Haptics',
+    dailySummaryNotif: 'Morning Daily Summary',
     launcherIcons: 'Dynamic Icon Pack (14 Colors)',
     monochromePreview: 'Monochrome Layer',
     safeZone: '60% Safe Zone',
@@ -268,8 +312,12 @@ export const UI_TEXT: Record<
     addSubtract: 'Add / Subtract Days',
     workingDays: 'Working Days',
     selamatanCalc: 'Selamatan Memorial',
+    ageCalc: 'Age Calculator',
+    cekWeton: 'Check Weton & Match',
     installApp: 'Install App',
     savedToast: 'Event saved',
+    updatedToast: 'Event updated',
+    deletedToast: 'Event deleted',
     movedToast: 'Event rescheduled',
     copiedToast: 'Downloaded successfully',
   },

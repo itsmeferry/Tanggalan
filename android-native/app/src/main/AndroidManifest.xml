@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.tanggalan.fsw">
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher_00"
+        android:label="Tanggalan"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Tanggalan">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:enableOnBackInvokedCallback="true" />
+
+        <!-- 14 Dynamic Adaptive Launcher Icon Aliases (00 Default Teal, 01-12 Nusantara, 13 Burgundy) -->
+        <activity-alias android:name=".LauncherIcon00" android:enabled="true"  android:exported="true" android:icon="@mipmap/ic_launcher_00" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon01" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_01" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon02" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_02" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon03" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_03" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon04" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_04" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon05" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_05" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon06" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_06" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon07" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_07" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon08" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_08" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon09" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_09" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon10" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_10" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon11" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_11" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon12" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_12" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherIcon13" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_13" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+
+        <!-- Jetpack Glance Home & Lock Screen Widgets -->
+        <receiver
+            android:name=".widgets.MonthlyCalendarWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/monthly_calendar_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.CountdownWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".notifications.EventReminderReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

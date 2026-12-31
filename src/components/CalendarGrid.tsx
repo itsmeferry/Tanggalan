@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { formatDateKey, getHolidaysForDate } from '../data/holidays';
+import { formatDateKey, getHolidaysForDate, type HolidayRegion } from '../data/holidays';
 import { WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { getDaySummary, type HijriMethod } from '../lib/calendarMath';
 import { getEventsForDate, type CalendarEvent } from '../lib/events';
@@ -17,6 +17,7 @@ interface CalendarGridProps {
   selectedDateKey: string;
   todayKey: string;
   lang: LangCode;
+  region: HolidayRegion;
   hijriMethod: HijriMethod;
   hijriOffset: number;
   maghribRollover: boolean;
@@ -37,10 +38,9 @@ interface CellItem {
 
 function buildMonthCells(year: number, month: number): CellItem[] {
   const first = new Date(year, month, 1);
-  const startDow = first.getDay(); // 0 = Sun
+  const startDow = first.getDay();
   const cells: CellItem[] = [];
   const cursor = new Date(year, month, 1 - startDow);
-  // Always 6 weeks = 42 cells so height stays stable across month swipes
   for (let i = 0; i < 42; i++) {
     const dt = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
     cells.push({
@@ -54,15 +54,13 @@ function buildMonthCells(year: number, month: number): CellItem[] {
   return cells;
 }
 
-/**
- * Zero-lag 3-month virtualized horizontal pager (keeps ONLY previous, current, next mounted).
- */
 export const CalendarGrid: React.FC<CalendarGridProps> = ({
   year,
   month,
   selectedDateKey,
   todayKey,
   lang,
+  region,
   hijriMethod,
   hijriOffset,
   maghribRollover,
@@ -80,7 +78,6 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const startYRef = useRef<number | null>(null);
   const pointerMovedRef = useRef(false);
 
-  // Pre-load cap: strictly 3 months mounted (prev, current, next)
   const threeMonths = useMemo(() => {
     const prev = new Date(year, month - 1, 1);
     const curr = new Date(year, month, 1);
@@ -106,7 +103,6 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     const dx = e.touches[0].clientX - startXRef.current;
     const dy = e.touches[0].clientY - startYRef.current;
     if (!pointerMovedRef.current && Math.abs(dy) > Math.abs(dx)) {
-      // Vertical scroll dominates; cancel horizontal swipe
       startXRef.current = null;
       setIsSwiping(false);
       setDragOffsetPx(0);
@@ -169,7 +165,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                   hijriOffset,
                   maghribRollover
                 );
-                const holidays = getHolidaysForDate(cell.dateKey);
+                const holidays = getHolidaysForDate(cell.dateKey, region);
                 const hasNational = holidays.some((h) => h.type === 'national');
                 const hasCuti = !hasNational && holidays.some((h) => h.type === 'cuti');
                 const dayEvents = getEventsForDate(events, cell.dateKey);

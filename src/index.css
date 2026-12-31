@@ -2,11 +2,28 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==========================================================================
-   Tanggalan Pure CSS Parity & Material 3 Expressive Design Tokens
-   All critical layout sizing, squircle cells, transitions & visibility rules
-   are written in pure CSS for zero-lag 60/120Hz WebView/PWA parity.
+   Offline Bundled Local Fonts (Plus Jakarta Sans + DM Sans)
+   Zero CDN required; crisp 100% offline parity inside PWA & Android WebView.
    ========================================================================== */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+}
 
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin.woff2") format("woff2");
+}
+
+/* ==========================================================================
+   Tanggalan Pure CSS Parity & Material 3 Expressive Design Tokens
+   ========================================================================== */
 :root {
   --t-primary: #006A6A;
   --t-primary-container: #CCF4F3;
@@ -19,7 +36,7 @@
   --t-surface-tonal: #E4F2F2;
   --t-surface-muted: #DCEAEA;
   --t-on-surface: #0E1F24;
-  --t-on-surface-muted: #4A6368;
+  --t-on-surface-muted: #42595E;
   --t-holiday-ink: #B91C1C;
   --t-holiday-chip: #FEE2E2;
   --t-cuti-ink: #9A3412;
@@ -28,16 +45,19 @@
   --t-fasting-chip: #CCFBF1;
   --t-divider: rgba(14, 31, 36, 0.08);
   --t-shadow-tint: rgba(0, 106, 106, 0.16);
-  --t-glass-bg: rgba(242, 251, 251, 0.84);
+  --t-glass-bg: rgba(242, 251, 251, 0.86);
+  --t-nav-dark-bg: rgba(18, 24, 30, 0.90);
+  --t-nav-capsule-bg: rgba(255, 255, 255, 0.18);
+  --t-nav-ink-muted: rgba(255, 255, 255, 0.72);
+  --t-nav-ink-active: #FFFFFF;
   --t-radius-cell: 16px;
   --t-radius-card: 24px;
   --t-radius-sheet: 28px;
   --t-font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --t-font-body: "DM Sans", system-ui, -apple-system, sans-serif;
   --t-ease-expressive: cubic-bezier(0.22, 1, 0.36, 1);
-  --t-duration-theme: 360ms;
+  --t-duration-theme: 350ms;
   --t-duration-morph: 300ms;
-  --t-nav-height: 68px;
 }
 
 *, *::before, *::after {
@@ -77,23 +97,12 @@ body {
   display: none !important;
 }
 
-/* Smooth Material 3 Expressive surface theme transition */
-.t-theme-transition {
-  transition:
-    background-color var(--t-duration-theme) ease,
-    color var(--t-duration-theme) ease,
-    box-shadow var(--t-duration-theme) ease,
-    transform 180ms var(--t-ease-expressive);
+/* Single shared frosted-glass utility (ONLY on header, pill navbar, FAB, and modals) */
+.floating-blur {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
-/* Frosted glass ONLY on sticky headers, floating toolbars, and modals/sheets */
-.t-glass {
-  background-color: var(--t-glass-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-/* Main shell & adaptive layout */
 .t-app-shell {
   min-height: 100vh;
   background-color: var(--t-surface);
@@ -111,14 +120,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 20px;
   padding: 0 20px;
+  background-color: var(--t-glass-bg);
   border-bottom: 1px solid var(--t-divider);
 }
 
 @media (min-width: 1024px) {
   .t-topbar {
-    height: 64px;
+    height: 62px;
     padding: 0 32px;
   }
 }
@@ -128,12 +138,12 @@ body {
   width: 100%;
   max-width: 1400px;
   margin: 0 auto;
-  padding: 16px 16px 96px;
+  padding: 16px 16px calc(138px + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 1024px) {
   .t-main-container {
-    padding: 24px 32px 48px;
+    padding: 22px 32px calc(118px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -148,15 +158,15 @@ body {
 @media (min-width: 1024px) {
   .t-split-grid.ratio-70-30 {
     grid-template-columns: minmax(0, 7fr) minmax(320px, 3.2fr);
-    gap: 28px;
+    gap: 26px;
   }
   .t-split-grid.ratio-50-50 {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 28px;
+    gap: 26px;
   }
   .t-split-grid.ratio-90-10 {
     grid-template-columns: minmax(0, 1fr) minmax(260px, 280px);
-    gap: 24px;
+    gap: 22px;
   }
 }
 
@@ -165,7 +175,7 @@ body {
   position: relative;
   border-radius: var(--t-radius-card);
   background-color: var(--t-surface-elevated);
-  padding: 20px 20px 18px;
+  padding: 18px 20px 16px;
   margin-bottom: 16px;
   overflow: hidden;
   box-shadow: 0 10px 28px -18px var(--t-shadow-tint);
@@ -174,13 +184,13 @@ body {
 
 @media (min-width: 640px) {
   .t-month-hero {
-    padding: 24px 28px 20px;
+    padding: 22px 26px 18px;
   }
 }
 
 .t-month-numeral {
   font-family: var(--t-font-display);
-  font-size: clamp(2.75rem, 6vw, 4.25rem);
+  font-size: clamp(2.65rem, 6vw, 4.1rem);
   font-weight: 800;
   line-height: 0.92;
   letter-spacing: -0.04em;
@@ -196,7 +206,7 @@ body {
   color: var(--t-on-primary-container);
   padding: 6px 18px;
   font-family: var(--t-font-display);
-  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
+  font-size: clamp(1.05rem, 2.2vw, 1.32rem);
   font-weight: 700;
   letter-spacing: -0.015em;
   box-shadow: 0 6px 18px -6px var(--t-shadow-tint);
@@ -255,7 +265,7 @@ body {
 
 @media (min-width: 640px) {
   .t-pager-slide {
-    padding: 18px 18px 22px;
+    padding: 18px 18px 20px;
   }
 }
 
@@ -291,10 +301,10 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  min-height: 62px;
+  min-height: 60px;
   aspect-ratio: 1 / 0.94;
   border-radius: var(--t-radius-cell);
-  padding: 6px 3px 5px;
+  padding: 6px 2px 5px;
   background-color: var(--t-surface);
   color: var(--t-on-surface);
   border: none;
@@ -307,7 +317,7 @@ body {
 
 @media (min-width: 640px) {
   .t-date-cell {
-    min-height: 76px;
+    min-height: 74px;
     padding: 9px 6px 8px;
     border-radius: 18px;
   }
@@ -315,7 +325,7 @@ body {
 
 @media (min-width: 1024px) {
   .t-date-cell {
-    min-height: 82px;
+    min-height: 80px;
     aspect-ratio: 1 / 0.88;
   }
 }
@@ -396,7 +406,7 @@ body {
 }
 
 .t-cell-sub {
-  font-size: clamp(0.58rem, 1.05vw, 0.7rem);
+  font-size: clamp(0.56rem, 1.05vw, 0.7rem);
   line-height: 1.1;
   font-weight: 500;
   color: var(--t-on-surface-muted);
@@ -407,7 +417,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Marker dots row inside date cell */
 .t-cell-markers {
   display: flex;
   align-items: center;
@@ -422,7 +431,7 @@ body {
   border-radius: 9999px;
 }
 
-/* Flat tonal surface cards (no nested card borders, no thick left accent bars) */
+/* Flat tonal surface cards (borderless, single elevation, zero blur) */
 .t-card {
   border-radius: var(--t-radius-card);
   background-color: var(--t-surface-elevated);
@@ -504,7 +513,6 @@ body {
   outline-offset: 2px;
 }
 
-/* Primary action button */
 .t-btn-primary {
   display: inline-flex;
   align-items: center;
@@ -534,49 +542,131 @@ body {
   transform: scale(0.96);
 }
 
-/* Floating Bottom Toolbar (Mobile, kept sleek to honor 15% sticky height cap) */
-.t-bottom-nav {
-  position: fixed;
-  bottom: 12px;
-  left: 12px;
-  right: 12px;
-  z-index: 40;
-  height: 58px;
-  border-radius: 9999px;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: center;
-  padding: 4px 6px;
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.22);
-}
-
-@media (min-width: 1024px) {
-  .t-bottom-nav {
-    display: none;
-  }
-}
-
-.t-bottom-nav-btn {
-  display: flex;
-  flex-direction: column;
+.t-btn-danger {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  height: 48px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 20px;
   border-radius: 9999px;
   border: none;
-  background: transparent;
-  color: var(--t-on-surface-muted);
-  font-size: 0.65rem;
+  background-color: #B91C1C;
+  color: #FFFFFF;
+  font-family: var(--t-font-display);
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 180ms ease, color 180ms ease;
 }
 
-.t-bottom-nav-btn.is-active {
-  background-color: var(--t-primary-container);
-  color: var(--t-on-primary-container);
+/* ==========================================================================
+   Dynamic Expanding Pill Bottom Navbar (5 items, dark pill container)
+   + Detached Floating '+' Action Button (FAB)
+   ========================================================================== */
+.t-pill-dock {
+  position: fixed;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 9999px;
+  background-color: var(--t-nav-dark-bg);
+  box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.36);
+  max-width: calc(100vw - 24px);
+}
+
+.t-pill-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  border: none;
+  background-color: transparent;
+  color: var(--t-nav-ink-muted);
+  font-family: var(--t-font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color 240ms var(--t-ease-expressive),
+    color 200ms ease,
+    padding 260ms var(--t-ease-expressive),
+    gap 260ms var(--t-ease-expressive),
+    transform 140ms var(--t-ease-expressive);
+}
+
+.t-pill-tab:hover {
+  color: var(--t-nav-ink-active);
+}
+
+.t-pill-tab:active {
+  transform: scale(0.94);
+}
+
+.t-pill-tab.is-active {
+  background-color: var(--t-nav-capsule-bg);
+  color: var(--t-nav-ink-active);
+  padding: 0 16px;
+  gap: 7px;
+}
+
+.t-pill-label {
+  display: none;
+}
+
+.t-pill-tab.is-active .t-pill-label {
+  display: inline;
+}
+
+/* Detached Floating '+' Action Button (FAB) above right side of pill dock */
+.t-detached-fab {
+  position: fixed;
+  right: 18px;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  z-index: 41;
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  border: none;
+  background-color: var(--t-primary);
+  color: var(--t-on-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 12px 28px -8px var(--t-shadow-tint), 0 4px 12px rgba(0, 0, 0, 0.2);
+  transition: transform 160ms var(--t-ease-expressive), background-color var(--t-duration-theme) ease;
+}
+
+@media (min-width: 1024px) {
+  .t-detached-fab {
+    right: 32px;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.t-detached-fab:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+
+.t-detached-fab:active {
+  transform: scale(0.93);
+}
+
+.t-detached-fab:focus-visible {
+  outline: 2px solid var(--t-on-surface);
+  outline-offset: 3px;
 }
 
 /* Bottom Sheet / Modal */
@@ -585,8 +675,6 @@ body {
   inset: 0;
   z-index: 50;
   background-color: rgba(10, 16, 20, 0.48);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -608,7 +696,7 @@ body {
   border-radius: 28px 28px 0 0;
   background-color: var(--t-surface-elevated);
   color: var(--t-on-surface);
-  padding: 12px 20px 28px;
+  padding: 12px 20px calc(28px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -10px 40px -12px rgba(0, 0, 0, 0.25);
   animation: tSlideUp var(--t-duration-morph) var(--t-ease-expressive);
 }
@@ -623,7 +711,7 @@ body {
 /* Checklist-free, borderless Toast popup */
 .t-toast {
   position: fixed;
-  bottom: 84px;
+  bottom: calc(146px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
@@ -640,7 +728,7 @@ body {
 
 @media (min-width: 1024px) {
   .t-toast {
-    bottom: 28px;
+    bottom: 84px;
   }
 }
 
@@ -661,6 +749,13 @@ body {
 
 .t-input:focus {
   box-shadow: 0 0 0 2px var(--t-primary);
+}
+
+/* Year Overview mini grid */
+.t-year-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
 }
 
 /* Adaptive Icon Mask Shapes */

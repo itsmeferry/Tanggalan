@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { formatDateKey, getLongWeekends, parseDateKey } from '../data/holidays';
+import { formatDateKey, getLongWeekends, parseDateKey, type HolidayRegion } from '../data/holidays';
 import { MONTH_NAMES, UI_TEXT, type LangCode } from '../data/i18n';
 import {
   addDays,
@@ -12,12 +12,25 @@ import {
 
 interface CalculatorsViewProps {
   lang: LangCode;
+  region: HolidayRegion;
   hijriMethod: HijriMethod;
   onJumpToDate: (date: Date) => void;
 }
 
+const JODOH_MEANINGS: { mod: number; name: string; desc: string }[] = [
+  { mod: 1, name: 'Pegat', desc: 'Perlu saling menjaga komunikasi dan kelapangan hati.' },
+  { mod: 2, name: 'Ratu', desc: 'Dihormati lingkungan, serasi, dan membawa wibawa.' },
+  { mod: 3, name: 'Jodoh', desc: 'Cocok lahir batin dan mampu saling melengkapi.' },
+  { mod: 4, name: 'Topo', desc: 'Di awal perlu kesabaran, kemudian memetik kebahagiaan.' },
+  { mod: 5, name: 'Tinari', desc: 'Mudah rezeki dan penuh kegembiraan bersama.' },
+  { mod: 6, name: 'Padu', desc: 'Dinamis; belajar mengalah memperkuat keharmonisan.' },
+  { mod: 7, name: 'Sujanan', desc: 'Perlu membangun kepercayaan dan keterbukaan.' },
+  { mod: 0, name: 'Pesthi', desc: 'Rukun, tenang, dan langgeng hingga usia senja.' },
+];
+
 export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
   lang,
+  region,
   hijriMethod,
   onJumpToDate,
 }) => {
@@ -35,6 +48,8 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
   const [exNat, setExNat] = useState(true);
   const [exCuti, setExCuti] = useState(true);
 
+  const [birthDate, setBirthDate] = useState('1992-08-17');
+  const [partnerDate, setPartnerDate] = useState('1995-05-12');
   const [selamatanBase, setSelamatanBase] = useState('2027-01-01');
 
   const daysDifference = useMemo(
@@ -64,55 +79,61 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
     [workStart, workEnd, exSat, exSun, exNat, exCuti]
   );
 
+  const ageAndWeton = useMemo(() => {
+    const bd = parseDateKey(birthDate);
+    const now = new Date();
+    let years = now.getFullYear() - bd.getFullYear();
+    let months = now.getMonth() - bd.getMonth();
+    let days = now.getDate() - bd.getDate();
+    if (days < 0) {
+      months -= 1;
+      const prevDays = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+      days += prevDays;
+    }
+    if (months < 0) {
+      years -= 1;
+      months += 12;
+    }
+    const nextBday = new Date(now.getFullYear(), bd.getMonth(), bd.getDate());
+    if (nextBday < now) nextBday.setFullYear(now.getFullYear() + 1);
+    const daysToNext = Math.max(0, diffDays(now, nextBday));
+
+    const sumA = getDaySummary(bd, hijriMethod);
+    const sumB = getDaySummary(parseDateKey(partnerDate), hijriMethod);
+    const totalNeptu = sumA.javanese.neptuTotal + sumB.javanese.neptuTotal;
+    const match = JODOH_MEANINGS.find((j) => j.mod === totalNeptu % 8) ?? JODOH_MEANINGS[0];
+
+    return { years: Math.max(0, years), months, days, daysToNext, sumA, sumB, totalNeptu, match };
+  }, [birthDate, partnerDate, hijriMethod]);
+
   const selamatanList = useMemo(
     () => calculateSelamatan(parseDateKey(selamatanBase), hijriMethod),
     [selamatanBase, hijriMethod]
   );
 
-  const longWeekends2027 = useMemo(() => getLongWeekends(2027), []);
+  const longWeekends2027 = useMemo(() => getLongWeekends(2027, region), [region]);
 
   const fmtShort = (d: Date) =>
     `${d.getDate()} ${MONTH_NAMES[lang][d.getMonth()]} ${d.getFullYear()}`;
 
   return (
     <div className="flex flex-col gap-6">
-      {/* 2x2 Flat UI Card Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Card 1: Date Difference */}
         <section className="t-card flex flex-col gap-4">
           <h2 className="font-display font-bold text-base">{t.dateDiff}</h2>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label
-                htmlFor="diff-start"
-                className="block text-xs font-medium mb-1"
-                style={{ color: 'var(--t-on-surface-muted)' }}
-              >
+              <label htmlFor="calc-diff-start" className="block text-xs font-medium mb-1" style={{ color: 'var(--t-on-surface-muted)' }}>
                 Mulai
               </label>
-              <input
-                id="diff-start"
-                type="date"
-                className="t-input tabular-nums"
-                value={diffStart}
-                onChange={(e) => setDiffStart(e.target.value)}
-              />
+              <input id="calc-diff-start" type="date" className="t-input tabular-nums" value={diffStart} onChange={(e) => setDiffStart(e.target.value)} />
             </div>
             <div>
-              <label
-                htmlFor="diff-end"
-                className="block text-xs font-medium mb-1"
-                style={{ color: 'var(--t-on-surface-muted)' }}
-              >
+              <label htmlFor="calc-diff-end" className="block text-xs font-medium mb-1" style={{ color: 'var(--t-on-surface-muted)' }}>
                 Sampai
               </label>
-              <input
-                id="diff-end"
-                type="date"
-                className="t-input tabular-nums"
-                value={diffEnd}
-                onChange={(e) => setDiffEnd(e.target.value)}
-              />
+              <input id="calc-diff-end" type="date" className="t-input tabular-nums" value={diffEnd} onChange={(e) => setDiffEnd(e.target.value)} />
             </div>
           </div>
           <div className="t-card-tonal flex items-baseline justify-between gap-3">
@@ -130,36 +151,16 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
           <h2 className="font-display font-bold text-base">{t.addSubtract}</h2>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label
-                htmlFor="add-base"
-                className="block text-xs font-medium mb-1"
-                style={{ color: 'var(--t-on-surface-muted)' }}
-              >
+              <label htmlFor="calc-add-base" className="block text-xs font-medium mb-1" style={{ color: 'var(--t-on-surface-muted)' }}>
                 Tanggal Awal
               </label>
-              <input
-                id="add-base"
-                type="date"
-                className="t-input tabular-nums"
-                value={addBase}
-                onChange={(e) => setAddBase(e.target.value)}
-              />
+              <input id="calc-add-base" type="date" className="t-input tabular-nums" value={addBase} onChange={(e) => setAddBase(e.target.value)} />
             </div>
             <div>
-              <label
-                htmlFor="add-delta"
-                className="block text-xs font-medium mb-1"
-                style={{ color: 'var(--t-on-surface-muted)' }}
-              >
+              <label htmlFor="calc-add-delta" className="block text-xs font-medium mb-1" style={{ color: 'var(--t-on-surface-muted)' }}>
                 Hari (+/-)
               </label>
-              <input
-                id="add-delta"
-                type="number"
-                className="t-input tabular-nums"
-                value={addDelta}
-                onChange={(e) => setAddDelta(Number(e.target.value))}
-              />
+              <input id="calc-add-delta" type="number" className="t-input tabular-nums" value={addDelta} onChange={(e) => setAddDelta(Number(e.target.value))} />
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -175,56 +176,74 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="t-card-tonal text-left cursor-pointer border-0 w-full"
-            onClick={() => onJumpToDate(addedDate)}
-          >
+          <button type="button" className="t-card-tonal text-left cursor-pointer border-0 w-full" onClick={() => onJumpToDate(addedDate)}>
             <div className="font-display font-bold text-lg tabular-nums" style={{ color: 'var(--t-primary)' }}>
               {fmtShort(addedDate)}
             </div>
             <div className="text-xs mt-0.5" style={{ color: 'var(--t-on-surface-muted)' }}>
-              {addedSummary.javanese.weton} · {addedSummary.hijri.day} {addedSummary.hijri.monthName}{' '}
-              {addedSummary.hijri.year}
+              {addedSummary.javanese.weton} · {addedSummary.hijri.day} {addedSummary.hijri.monthName} {addedSummary.hijri.year}
             </div>
           </button>
         </section>
 
-        {/* Card 3: Working Days Calculator */}
+        {/* Card 3: Age & Cek Weton / Jodoh Neptu */}
+        <section className="t-card flex flex-col gap-4">
+          <h2 className="font-display font-bold text-base">
+            {t.ageCalc} &amp; {t.cekWeton}
+          </h2>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="calc-birth" className="block text-xs font-medium mb-1" style={{ color: 'var(--t-on-surface-muted)' }}>
+                Tanggal Lahir
+              </label>
+              <input id="calc-birth" type="date" className="t-input tabular-nums" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="calc-partner" className="block text-xs font-medium mb-1" style={{ color: 'var(--t-on-surface-muted)' }}>
+                Pasangan (opsional)
+              </label>
+              <input id="calc-partner" type="date" className="t-input tabular-nums" value={partnerDate} onChange={(e) => setPartnerDate(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="t-card-tonal flex flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-display font-extrabold text-xl tabular-nums" style={{ color: 'var(--t-primary)' }}>
+                {ageAndWeton.years} thn {ageAndWeton.months} bln {ageAndWeton.days} hr
+              </span>
+              <span className="text-xs tabular-nums" style={{ color: 'var(--t-on-surface-muted)' }}>
+                Ultah {ageAndWeton.daysToNext} hr lagi
+              </span>
+            </div>
+            <div className="text-xs" style={{ color: 'var(--t-on-surface-muted)' }}>
+              Weton: <strong>{ageAndWeton.sumA.javanese.weton}</strong> (Neptu {ageAndWeton.sumA.javanese.neptuTotal}) · {ageAndWeton.sumA.shio} · {ageAndWeton.sumA.zodiac}
+            </div>
+          </div>
+
+          <div className="t-card-tonal flex flex-col gap-1" style={{ backgroundColor: 'var(--t-primary-container)', color: 'var(--t-on-primary-container)' }}>
+            <div className="text-xs font-semibold tabular-nums">
+              Kecocokan: {ageAndWeton.sumA.javanese.weton} + {ageAndWeton.sumB.javanese.weton} (Neptu {ageAndWeton.totalNeptu})
+            </div>
+            <div className="font-display font-bold text-sm">{ageAndWeton.match.name}</div>
+            <div className="text-xs opacity-85">{ageAndWeton.match.desc}</div>
+          </div>
+        </section>
+
+        {/* Card 4: Working Days Calculator */}
         <section className="t-card flex flex-col gap-4">
           <h2 className="font-display font-bold text-base">{t.workingDays}</h2>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label
-                htmlFor="work-start"
-                className="block text-xs font-medium mb-1"
-                style={{ color: 'var(--t-on-surface-muted)' }}
-              >
+              <label htmlFor="calc-work-start" className="block text-xs font-medium mb-1" style={{ color: 'var(--t-on-surface-muted)' }}>
                 Mulai
               </label>
-              <input
-                id="work-start"
-                type="date"
-                className="t-input tabular-nums"
-                value={workStart}
-                onChange={(e) => setWorkStart(e.target.value)}
-              />
+              <input id="calc-work-start" type="date" className="t-input tabular-nums" value={workStart} onChange={(e) => setWorkStart(e.target.value)} />
             </div>
             <div>
-              <label
-                htmlFor="work-end"
-                className="block text-xs font-medium mb-1"
-                style={{ color: 'var(--t-on-surface-muted)' }}
-              >
+              <label htmlFor="calc-work-end" className="block text-xs font-medium mb-1" style={{ color: 'var(--t-on-surface-muted)' }}>
                 Sampai
               </label>
-              <input
-                id="work-end"
-                type="date"
-                className="t-input tabular-nums"
-                value={workEnd}
-                onChange={(e) => setWorkEnd(e.target.value)}
-              />
+              <input id="calc-work-end" type="date" className="t-input tabular-nums" value={workEnd} onChange={(e) => setWorkEnd(e.target.value)} />
             </div>
           </div>
 
@@ -257,35 +276,34 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
           </div>
         </section>
 
-        {/* Card 4: Selamatan / Memorial Calculator */}
-        <section className="t-card flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-3">
+        {/* Card 5: Selamatan / Memorial Calculator */}
+        <section className="t-card flex flex-col gap-4 md:col-span-2">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
             <h2 className="font-display font-bold text-base">{t.selamatanCalc}</h2>
             <input
+              id="calc-selamatan-base"
               type="date"
               aria-label="Tanggal wafat / geblag"
               className="t-input tabular-nums"
-              style={{ maxWidth: 168 }}
+              style={{ maxWidth: 180 }}
               value={selamatanBase}
               onChange={(e) => setSelamatanBase(e.target.value)}
             />
           </div>
-          <div className="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {selamatanList.map((m) => (
               <button
                 key={m.label}
                 type="button"
-                className="t-card-tonal flex items-center justify-between gap-2 text-left border-0 cursor-pointer w-full"
+                className="t-card-tonal flex flex-col gap-1 text-left border-0 cursor-pointer w-full"
                 onClick={() => onJumpToDate(m.date)}
               >
-                <div className="min-w-0">
-                  <div className="font-display font-semibold text-sm">{m.label}</div>
-                  <div className="text-xs" style={{ color: 'var(--t-on-surface-muted)' }}>
-                    {m.weton} · {m.hijriText}
-                  </div>
-                </div>
-                <div className="text-xs font-semibold tabular-nums shrink-0" style={{ color: 'var(--t-primary)' }}>
+                <div className="text-xs font-semibold tabular-nums" style={{ color: 'var(--t-primary)' }}>
                   {fmtShort(m.date)}
+                </div>
+                <div className="font-display font-bold text-xs">{m.label}</div>
+                <div className="text-[11px]" style={{ color: 'var(--t-on-surface-muted)' }}>
+                  {m.weton} · {m.hijriText}
                 </div>
               </button>
             ))}
@@ -293,15 +311,11 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
         </section>
       </div>
 
-      {/* Long Weekend Recommendations 2027 */}
-      <section className="t-card flex flex-col gap-4">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="font-display font-bold text-lg">{t.longWeekends}</h2>
-          <span className="text-xs" style={{ color: 'var(--t-on-surface-muted)' }}>
-            SKB 3 Menteri No. 1205/2026
-          </span>
-        </div>
-
+      {/* Long Weekend summary strip */}
+      <section className="t-card flex flex-col gap-3">
+        <h2 className="font-display font-bold text-base">
+          {t.longWeekends} 2027 · Wilayah {region}
+        </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {longWeekends2027.map((lw, idx) => (
             <button
@@ -315,8 +329,7 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
                   {lw.days} Hari
                 </span>
                 <span className="text-xs font-medium tabular-nums" style={{ color: 'var(--t-on-surface-muted)' }}>
-                  {fmtShort(parseDateKey(lw.start)).replace(' 2027', '')} –{' '}
-                  {fmtShort(parseDateKey(lw.end)).replace(' 2027', '')}
+                  {fmtShort(parseDateKey(lw.start)).replace(' 2027', '')} – {fmtShort(parseDateKey(lw.end)).replace(' 2027', '')}
                 </span>
               </div>
               <div className="font-display font-semibold text-sm">{lw.title}</div>

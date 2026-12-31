@@ -1,5 +1,5 @@
 import { formatDateKey, parseDateKey } from '../data/holidays';
-import type { PaletteDefinition } from '../data/palettes';
+import { mixHex, type PaletteDefinition } from '../data/palettes';
 import type { DaySummary } from './calendarMath';
 
 export type EventCategory = 'personal' | 'work' | 'family' | 'tradition' | 'reminder';
@@ -12,6 +12,7 @@ export interface CalendarEvent {
   time?: string; // HH:mm
   category: EventCategory;
   repeat: EventRepeat;
+  emoji?: string;
   notes?: string;
 }
 
@@ -36,6 +37,7 @@ const DEFAULT_SEED_EVENTS: CalendarEvent[] = [
     time: '20:00',
     category: 'family',
     repeat: 'none',
+    emoji: '🎉',
     notes: 'Makan malam sederhana & refleksi akhir tahun.',
   },
   {
@@ -45,6 +47,7 @@ const DEFAULT_SEED_EVENTS: CalendarEvent[] = [
     time: '09:00',
     category: 'work',
     repeat: 'none',
+    emoji: '📌',
   },
   {
     id: 'seed-3',
@@ -53,6 +56,7 @@ const DEFAULT_SEED_EVENTS: CalendarEvent[] = [
     time: '19:30',
     category: 'tradition',
     repeat: 'selapan',
+    emoji: '🌙',
     notes: 'Berulang otomatis setiap 35 hari (selapan).',
   },
 ];
@@ -121,10 +125,6 @@ const MONTH_ALIASES: Record<string, number> = {
   des: 11, desember: 11, dec: 11, december: 11,
 };
 
-/**
- * Deterministic offline-first natural-language quick add parser (ID / JV / EN).
- * Supports phrases like "Rapat tim besok 09:00 #kerja", "Selamatan 15 Jan 19:30 selapan".
- */
 export function parseNaturalLanguageEvent(
   input: string,
   fallbackDate: Date
@@ -135,7 +135,6 @@ export function parseNaturalLanguageEvent(
   let repeat: EventRepeat = 'none';
   let category: EventCategory = 'personal';
 
-  // Category hashtags
   const tagMatch = text.match(/#(kerja|work|keluarga|family|tradisi|tradition|pengingat|reminder|pribadi|personal)/i);
   if (tagMatch) {
     const t = tagMatch[1].toLowerCase();
@@ -152,7 +151,6 @@ export function parseNaturalLanguageEvent(
     category = 'family';
   }
 
-  // Repeat keywords
   if (/\bselapan(an)?\b/i.test(text)) {
     repeat = 'selapan';
     text = text.replace(/\b(repeat\s+)?selapan(an)?\b/gi, '');
@@ -167,7 +165,6 @@ export function parseNaturalLanguageEvent(
     text = text.replace(/\b(tiap tahun|tahunan|yearly)\b/gi, '');
   }
 
-  // Explicit time HH:mm or HH.mm
   const timeMatch = text.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/);
   if (timeMatch) {
     time = `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}`;
@@ -180,13 +177,11 @@ export function parseNaturalLanguageEvent(
     }
   }
 
-  // Explicit ISO date YYYY-MM-DD
   const isoMatch = text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
   if (isoMatch) {
     date = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
     text = text.replace(isoMatch[0], '');
   } else {
-    // Relative keywords
     if (/\b(besok|sesuk|tomorrow)\b/i.test(text)) {
       date.setDate(date.getDate() + 1);
       text = text.replace(/\b(besok|sesuk|tomorrow)\b/gi, '');
@@ -196,7 +191,6 @@ export function parseNaturalLanguageEvent(
     } else if (/\b(hari ini|dina iki|today)\b/i.test(text)) {
       text = text.replace(/\b(hari ini|dina iki|today)\b/gi, '');
     } else {
-      // Day + Month name (e.g., "15 Jan" or "15 Januari 2027")
       const dmMatch = text.match(
         /\b(\d{1,2})\s+(jan|januari|january|feb|februari|february|mar|maret|march|apr|april|mei|may|jun|juni|june|jul|juli|july|agu|agt|agustus|aug|august|sep|september|okt|oktober|oct|october|nov|november|des|desember|dec|december)(?:\s+(20\d{2}))?\b/i
       );
@@ -220,7 +214,6 @@ export function parseNaturalLanguageEvent(
   };
 }
 
-/** RFC 5545 .ics export */
 export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan-acara.ics'): void {
   const lines = [
     'BEGIN:VCALENDAR',
@@ -245,7 +238,8 @@ export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan
     if (ev.repeat === 'monthly') lines.push('RRULE:FREQ=MONTHLY');
     if (ev.repeat === 'yearly') lines.push('RRULE:FREQ=YEARLY');
     if (ev.repeat === 'selapan') lines.push('RRULE:FREQ=DAILY;INTERVAL=35');
-    lines.push(`SUMMARY:${ev.title.replace(/,/g, '\\,')}`);
+    const summaryText = ev.emoji ? `${ev.emoji} ${ev.title}` : ev.title;
+    lines.push(`SUMMARY:${summaryText.replace(/,/g, '\\,')}`);
     if (ev.notes) lines.push(`DESCRIPTION:${ev.notes.replace(/\n/g, '\\n')}`);
     lines.push('END:VEVENT');
   }
@@ -262,7 +256,6 @@ export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan
   URL.revokeObjectURL(url);
 }
 
-/** Basic RFC 5545 .ics parser */
 export function parseIcsEvents(icsText: string): CalendarEvent[] {
   const blocks = icsText.split(/BEGIN:VEVENT/i).slice(1);
   const parsed: CalendarEvent[] = [];
@@ -295,13 +288,16 @@ export function parseIcsEvents(icsText: string): CalendarEvent[] {
   return parsed;
 }
 
-/** Renders a crisp 1080×1350 WhatsApp-ready PNG summary card via HTML5 Canvas. */
+/**
+ * Renders a crisp 1080×1350 WhatsApp-ready PNG summary card in either Light or Dark mode.
+ */
 export function exportWhatsAppCardPng(
   summary: DaySummary,
   palette: PaletteDefinition,
   holidayNames: string[],
   events: CalendarEvent[],
-  monthName: string
+  monthName: string,
+  mode: 'light' | 'dark' = 'light'
 ): void {
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
@@ -309,70 +305,71 @@ export function exportWhatsAppCardPng(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // Soft surface background
-  ctx.fillStyle = palette.surface;
+  const isDark = mode === 'dark';
+  const bg = isDark ? mixHex('#0E1117', palette.primary, 0.14) : palette.surface;
+  const cardBg = isDark ? mixHex('#151A23', palette.primary, 0.18) : '#FFFFFF';
+  const tonalBg = isDark ? mixHex('#1E2532', palette.primary, 0.22) : palette.surface;
+  const prim = isDark ? mixHex(palette.primary, '#FFFFFF', 0.48) : palette.primary;
+  const pillBg = isDark ? mixHex(palette.primary, '#11161F', 0.56) : palette.primaryContainer;
+  const textMain = isDark ? '#F1F5F9' : palette.onSurface;
+  const textMuted = isDark ? '#A6B1C2' : '#4B5563';
+
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 1080, 1350);
 
-  // Decorative squircle hero card
   roundRect(ctx, 64, 64, 952, 1222, 64);
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = cardBg;
   ctx.fill();
 
-  // Top header pill strip
-  roundRect(ctx, 120, 128, 320, 62, 31);
-  ctx.fillStyle = palette.primaryContainer;
+  roundRect(ctx, 120, 128, 430, 62, 31);
+  ctx.fillStyle = pillBg;
   ctx.fill();
-  ctx.fillStyle = palette.primary;
-  ctx.font = '700 28px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(`TANGGALAN · ${palette.region}`, 152, 169);
+  ctx.fillStyle = prim;
+  ctx.font = '700 26px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(`TANGGALAN · ${palette.region}`, 152, 168);
 
-  // Giant Gregorian date numeral
-  ctx.fillStyle = palette.primary;
+  ctx.fillStyle = prim;
   ctx.font = '800 230px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(String(summary.date.getDate()).padStart(2, '0'), 112, 415);
 
-  // Segmented accent bar
   roundRect(ctx, 120, 456, 110, 16, 8);
   ctx.fillStyle = palette.secondary;
   ctx.fill();
   roundRect(ctx, 248, 456, 72, 16, 8);
-  ctx.fillStyle = palette.primaryContainer;
+  ctx.fillStyle = pillBg;
   ctx.fill();
   roundRect(ctx, 338, 456, 44, 16, 8);
   ctx.fillStyle = palette.tertiary;
   ctx.fill();
 
-  // Day + Month Year
-  ctx.fillStyle = palette.onSurface;
+  ctx.fillStyle = textMain;
   ctx.font = '700 54px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(`${summary.javanese.weton}`, 120, 548);
   ctx.font = '500 36px "DM Sans", system-ui, sans-serif';
-  ctx.fillStyle = '#4B5563';
+  ctx.fillStyle = textMuted;
   ctx.fillText(`${monthName} ${summary.date.getFullYear()}`, 120, 606);
 
-  // Dual Calendar tonal card
   roundRect(ctx, 112, 668, 856, 210, 36);
-  ctx.fillStyle = palette.surface;
+  ctx.fillStyle = tonalBg;
   ctx.fill();
 
-  ctx.fillStyle = palette.primary;
+  ctx.fillStyle = prim;
   ctx.font = '700 26px "DM Sans", system-ui, sans-serif';
   ctx.fillText('HIJRIAH', 156, 730);
   ctx.fillText('JAWA & WETON', 540, 730);
 
-  ctx.fillStyle = palette.onSurface;
+  ctx.fillStyle = textMain;
   ctx.font = '700 36px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(`${summary.hijri.day} ${summary.hijri.monthName}`, 156, 784);
   ctx.fillText(`${summary.javanese.day} ${summary.javanese.sasiName}`, 540, 784);
 
-  ctx.fillStyle = '#4B5563';
+  ctx.fillStyle = textMuted;
   ctx.font = '500 28px "DM Sans", system-ui, sans-serif';
   ctx.fillText(`${summary.hijri.year} H`, 156, 830);
   ctx.fillText(`Neptu ${summary.javanese.neptuTotal} · ${summary.javanese.wuku}`, 540, 830);
 
-  // Highlights / holidays / events
   let cursorY = 948;
-  ctx.fillStyle = palette.onSurface;
+  ctx.fillStyle = textMain;
   ctx.font = '700 30px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText('Ringkasan Hari', 120, cursorY);
   cursorY += 52;
@@ -380,7 +377,7 @@ export function exportWhatsAppCardPng(
   const lines: string[] = [
     ...holidayNames.map((n) => `Libur: ${n}`),
     ...summary.hijri.fastingTags.map((t) => `Sunnah: ${t}`),
-    ...events.slice(0, 3).map((e) => `${e.time ? e.time + ' · ' : ''}${e.title}`),
+    ...events.slice(0, 3).map((e) => `${e.emoji ? e.emoji + ' ' : ''}${e.time ? e.time + ' · ' : ''}${e.title}`),
   ];
   if (lines.length === 0) {
     lines.push(`${summary.javanese.pranataMangsa.name} — ${summary.javanese.pranataMangsa.season}`);
@@ -388,19 +385,18 @@ export function exportWhatsAppCardPng(
   }
 
   ctx.font = '500 30px "DM Sans", system-ui, sans-serif';
-  ctx.fillStyle = '#374151';
+  ctx.fillStyle = textMuted;
   for (const line of lines.slice(0, 5)) {
-    ctx.fillText(line.slice(0, 50), 120, cursorY);
+    ctx.fillText(line.slice(0, 52), 120, cursorY);
     cursorY += 48;
   }
 
-  // Footer tagline
-  ctx.fillStyle = palette.primary;
+  ctx.fillStyle = prim;
   ctx.font = '600 26px "DM Sans", system-ui, sans-serif';
   ctx.fillText('Every Month, a New Mood. Every Day, Connected.', 120, 1218);
 
   const link = document.createElement('a');
-  link.download = `tanggalan-${summary.dateKey}.png`;
+  link.download = `tanggalan-${summary.dateKey}-${mode}.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
 }

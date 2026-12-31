@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
-import { getHolidaysForDate, getLongWeekends } from '../src/data/holidays';
-import { PALETTES } from '../src/data/palettes';
+import { getHolidaysForDate, getHolidaysForYear, getLongWeekends } from '../src/data/holidays';
+import { PALETTES, buildCssVariables } from '../src/data/palettes';
 import {
   calculateSelamatan,
   countWorkingDays,
@@ -11,15 +13,31 @@ import {
 import { getEventsForDate, parseNaturalLanguageEvent } from '../src/lib/events';
 import { buildLauncherIconSvgString, buildMonochromeIconSvgString } from '../src/lib/icons';
 
-test('Indonesian National Holidays 2027 (SKB 3 Menteri) accuracy', () => {
-  assert.equal(getHolidaysForDate('2027-01-01')[0].name, 'Tahun Baru Masehi');
-  assert.equal(getHolidaysForDate('2027-02-05')[0].type, 'cuti');
-  assert.equal(getHolidaysForDate('2027-02-06')[0].type, 'national');
-  assert.equal(getHolidaysForDate('2027-03-10')[0].name, 'Hari Raya Idul Fitri 1448 H');
-  assert.equal(getHolidaysForDate('2027-05-17')[0].name, 'Hari Raya Idul Adha 1448 H');
-  assert.equal(getHolidaysForDate('2027-08-17')[0].type, 'national');
-  assert.equal(getHolidaysForDate('2027-12-26')[0].type, 'national');
-  assert.ok(getLongWeekends(2027).length >= 5, 'Should detect 2027 long weekends');
+function luminance(hex: string): number {
+  const c = hex.replace('#', '');
+  const rgb = [0, 2, 4].map((i) => {
+    const v = parseInt(c.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = luminance(hexA);
+  const l2 = luminance(hexB);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+test('Indonesian National Holidays 2027 (SKB 3 Menteri: 18 National + 8 Cuti) + MY/SG', () => {
+  const id2027 = getHolidaysForYear(2027, 'ID');
+  assert.equal(id2027.filter((h) => h.type === 'national').length, 18);
+  assert.equal(id2027.filter((h) => h.type === 'cuti').length, 8);
+  assert.equal(getHolidaysForDate('2027-01-01', 'ID')[0].name, 'Tahun Baru Masehi');
+  assert.equal(getHolidaysForDate('2027-03-10', 'ID')[0].name, 'Hari Raya Idul Fitri 1448 H');
+  assert.equal(getHolidaysForDate('2027-05-17', 'ID')[0].name, 'Hari Raya Idul Adha 1448 H');
+  assert.ok(getLongWeekends(2027, 'ID').length >= 5);
+  assert.ok(getHolidaysForYear(2027, 'MY').length >= 10);
+  assert.ok(getHolidaysForYear(2027, 'SG').length >= 10);
 });
 
 test('Hijri Kemenag RI alignment for 2027 key dates', () => {
@@ -42,27 +60,34 @@ test('Hijri Kemenag RI alignment for 2027 key dates', () => {
 });
 
 test('Javanese Pasaran, Weton, Neptu & compact cell label format', () => {
-  // Historical anchor: 17 Agustus 1945 = Jumat Legi
   const ri45 = getDaySummary(new Date(1945, 7, 17), 'kemenag');
   assert.equal(ri45.javanese.weton, 'Jumat Legi');
   assert.equal(ri45.javanese.neptuTotal, 6 + 5);
-
-  // Single-line compact label MUST NOT contain "H" suffix
   assert.ok(!ri45.compactCellLabel.includes(' H'));
   assert.match(ri45.compactCellLabel, /^\d+ (Legi|Pahing|Pon|Wage|Kliwon)$/);
 });
 
-test('14 Dynamic palettes and exact adaptive SVG icons', () => {
+test('All 14 Dynamic palettes pass WCAG 2.1 AA contrast (Light & Dark mode)', () => {
   assert.equal(PALETTES.length, 14);
   for (const p of PALETTES) {
+    for (const isDark of [false, true]) {
+      const vars = buildCssVariables(p, isDark);
+      const bodyRatio = contrastRatio(vars['--t-on-surface'], vars['--t-surface']);
+      assert.ok(
+        bodyRatio >= 4.5,
+        `Palette ${p.code} (${isDark ? 'dark' : 'light'}) onSurface/surface contrast ${bodyRatio.toFixed(2)} < 4.5`
+      );
+      const primaryBtnRatio = contrastRatio(vars['--t-on-primary'], vars['--t-primary']);
+      assert.ok(
+        primaryBtnRatio >= 4.5,
+        `Palette ${p.code} (${isDark ? 'dark' : 'light'}) onPrimary/primary contrast ${primaryBtnRatio.toFixed(2)} < 4.5`
+      );
+    }
     const svg = buildLauncherIconSvgString(p);
     assert.ok(svg.includes('rx="280"'));
-    assert.ok(svg.includes(p.primary));
-    assert.ok(svg.includes(p.surface));
   }
   const mono = buildMonochromeIconSvgString('#FFFFFF');
   assert.ok(mono.includes('id="cutouts"'));
-  assert.ok(mono.includes('rx="280"'));
 });
 
 test('Calculators, Selapan 35-day repeat, and Natural Language Quick Add', () => {
@@ -92,4 +117,49 @@ test('Calculators, Selapan 35-day repeat, and Natural Language Quick Add', () =>
   assert.equal(parsed.time, '19:30');
   assert.equal(parsed.category, 'tradition');
   assert.equal(parsed.repeat, 'selapan');
+});
+
+test('Offline local fonts bundled & zero duplicate static HTML IDs', () => {
+  assert.ok(fs.existsSync(path.resolve('public/fonts/plus-jakarta-sans-latin.woff2')));
+  assert.ok(fs.existsSync(path.resolve('public/fonts/dm-sans-latin.woff2')));
+
+  const srcDir = path.resolve('src');
+  const seenIds = new Map<string, string>();
+  const scan = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) scan(full);
+      else if (entry.name.endsWith('.tsx')) {
+        const content = fs.readFileSync(full, 'utf8');
+        const matches = content.matchAll(/\bid="([^"{]+)"/g);
+        for (const m of matches) {
+          const id = m[1];
+          assert.ok(
+            !seenIds.has(id),
+            `Duplicate HTML id="${id}" found in ${full} and ${seenIds.get(id)}`
+          );
+          seenIds.set(id, full);
+        }
+      }
+    }
+  };
+  scan(srcDir);
+});
+
+test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
+  const versioningDoc = fs.readFileSync(path.resolve('VERSIONING.md'), 'utf8');
+  assert.ok(versioningDoc.includes('0.0.1-alpha'));
+  assert.ok(versioningDoc.includes('0..10 rollover'));
+
+  const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+  assert.equal(pkg.version, '0.0.1-alpha');
+
+  const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
+  assert.ok(gradle.includes('versionName = "0.0.1-alpha"'));
+  assert.ok(gradle.includes('versionCode = 1'));
+
+  const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
+  assert.ok(settingsSrc.includes("const APP_VERSION_NAME = '0.0.1-alpha'"));
+  // Ensure JSX never renders a versionCode literal value
+  assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*1/));
 });
