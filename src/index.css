@@ -1,0 +1,702 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   Tanggalan Pure CSS Parity & Material 3 Expressive Design Tokens
+   All critical layout sizing, squircle cells, transitions & visibility rules
+   are written in pure CSS for zero-lag 60/120Hz WebView/PWA parity.
+   ========================================================================== */
+
+:root {
+  --t-primary: #006A6A;
+  --t-primary-container: #CCF4F3;
+  --t-on-primary: #FFFFFF;
+  --t-on-primary-container: #002020;
+  --t-secondary: #D97706;
+  --t-tertiary: #F59E0B;
+  --t-surface: #F2FBFB;
+  --t-surface-elevated: #FFFFFF;
+  --t-surface-tonal: #E4F2F2;
+  --t-surface-muted: #DCEAEA;
+  --t-on-surface: #0E1F24;
+  --t-on-surface-muted: #4A6368;
+  --t-holiday-ink: #B91C1C;
+  --t-holiday-chip: #FEE2E2;
+  --t-cuti-ink: #9A3412;
+  --t-cuti-chip: #FFEDD5;
+  --t-fasting-ink: #0F766E;
+  --t-fasting-chip: #CCFBF1;
+  --t-divider: rgba(14, 31, 36, 0.08);
+  --t-shadow-tint: rgba(0, 106, 106, 0.16);
+  --t-glass-bg: rgba(242, 251, 251, 0.84);
+  --t-radius-cell: 16px;
+  --t-radius-card: 24px;
+  --t-radius-sheet: 28px;
+  --t-font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --t-font-body: "DM Sans", system-ui, -apple-system, sans-serif;
+  --t-ease-expressive: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-duration-theme: 360ms;
+  --t-duration-morph: 300ms;
+  --t-nav-height: 68px;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--t-font-body);
+  background-color: var(--t-surface);
+  color: var(--t-on-surface);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color var(--t-duration-theme) ease, color var(--t-duration-theme) ease;
+  overflow-x: hidden;
+}
+
+.dark body {
+  font-weight: 450;
+  letter-spacing: 0.005em;
+}
+
+.font-display {
+  font-family: var(--t-font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+/* Smooth Material 3 Expressive surface theme transition */
+.t-theme-transition {
+  transition:
+    background-color var(--t-duration-theme) ease,
+    color var(--t-duration-theme) ease,
+    box-shadow var(--t-duration-theme) ease,
+    transform 180ms var(--t-ease-expressive);
+}
+
+/* Frosted glass ONLY on sticky headers, floating toolbars, and modals/sheets */
+.t-glass {
+  background-color: var(--t-glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+/* Main shell & adaptive layout */
+.t-app-shell {
+  min-height: 100vh;
+  background-color: var(--t-surface);
+  color: var(--t-on-surface);
+  display: flex;
+  flex-direction: column;
+  transition: background-color var(--t-duration-theme) ease, color var(--t-duration-theme) ease;
+}
+
+.t-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--t-divider);
+}
+
+@media (min-width: 1024px) {
+  .t-topbar {
+    height: 64px;
+    padding: 0 32px;
+  }
+}
+
+.t-main-container {
+  flex: 1;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px 16px 96px;
+}
+
+@media (min-width: 1024px) {
+  .t-main-container {
+    padding: 24px 32px 48px;
+  }
+}
+
+/* Adaptive Desktop Split Ratios */
+.t-split-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .t-split-grid.ratio-70-30 {
+    grid-template-columns: minmax(0, 7fr) minmax(320px, 3.2fr);
+    gap: 28px;
+  }
+  .t-split-grid.ratio-50-50 {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 28px;
+  }
+  .t-split-grid.ratio-90-10 {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 280px);
+    gap: 24px;
+  }
+}
+
+/* Expressive Month Hero Header */
+.t-month-hero {
+  position: relative;
+  border-radius: var(--t-radius-card);
+  background-color: var(--t-surface-elevated);
+  padding: 20px 20px 18px;
+  margin-bottom: 16px;
+  overflow: hidden;
+  box-shadow: 0 10px 28px -18px var(--t-shadow-tint);
+  contain: layout style paint;
+}
+
+@media (min-width: 640px) {
+  .t-month-hero {
+    padding: 24px 28px 20px;
+  }
+}
+
+.t-month-numeral {
+  font-family: var(--t-font-display);
+  font-size: clamp(2.75rem, 6vw, 4.25rem);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+  color: var(--t-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.t-month-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  background-color: var(--t-primary-container);
+  color: var(--t-on-primary-container);
+  padding: 6px 18px;
+  font-family: var(--t-font-display);
+  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  box-shadow: 0 6px 18px -6px var(--t-shadow-tint);
+  white-space: nowrap;
+}
+
+.t-accent-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.t-accent-seg-primary {
+  height: 6px;
+  width: 36px;
+  border-radius: 9999px;
+  background-color: var(--t-secondary);
+}
+
+.t-accent-seg-container {
+  height: 6px;
+  width: 24px;
+  border-radius: 9999px;
+  background-color: var(--t-primary-container);
+}
+
+.t-accent-seg-tertiary {
+  height: 6px;
+  width: 14px;
+  border-radius: 9999px;
+  background-color: var(--t-tertiary);
+}
+
+/* 3-Month Horizontal Swipeable Pager */
+.t-pager-viewport {
+  overflow: hidden;
+  border-radius: var(--t-radius-card);
+  background-color: var(--t-surface-elevated);
+  box-shadow: 0 10px 30px -22px var(--t-shadow-tint);
+  touch-action: pan-y;
+}
+
+.t-pager-track {
+  display: flex;
+  width: 300%;
+  will-change: transform;
+}
+
+.t-pager-slide {
+  width: 33.333333%;
+  flex-shrink: 0;
+  padding: 12px 10px 16px;
+  contain: layout style paint;
+}
+
+@media (min-width: 640px) {
+  .t-pager-slide {
+    padding: 18px 18px 22px;
+  }
+}
+
+.t-weekday-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+@media (min-width: 640px) {
+  .t-weekday-row {
+    gap: 8px;
+  }
+}
+
+.t-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+@media (min-width: 640px) {
+  .t-calendar-grid {
+    gap: 8px;
+  }
+}
+
+/* Rounded-Square Squircle Date Cells (strictly NO blur on cells) */
+.t-date-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 62px;
+  aspect-ratio: 1 / 0.94;
+  border-radius: var(--t-radius-cell);
+  padding: 6px 3px 5px;
+  background-color: var(--t-surface);
+  color: var(--t-on-surface);
+  border: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  contain: layout style paint;
+  transition: transform 140ms var(--t-ease-expressive), background-color 180ms ease;
+}
+
+@media (min-width: 640px) {
+  .t-date-cell {
+    min-height: 76px;
+    padding: 9px 6px 8px;
+    border-radius: 18px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .t-date-cell {
+    min-height: 82px;
+    aspect-ratio: 1 / 0.88;
+  }
+}
+
+.t-date-cell:hover {
+  background-color: var(--t-surface-tonal);
+}
+
+.t-date-cell:active {
+  transform: scale(0.94);
+}
+
+.t-date-cell:focus-visible {
+  outline: 2px solid var(--t-primary);
+  outline-offset: 2px;
+}
+
+.t-date-cell.is-outside {
+  opacity: 0.34;
+  background-color: transparent;
+}
+
+.t-date-cell.is-holiday {
+  background-color: var(--t-holiday-chip);
+}
+
+.t-date-cell.is-holiday .t-cell-greg {
+  color: var(--t-holiday-ink);
+  font-weight: 800;
+}
+
+.t-date-cell.is-cuti {
+  background-color: var(--t-cuti-chip);
+}
+
+.t-date-cell.is-cuti .t-cell-greg {
+  color: var(--t-cuti-ink);
+  font-weight: 700;
+}
+
+.t-date-cell.is-sunday:not(.is-holiday):not(.is-cuti) .t-cell-greg {
+  color: var(--t-holiday-ink);
+  font-weight: 800;
+}
+
+.t-date-cell.is-selected {
+  background-color: var(--t-primary);
+  color: var(--t-on-primary);
+  box-shadow: 0 8px 20px -8px var(--t-shadow-tint);
+}
+
+.t-date-cell.is-selected .t-cell-greg,
+.t-date-cell.is-selected .t-cell-sub {
+  color: var(--t-on-primary) !important;
+  opacity: 1;
+}
+
+.t-date-cell.is-today:not(.is-selected) {
+  background-color: var(--t-primary-container);
+}
+
+.t-date-cell.is-today:not(.is-selected) .t-cell-greg {
+  color: var(--t-on-primary-container);
+  font-weight: 800;
+}
+
+.t-date-cell.is-drag-over {
+  background-color: var(--t-primary-container);
+  transform: scale(1.04);
+}
+
+.t-cell-greg {
+  font-family: var(--t-font-display);
+  font-size: clamp(1rem, 2.3vw, 1.3rem);
+  font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-cell-sub {
+  font-size: clamp(0.58rem, 1.05vw, 0.7rem);
+  line-height: 1.1;
+  font-weight: 500;
+  color: var(--t-on-surface-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Marker dots row inside date cell */
+.t-cell-markers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 5px;
+}
+
+.t-marker-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+}
+
+/* Flat tonal surface cards (no nested card borders, no thick left accent bars) */
+.t-card {
+  border-radius: var(--t-radius-card);
+  background-color: var(--t-surface-elevated);
+  padding: 20px;
+  box-shadow: 0 8px 24px -18px var(--t-shadow-tint);
+  contain: layout style;
+}
+
+.t-card-tonal {
+  border-radius: 18px;
+  background-color: var(--t-surface);
+  padding: 14px 16px;
+}
+
+/* Checklist-free, borderless tonal selection pill */
+.t-option-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  border: none;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 180ms ease, color 180ms ease, transform 140ms var(--t-ease-expressive);
+}
+
+.t-option-pill:hover {
+  background-color: var(--t-surface-muted);
+}
+
+.t-option-pill:active {
+  transform: scale(0.96);
+}
+
+.t-option-pill.is-active {
+  background-color: var(--t-primary);
+  color: var(--t-on-primary);
+  font-weight: 600;
+}
+
+.t-option-pill.is-active-tonal {
+  background-color: var(--t-primary-container);
+  color: var(--t-on-primary-container);
+  font-weight: 600;
+}
+
+.t-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 9999px;
+  border: none;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface);
+  cursor: pointer;
+  transition: background-color 180ms ease, transform 140ms var(--t-ease-expressive);
+}
+
+.t-icon-btn:hover {
+  background-color: var(--t-surface-muted);
+}
+
+.t-icon-btn:active {
+  transform: scale(0.93);
+}
+
+.t-icon-btn:focus-visible {
+  outline: 2px solid var(--t-primary);
+  outline-offset: 2px;
+}
+
+/* Primary action button */
+.t-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 9999px;
+  border: none;
+  background-color: var(--t-primary);
+  color: var(--t-on-primary);
+  font-family: var(--t-font-display);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 8px 18px -10px var(--t-shadow-tint);
+  transition: transform 150ms var(--t-ease-expressive), opacity 150ms ease;
+}
+
+.t-btn-primary:hover {
+  opacity: 0.92;
+}
+
+.t-btn-primary:active {
+  transform: scale(0.96);
+}
+
+/* Floating Bottom Toolbar (Mobile, kept sleek to honor 15% sticky height cap) */
+.t-bottom-nav {
+  position: fixed;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 40;
+  height: 58px;
+  border-radius: 9999px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  padding: 4px 6px;
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.22);
+}
+
+@media (min-width: 1024px) {
+  .t-bottom-nav {
+    display: none;
+  }
+}
+
+.t-bottom-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 48px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--t-on-surface-muted);
+  font-size: 0.65rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.t-bottom-nav-btn.is-active {
+  background-color: var(--t-primary-container);
+  color: var(--t-on-primary-container);
+}
+
+/* Bottom Sheet / Modal */
+.t-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: rgba(10, 16, 20, 0.48);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: tFadeIn 220ms ease;
+}
+
+@media (min-width: 640px) {
+  .t-sheet-backdrop.is-modal {
+    align-items: center;
+    padding: 24px;
+  }
+}
+
+.t-sheet-panel {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  overflow-y: auto;
+  border-radius: 28px 28px 0 0;
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  padding: 12px 20px 28px;
+  box-shadow: 0 -10px 40px -12px rgba(0, 0, 0, 0.25);
+  animation: tSlideUp var(--t-duration-morph) var(--t-ease-expressive);
+}
+
+@media (min-width: 640px) {
+  .t-sheet-backdrop.is-modal .t-sheet-panel {
+    border-radius: 28px;
+    padding: 24px 26px 26px;
+  }
+}
+
+/* Checklist-free, borderless Toast popup */
+.t-toast {
+  position: fixed;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  border-radius: 9999px;
+  padding: 10px 22px;
+  background-color: var(--t-on-surface);
+  color: var(--t-surface);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.35);
+  animation: tToastIn 240ms var(--t-ease-expressive);
+}
+
+@media (min-width: 1024px) {
+  .t-toast {
+    bottom: 28px;
+  }
+}
+
+/* Inputs */
+.t-input {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 14px;
+  border: none;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface);
+  padding: 10px 14px;
+  font-family: var(--t-font-body);
+  font-size: 0.92rem;
+  outline: none;
+  transition: box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.t-input:focus {
+  box-shadow: 0 0 0 2px var(--t-primary);
+}
+
+/* Adaptive Icon Mask Shapes */
+.t-mask-squircle {
+  clip-path: inset(0 round 28%);
+}
+
+.t-mask-circle {
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.t-mask-rounded {
+  border-radius: 20%;
+  overflow: hidden;
+}
+
+/* Animations */
+@keyframes tFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tSlideUp {
+  from { transform: translateY(36px); opacity: 0.4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes tToastIn {
+  from { transform: translate(-50%, 14px); opacity: 0; }
+  to { transform: translate(-50%, 0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

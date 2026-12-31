@@ -1,0 +1,6 @@
+{
+  "name": "Tanggalan",
+  "description": "Dynamic Material 3 calendar with monthly Nusantara themes, complete Hijri, Javanese Weton/Pranata Mangsa, Indonesian 2027 holidays, calculators, and 14 adaptive launcher icons.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
