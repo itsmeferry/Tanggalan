@@ -156,10 +156,22 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
   assert.ok(gradle.includes('versionName = "0.0.1-alpha"'));
-  assert.ok(gradle.includes('versionCode = 1'));
+  assert.ok(gradle.includes('versionCode = 2'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   assert.ok(settingsSrc.includes("const APP_VERSION_NAME = '0.0.1-alpha'"));
   // Ensure JSX never renders a versionCode literal value
-  assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*1/));
+  assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
+
+  // Verify Tanggalan Android adaptive & monochrome launcher icons are present
+  for (const rel of [
+    'android-native/app/src/main/res/values/ic_launcher_background.xml',
+    'android-native/app/src/main/res/drawable/ic_launcher_foreground.xml',
+    'android-native/app/src/main/res/drawable/ic_launcher_monochrome.xml',
+    'android-native/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
+    'android-native/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml',
+    'android-native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+  ]) {
+    assert.ok(fs.existsSync(path.resolve(rel)), `Missing icon resource: ${rel}`);
+  }
 });

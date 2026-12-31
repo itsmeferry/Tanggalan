@@ -43,50 +43,179 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Replace default Capacitor icons with Tanggalan master icon
+        run: |
+          rm -f android/app/src/main/res/mipmap-*/ic_launcher*
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
+          rm -f android/app/src/main/res/drawable*/ic_launcher*.xml
+          mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable android/app/src/main/res/values
+          cp -rf android-native/app/src/main/res/mipmap-* android/app/src/main/res/
+          cp -rf android-native/app/src/main/res/drawable/* android/app/src/main/res/drawable/
+          cp -rf android-native/app/src/main/res/values/ic_launcher_background.xml android/app/src/main/res/values/ic_launcher_background.xml
+          echo "Installed Tanggalan launcher icon resources:"
+          find android/app/src/main/res -name 'ic_launcher*' | sort
+
       - name: Apply safe R8 config, ProGuard rules, and versioning
         run: |
           cp android-native/gradle.properties android/gradle.properties
           cp android-native/proguard-rules.pro android/app/proguard-rules.pro
-          sed -i 's/versionCode [0-9]\+/versionCode 1/' android/app/build.gradle || true
+          sed -i 's/versionCode [0-9]\+/versionCode 2/' android/app/build.gradle || true
           sed -i 's/versionName "[^"]*"/versionName "0.0.1-alpha"/' android/app/build.gradle || true
           sed -i 's/shrinkResources true/shrinkResources false/' android/app/build.gradle || true
+          grep -n -E 'versionCode|versionName|shrinkResources|minifyEnabled' android/app/build.gradle || true
+          grep -n -E 'compileSdk|targetSdk|minSdk' android/variables.gradle android/app/build.gradle || true
 
-      - name: Decode optional release keystore
+      - name: Validate AndroidManifest.xml and icon resources
+        run: |
+          python3 - <<'PY'
+          import os, sys, xml.etree.ElementTree as ET
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          res_root = "android/app/src/main/res"
+          ns = "{http://schemas.android.com/apk/res/android}"
+
+          tree = ET.parse(manifest_path)
+          root = tree.getroot()
+          app = root.find("application")
+          assert app is not None, "Missing <application> element"
+
+          activities = app.findall("activity")
+          main_activity = None
+          for act in activities:
+              name = act.get(f"{ns}name", "")
+              if name.endswith(".MainActivity") or name == "MainActivity":
+                  main_activity = act
+                  break
+          assert main_activity is not None, "MainActivity not found in AndroidManifest.xml"
+          assert main_activity.get(f"{ns}exported") == "true", "MainActivity must have android:exported=\"true\""
+
+          def has_main_launcher(elem):
+              for flt in elem.findall("intent-filter"):
+                  has_main = any(a.get(f"{ns}name") == "android.intent.action.MAIN" for a in flt.findall("action"))
+                  has_launcher = any(c.get(f"{ns}name") == "android.intent.category.LAUNCHER" for c in flt.findall("category"))
+                  if has_main and has_launcher:
+                      return True
+              return False
+
+          enabled_launchers = []
+          if main_activity.get(f"{ns}enabled", "true") != "false" and has_main_launcher(main_activity):
+              enabled_launchers.append(main_activity.get(f"{ns}name"))
+
+          for alias in app.findall("activity-alias"):
+              target = alias.get(f"{ns}targetActivity", "")
+              assert target == main_activity.get(f"{ns}name"), f"Alias {alias.get(f'{ns}name')} targets {target}, expected {main_activity.get(f'{ns}name')}"
+              if alias.get(f"{ns}enabled", "true") != "false" and has_main_launcher(alias):
+                  enabled_launchers.append(alias.get(f"{ns}name"))
+
+          print("Enabled MAIN/LAUNCHER entries:", enabled_launchers)
+          assert len(enabled_launchers) == 1, f"Expected exactly 1 enabled MAIN/LAUNCHER entry, found {len(enabled_launchers)}: {enabled_launchers}"
+
+          required_files = [
+              "mipmap-anydpi-v26/ic_launcher.xml",
+              "mipmap-anydpi-v26/ic_launcher_round.xml",
+              "drawable/ic_launcher_foreground.xml",
+              "drawable/ic_launcher_monochrome.xml",
+              "values/ic_launcher_background.xml",
+              "mipmap-mdpi/ic_launcher.png",
+              "mipmap-hdpi/ic_launcher.png",
+              "mipmap-xhdpi/ic_launcher.png",
+              "mipmap-xxhdpi/ic_launcher.png",
+              "mipmap-xxxhdpi/ic_launcher.png",
+          ]
+          missing = [p for p in required_files if not os.path.isfile(os.path.join(res_root, p))]
+          assert not missing, f"Missing required launcher icon resources: {missing}"
+          print("AndroidManifest.xml and Tanggalan icon resources validated successfully.")
+          PY
+
+      - name: Prepare signing keystore (secret or installable fallback)
         id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Build Android APK release
-        working-directory: android
-        env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          chmod +x gradlew
-          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            ./gradlew assembleRelease \
-              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
-              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "Using repository release signing keystore."
           else
-            ./gradlew assembleRelease
+            rm -f android/app/fallback-debug.jks
+            keytool -genkeypair \
+              -keystore android/app/fallback-debug.jks \
+              -storetype PKCS12 \
+              -alias tanggalan \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Tanggalan, OU=Mobile, O=FSW, L=Jakarta, C=ID"
+            echo "mode=fallback" >> "$GITHUB_OUTPUT"
+            echo "KEYSTORE_BASE64 not set; generated installable PKCS12 fallback keystore for v1+v2+v3 signing."
           fi
 
-      - name: Generate APK checksum
+      - name: Build Android APK release
+        working-directory: android
         run: |
-          APK_PATH=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          echo "Built APK: $APK_PATH"
-          cp "$APK_PATH" "Tanggalan-0.0.1-alpha.apk"
-          sha256sum "Tanggalan-0.0.1-alpha.apk" > "Tanggalan-0.0.1-alpha.apk.sha256"
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Zipalign, sign (v1+v2+v3), and verify APK
+        env:
+          KEYSTORE_MODE: ${{ steps.keystore.outputs.mode }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS=$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
+          echo "Using build-tools: $BUILD_TOOLS"
+
+          APK_IN=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK_IN" ]; then
+            echo "ERROR: No APK found under android/app/build/outputs/apk/release"
+            exit 1
+          fi
+          echo "Input APK: $APK_IN"
+
+          "$BUILD_TOOLS/zipalign" -p -f 4 "$APK_IN" aligned.apk
+
+          if [ "$KEYSTORE_MODE" = "release" ]; then
+            "$BUILD_TOOLS/apksigner" sign \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --ks android/app/release.keystore \
+              --ks-pass "pass:$KEYSTORE_PASSWORD" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass "pass:$KEY_PASSWORD" \
+              --out Tanggalan-0.0.1-alpha.apk \
+              aligned.apk
+          else
+            "$BUILD_TOOLS/apksigner" sign \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --ks android/app/fallback-debug.jks \
+              --ks-pass pass:android \
+              --ks-key-alias tanggalan \
+              --key-pass pass:android \
+              --out Tanggalan-0.0.1-alpha.apk \
+              aligned.apk
+          fi
+
+          rm -f aligned.apk android/app/fallback-debug.jks android/app/release.keystore
+
+          echo "=== Verifying APK signature (v1 + v2 + v3) ==="
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs Tanggalan-0.0.1-alpha.apk
+
+          echo "=== Inspecting packaged icons ==="
+          unzip -l Tanggalan-0.0.1-alpha.apk | grep -E 'res/.*ic_launcher|AndroidManifest.xml' | head -n 30
+
+          sha256sum Tanggalan-0.0.1-alpha.apk > Tanggalan-0.0.1-alpha.apk.sha256
+          cat Tanggalan-0.0.1-alpha.apk.sha256
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
