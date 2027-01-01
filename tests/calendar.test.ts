@@ -16,10 +16,16 @@ import {
   eventOnColor,
   getEventsForDate,
   groupTrashByDaysRemaining,
+  isEventOccurrenceStart,
+  mergeImportedEvents,
+  migrateStoredCalendars,
+  migrateStoredEvents,
   parseIcsEvents,
   parseNaturalLanguageEvent,
+  parseStoredEvents,
   purgeExpiredTrash,
   setCalendarRegistry,
+  stampEventForSave,
   trashDaysRemaining,
   DEFAULT_CALENDARS,
 } from '../src/lib/events';
@@ -433,4 +439,191 @@ test('Editor baru: multi-hari, harian, warna sendiri, undangan/konferensi .ics',
   assert.equal(parsed[0].repeat, 'daily');
   assert.deepEqual(parsed[0].invitees, ['Budi']);
   assert.equal(parsed[0].conferenceUrl, 'https://meet.jit.si/tanggalan-multi');
+});
+
+test('Fondasi data: migrasi acara lama aman, field tak dikenal dipertahankan', () => {
+  const legacy = [
+    {
+      id: 'ev-lama',
+      title: 'Arisan RT',
+      date: '2027-01-05',
+      time: '19:00',
+      category: 'family',
+      repeat: 'monthly',
+      reminderMinutes: 30,
+      attachments: [{ name: 'daftar.pdf', size: 123, catatanKhusus: 'tetap' }],
+      fieldMasaDepan: { nested: [1, 2, 3] },
+    },
+    { id: 'rusak-tanggal', title: 'Tidak valid', date: '2027-02-30', category: 'personal', repeat: 'none' },
+    { title: 'Tanpa id', date: '2027-01-06', category: 'personal', repeat: 'aneh', time: '25:99' },
+  ];
+  const migrated = migrateStoredEvents(legacy);
+  assert.equal(migrated.items.length, 2);
+  assert.equal(migrated.dropped, 1);
+  assert.ok(migrated.repaired >= 2);
+  const [first, second] = migrated.items;
+  assert.equal(first.uid, 'ev-lama@tanggalan.fsw'); // stabil, sama seperti UID .ics lama
+  assert.equal(first.source, 'local');
+  assert.equal(first.updatedAt, undefined); // tidak dikarang saat migrasi
+  assert.deepEqual((first as unknown as Record<string, unknown>).fieldMasaDepan, { nested: [1, 2, 3] });
+  assert.deepEqual(first.remindersMinutes, [30]);
+  assert.ok(first.attachments?.[0].id?.startsWith('att-'));
+  assert.equal(
+    (first.attachments?.[0] as unknown as Record<string, unknown>).catatanKhusus,
+    'tetap'
+  );
+  // Migrasi ulang hasil migrasi: idempoten, uid/id lampiran tidak berubah.
+  const again = migrateStoredEvents(migrated.items);
+  assert.equal(again.dropped, 0);
+  assert.equal(again.items[0].uid, first.uid);
+  assert.equal(again.items[0].attachments?.[0].id, first.attachments?.[0].id);
+  assert.ok(second.id.startsWith('legacy-'));
+  assert.equal(second.repeat, 'none');
+  assert.equal(second.time, undefined);
+
+  // Teks rusak / bukan daftar: ok=false supaya pemanggil membackup, bukan menimpa.
+  assert.equal(parseStoredEvents('{bukan json').ok, false);
+  assert.equal(parseStoredEvents('{"bukan":"daftar"}').ok, false);
+  assert.equal(parseStoredEvents(null).ok, true);
+  assert.equal(parseStoredEvents(JSON.stringify(legacy)).items.length, 2);
+
+  // Kalender lama: uid/source diisi, field tak dikenal dipertahankan, duplikat dibuang.
+  const calendars = migrateStoredCalendars([
+    { id: 'personal', label: 'Pribadi', color: '#4F6DF5', ikonKhusus: 'rumah' },
+    { id: 'personal', label: 'Duplikat', color: '#000000' },
+    { id: 'kerja-rt', label: 'Kerja RT', color: '#0E966C' },
+  ]);
+  assert.equal(calendars.items.length, 2);
+  assert.equal(calendars.dropped, 1);
+  assert.equal(calendars.items[0].uid, 'cal-personal@tanggalan.fsw');
+  assert.equal(
+    (calendars.items[0] as unknown as Record<string, unknown>).ikonKhusus,
+    'rumah'
+  );
+});
+
+test('Fondasi data: dedupe impor .ics berdasarkan UID, impor ulang idempoten', () => {
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT',
+    'UID:rapat-123@luar.example',
+    'DTSTART:20270110T090000',
+    'SUMMARY:Rapat warga',
+    'RRULE:FREQ=WEEKLY;COUNT=4',
+    'EXDATE:20270124T090000',
+    'ATTACH;FILENAME=agenda.pdf;X-TANGGALAN-ATTACHMENT-ID=att-agenda:tanggalan-lampiran:agenda.pdf',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    'UID:rapat-123@luar.example',
+    'DTSTART:20270110T100000',
+    'SUMMARY:Rapat warga (revisi)',
+    'RRULE:FREQ=WEEKLY;COUNT=4',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const incoming = parseIcsEvents(ics);
+  assert.equal(incoming.length, 2);
+  assert.equal(incoming[0].uid, 'rapat-123@luar.example');
+  assert.equal(incoming[0].externalId, 'rapat-123@luar.example');
+  assert.equal(incoming[0].source, 'ics');
+  assert.equal(incoming[0].attachments?.[0].id, 'att-agenda');
+  assert.deepEqual(incoming[0].recurrence, {
+    freq: 'weekly',
+    count: 4,
+    exceptions: ['2027-01-24'],
+  });
+
+  const now = new Date('2027-01-02T00:00:00.000Z');
+  const first = mergeImportedEvents([], incoming, now);
+  assert.equal(first.length, 1); // duplikat UID di dalam berkas: terakhir menang
+  assert.equal(first[0].title, 'Rapat warga (revisi)');
+  assert.equal(first[0].time, '10:00');
+
+  // Pengguna memindahkan ke kalender lain + menandai selesai, lalu impor ulang.
+  const local: CalendarEvent[] = [
+    { ...first[0], category: 'work', completedDates: ['2027-01-10'] },
+  ];
+  const second = mergeImportedEvents(local, parseIcsEvents(ics), now);
+  assert.equal(second.length, 1);
+  assert.equal(second[0].id, local[0].id);
+  assert.equal(second[0].category, 'work');
+  assert.deepEqual(second[0].completedDates, ['2027-01-10']);
+
+  // Ekspor Tanggalan sendiri (UID turunan id) juga tidak menggandakan.
+  const own: CalendarEvent = {
+    id: 'ev-sendiri', title: 'Sendiri', date: '2027-01-11',
+    category: 'personal', repeat: 'none', uid: 'ev-sendiri@tanggalan.fsw', source: 'local',
+  };
+  const reimported = parseIcsEvents(
+    ['BEGIN:VEVENT', 'UID:ev-sendiri@tanggalan.fsw', 'DTSTART:20270111', 'SUMMARY:Sendiri', 'END:VEVENT'].join('\r\n')
+  );
+  assert.equal(reimported[0].id, 'ev-sendiri');
+  assert.equal(mergeImportedEvents([own], reimported, now).length, 1);
+});
+
+test('Fondasi data: recurrence count/endDate/exceptions/interval diekspansi benar', () => {
+  const weekly: CalendarEvent = {
+    id: 'mingguan', title: 'Mingguan', date: '2027-01-01', // Jumat
+    category: 'personal', repeat: 'weekly',
+    recurrence: { freq: 'weekly', count: 3, exceptions: ['2027-01-08'] },
+  };
+  assert.equal(isEventOccurrenceStart(weekly, '2027-01-01'), true);
+  assert.equal(isEventOccurrenceStart(weekly, '2027-01-08'), false); // EXDATE
+  assert.equal(isEventOccurrenceStart(weekly, '2027-01-15'), true);
+  // COUNT=3 menghitung kejadian yang dikecualikan juga (semantik RRULE).
+  assert.equal(isEventOccurrenceStart(weekly, '2027-01-22'), false);
+  assert.equal(getEventsForDate([weekly], '2027-01-15').length, 1);
+
+  const bounded: CalendarEvent = {
+    id: 'harian', title: 'Harian', date: '2027-01-01',
+    category: 'personal', repeat: 'daily',
+    recurrence: { freq: 'daily', interval: 2, endDate: '2027-01-05' },
+  };
+  assert.equal(isEventOccurrenceStart(bounded, '2027-01-01'), true);
+  assert.equal(isEventOccurrenceStart(bounded, '2027-01-02'), false); // interval 2
+  assert.equal(isEventOccurrenceStart(bounded, '2027-01-05'), true); // endDate inklusif
+  assert.equal(isEventOccurrenceStart(bounded, '2027-01-07'), false);
+
+  // Bulanan tanggal 31: bulan tanpa 31 tidak menghasilkan kejadian dan
+  // tidak menghabiskan count.
+  const monthly: CalendarEvent = {
+    id: 'bulanan31', title: 'Akhir bulan', date: '2027-01-31',
+    category: 'personal', repeat: 'monthly',
+    recurrence: { freq: 'monthly', count: 3 },
+  };
+  assert.equal(isEventOccurrenceStart(monthly, '2027-02-28'), false);
+  assert.equal(isEventOccurrenceStart(monthly, '2027-03-31'), true);
+  assert.equal(isEventOccurrenceStart(monthly, '2027-05-31'), true); // kejadian ke-3
+  assert.equal(isEventOccurrenceStart(monthly, '2027-07-31'), false);
+
+  // Selapan tetap 35 hari; interval 2 = 70 hari. Data lama tanpa recurrence utuh.
+  const selapan: CalendarEvent = {
+    id: 'selapan2', title: 'Selapanan', date: '2027-01-01',
+    category: 'tradition', repeat: 'selapan',
+    recurrence: { freq: 'selapan', interval: 2 },
+  };
+  assert.equal(isEventOccurrenceStart(selapan, '2027-02-05'), false);
+  assert.equal(isEventOccurrenceStart(selapan, '2027-03-12'), true);
+  const legacyDaily: CalendarEvent = {
+    id: 'lama', title: 'Lama', date: '2027-01-01', category: 'personal', repeat: 'daily',
+  };
+  assert.equal(isEventOccurrenceStart(legacyDaily, '2027-06-01'), true);
+
+  // Stamp simpan editor: uid/updatedAt/id lampiran terisi, freq mengikuti repeat,
+  // field tak dikenal + exceptions lama dipertahankan.
+  const stamped = stampEventForSave(
+    {
+      ...weekly,
+      repeat: 'monthly',
+      attachments: [{ name: 'x.pdf' }],
+      fieldLain: 'tetap',
+    } as CalendarEvent,
+    new Date('2027-01-03T00:00:00.000Z')
+  );
+  assert.equal(stamped.uid, 'mingguan@tanggalan.fsw');
+  assert.equal(stamped.updatedAt, '2027-01-03T00:00:00.000Z');
+  assert.equal(stamped.recurrence?.freq, 'monthly');
+  assert.deepEqual(stamped.recurrence?.exceptions, ['2027-01-08']);
+  assert.ok(stamped.attachments?.[0].id?.startsWith('att-'));
+  assert.equal((stamped as unknown as Record<string, unknown>).fieldLain, 'tetap');
 });

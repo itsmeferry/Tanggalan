@@ -33,11 +33,13 @@ import {
   getEventsForDate,
   loadCalendars,
   loadEvents,
+  mergeImportedEvents,
   parseNaturalLanguageEvent,
   purgeExpiredTrash,
   saveCalendars,
   saveEventsDebounced,
   setCalendarRegistry,
+  stampEventForSave,
   type CalendarEvent,
   type EventCategory,
   type LocalCalendar,
@@ -560,8 +562,9 @@ export default function App() {
 
   const handleSaveEvent = useCallback(
     (ev: CalendarEvent, isEdit: boolean) => {
+      const stamped = stampEventForSave(ev);
       setEvents((prev) =>
-        isEdit ? prev.map((item) => (item.id === ev.id ? ev : item)) : [...prev, ev]
+        isEdit ? prev.map((item) => (item.id === stamped.id ? stamped : item)) : [...prev, stamped]
       );
       showToast(isEdit ? t.updatedToast : t.savedToast);
     },
@@ -1158,7 +1161,9 @@ export default function App() {
                 return { ...p, dailySummaryEnabled: next };
               });
             }}
-            onImportEvents={(incoming) => setEvents((prev) => [...prev, ...incoming])}
+            onImportEvents={(incoming) =>
+              setAllEvents((prev) => mergeImportedEvents(prev, incoming))
+            }
             onToast={showToast}
           />
         )}
