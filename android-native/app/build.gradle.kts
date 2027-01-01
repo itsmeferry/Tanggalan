@@ -12,8 +12,8 @@ android {
         applicationId = "com.tanggalan.fsw"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.0.9-alpha"
+        versionCode = 12
+        versionName = "0.1.0-beta"
     }
 
     buildTypes {

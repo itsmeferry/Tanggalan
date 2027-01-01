@@ -3094,12 +3094,246 @@ button.t-editor-row:active { background-color: var(--t-card-soft); }
     animation: none !important;
   }
 }
-.t-bottom-bar { transition: bottom 450ms var(--t-ease-expressive); }
-.t-bottom-bar.is-editor-open { bottom: calc(98px + env(safe-area-inset-bottom, 0px)); pointer-events: none; }
-.t-bottom-bar.is-editor-open .t-quick-pill {
+.t-bottom-bar { transition: opacity 240ms ease, transform 320ms var(--t-ease-expressive), bottom 320ms var(--t-ease-expressive); }
+.t-bottom-bar.is-editor-open {
   opacity: 0;
-  transform: translateY(18px) scale(0.96);
+  transform: translateY(28px) scale(0.92);
   pointer-events: none;
 }
-.t-bottom-bar.is-editor-open .t-card-fab { pointer-events: auto; margin-left: auto; }
+.t-bottom-bar.is-editor-open .t-quick-pill,
+.t-bottom-bar.is-editor-open .t-card-fab {
+  pointer-events: none;
+}
 .t-quick-pill { transition: all 400ms var(--t-ease-expressive), opacity 300ms ease, transform 400ms var(--t-ease-expressive); }
+
+/* ==========================================================================
+   v0.1.0-beta: Polish UI/UX Ala Samsung Calendar (TGL-012 s/d TGL-019)
+   Borderless, Good Shadow dua lapis lembut (light/dark), animasi transform/opacity.
+   ========================================================================== */
+
+/* Month View (TGL-012, TGL-016): bar horizontal tipis saat normal & pill persegi panjang membulat saat melar */
+.t-month-card {
+  border-radius: 18px;
+  padding: 10px 8px 8px;
+}
+.t-month-card::after {
+  border-radius: 0 0 18px 18px;
+  height: 22px;
+}
+.t-month-card .t-weekday-row {
+  margin-bottom: 4px;
+  font-size: 0.68rem;
+}
+.t-month-card .t-date-cell {
+  padding: 1px 0 2px;
+  justify-content: flex-start;
+  gap: 1px;
+  border-radius: 10px;
+}
+.t-month-card .t-cell-greg {
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  font-size: 0.84rem;
+  flex-shrink: 0;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.t-month-card .t-cell-sub {
+  font-size: 0.47rem;
+  line-height: 1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 1px;
+}
+.t-month-card .t-cell-dots {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: 15px;
+  min-height: 15px;
+  margin-top: 1px;
+  will-change: opacity, transform;
+}
+.t-month-card .t-marker-dot {
+  width: 78%;
+  height: 3.5px;
+  border-radius: 9999px;
+  display: block;
+  flex-shrink: 0;
+}
+.t-cell-pills {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 1.5px 0;
+  pointer-events: none;
+}
+.t-cell-pill {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  width: 100%;
+  border-radius: 5px;
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-align: left;
+  padding: 2px 3.5px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  transform-origin: top left;
+  will-change: opacity, transform;
+  box-shadow: 0 1px 3px rgba(20, 24, 60, 0.14);
+}
+.t-cell-pill-time {
+  display: inline;
+  font-weight: 600;
+  font-size: 0.5rem;
+  opacity: 0.9;
+  margin-left: 3px;
+}
+.t-cell-pill.is-more {
+  display: block;
+  text-align: center;
+  font-size: 0.5rem;
+  padding: 1.5px 3px;
+  border-radius: 5px;
+  background-color: var(--t-card-soft);
+  color: var(--t-card-muted);
+  box-shadow: none;
+}
+
+/* Editor Acara (TGL-013, TGL-018): baris, tombol Batal/Simpan, dan pill lebih ramping */
+.t-editor-row {
+  min-height: 44px;
+  padding: 6px 4px;
+  gap: 12px;
+  border-radius: 14px;
+  font-size: 0.9rem;
+}
+.t-editor-cancel,
+.t-editor-save {
+  min-height: 44px;
+  padding: 10px 18px;
+  font-size: 0.9rem;
+}
+.t-editor-actions {
+  padding: 10px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.t-option-pill,
+.t-tools .t-option-pill {
+  min-height: 38px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+.t-reminder-chip {
+  min-height: 38px;
+  padding: 7px 13px;
+  font-size: 0.82rem;
+}
+.t-editor-pickbtn {
+  min-width: 38px;
+  min-height: 38px;
+  padding: 6px 10px;
+}
+
+/* Skala global ramping (TGL-015, TGL-017, TGL-019): header, agenda, kartu acara, drawer */
+.t-topbar {
+  min-height: 48px;
+  height: calc(48px + env(safe-area-inset-top, 0px));
+  padding: calc(4px + env(safe-area-inset-top, 0px)) 12px 6px;
+}
+.t-topbar-side {
+  gap: 6px;
+}
+.t-topbar-icon,
+.t-today-btn {
+  width: 40px;
+  height: 40px;
+  font-size: 0.86rem;
+}
+.t-topbar-title {
+  padding: 7px 14px;
+  font-size: 0.94rem;
+}
+.t-agenda-handle {
+  margin: 10px auto 2px;
+}
+.t-agenda-head {
+  margin: 4px 2px 6px;
+  gap: 10px;
+}
+.t-agenda-big {
+  font-size: 1.75rem;
+}
+.t-agenda-headtext b {
+  font-size: 0.88rem;
+}
+.t-agenda-headtext span {
+  font-size: 0.72rem;
+}
+.t-event-card {
+  border-radius: 12px;
+  padding: 8px 11px;
+  margin-bottom: 7px;
+  box-shadow: 0 2px 5px rgba(60, 64, 150, 0.08), 0 8px 20px -8px rgba(60, 64, 150, 0.22);
+}
+.dark .t-event-card {
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28), 0 8px 20px -10px rgba(0, 0, 0, 0.5);
+}
+.t-event-card b {
+  font-size: 0.88rem;
+  margin: 1px 0;
+}
+.t-event-card small {
+  font-size: 0.66rem;
+}
+.t-event-card span {
+  font-size: 0.74rem;
+}
+.t-drawer-item,
+.t-drawer-row {
+  min-height: 42px;
+  padding: 7px 10px;
+  margin: 2px 0;
+  border-radius: 14px;
+  font-size: 0.9rem;
+  gap: 11px;
+}
+.t-drawer-row-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+.t-bottom-bar .t-card-fab {
+  width: 52px;
+  height: 52px;
+}
+.t-quick-pill {
+  padding: 5px 6px 5px 14px;
+  border-radius: 26px;
+}
+.t-quick-row input {
+  height: 40px;
+  font-size: 0.86rem;
+}
+.t-quick-send {
+  width: 40px;
+  height: 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-bottom-bar,
+  .t-month-card .t-cell-dots,
+  .t-cell-pill {
+    transition-duration: 0.01ms !important;
+  }
+}
+

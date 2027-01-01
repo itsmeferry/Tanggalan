@@ -2,6 +2,20 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.0-beta] - 2027-01-01
+
+- **`versionName`:** `0.1.0-beta` | **`versionCode`:** `12` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Changed
+- **Month View (`TGL-012`, `TGL-016`)**: Penanda normal diubah dari titik bulat menjadi bar horizontal tipis (`height: 3.5px`, `width: 78%`, `gap: 2px`, maksimal 3 tumpuk rapi). Saat grid ditarik melar, `.t-cell-pill` berbentuk persegi panjang membulat (`border-radius: 5px`, rata kiri, `-webkit-line-clamp: 2`, tanpa `scale` teks gepeng). Gesture swipe up/down tetap elastis 1:1.
+- **Editor Acara (`TGL-013`, `TGL-018`)**: `.t-bottom-bar` beserta FAB (`+`/`×`) disembunyikan penuh saat editor terbuka agar tidak menutupi form atau tombol Simpan; tinggi `.t-editor-row` dan `Batal`/`Simpan` dirampingkan ke `min-height: 44px`, `.t-option-pill` ke `min-height: 38px`.
+- **Year View (`TGL-014`)**: Grid mobile diubah menjadi `grid-cols-3 lg:grid-cols-4` agar 12 bulan (3×4) tampil utuh dalam satu layar HP dengan kartu mini `border-radius: 14px`, padding `8px 6px`, dan sel tanggal `17px` / `8.5px`.
+- **Skala Global (`TGL-015`, `TGL-017`, `TGL-019`)**: Header (`min-height: 48px`), `.t-month-card`, `.t-agenda-head`, `.t-agenda-big` (`1.75rem`), `.t-event-card` (`border-radius: 12px`, padding `8px 11px`, Good Shadow lembut), dan `.t-drawer-row` (`min-height: 42px`) dirampingkan sambil menjaga borderless & Good Shadow light/dark.
+
+### Fixed
+- **Predictive Back (`TGL-003`)**: Menambahkan `android:enableOnBackInvokedCallback="true"` pada `MainActivity` melalui manifest patcher di `.github/workflows/build-apk.yml`.
+- **Dynamic Icon Post-Update (`TGL-004`)**: Menambahkan `android.intent.action.MY_PACKAGE_REPLACED` pada `DateIconReceiver` (Java, Kotlin blueprint, dan CI manifest patcher) agar ikon tanggal harian langsung tersinkron setelah pembaruan APK.
+
 ## [0.0.9-alpha] - 2027-01-01
 
 - **`versionName`:** `0.0.9-alpha` | **`versionCode`:** `11` (see [`VERSIONING.md`](./VERSIONING.md))

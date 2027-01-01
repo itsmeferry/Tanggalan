@@ -346,7 +346,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                       className="t-cell-greg"
                       style={
                         prog > 0
-                          ? { transform: `scale(1, ${1 + prog * 0.22})`, height: 28 - prog * 6, lineHeight: `${28 - prog * 6}px` }
+                          ? { height: 22, lineHeight: '22px' }
                           : undefined
                       }
                     >
@@ -354,47 +354,52 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                     </span>
 
                     {layers.showHijriPasaran && prog < 0.85 && (
-                      <span className="t-cell-sub" style={{ opacity: 1 - prog * 0.55 }}>
+                      <span className="t-cell-sub" style={{ opacity: Math.max(0, 1 - prog * 1.15) }}>
                         {summary.compactCellLabel}
                       </span>
                     )}
 
-                    <div
-                      className="t-cell-dots"
-                      aria-hidden="true"
-                      style={
-                        prog > 0
-                          ? {
-                              opacity: Math.max(0, 1 - prog * 2.4),
-                              transform: `scale(${1 + prog * 1.6}, 1)`,
-                              height: 5 * (1 - prog),
-                              minHeight: 5 * (1 - prog),
-                            }
-                          : undefined
+                    {(() => {
+                      const barColors: string[] = [];
+                      if (hasNational && layers.showHolidayLabels) barColors.push('#E05252');
+                      if (hasCuti && layers.showHolidayLabels) barColors.push('#F2B63C');
+                      if (layers.showFastingDots && summary.hijri.fastingTags.length > 0) barColors.push('#39C98E');
+                      for (const ev of dayEvents) {
+                        if (barColors.length >= 3) break;
+                        barColors.push(eventColor(ev));
                       }
-                    >
-                      {hasNational && layers.showHolidayLabels && (
-                        <span className="t-marker-dot" style={{ backgroundColor: '#E05252' }} />
-                      )}
-                      {hasCuti && layers.showHolidayLabels && (
-                        <span className="t-marker-dot" style={{ backgroundColor: '#F2B63C' }} />
-                      )}
-                      {layers.showFastingDots && summary.hijri.fastingTags.length > 0 && (
-                        <span className="t-marker-dot" style={{ backgroundColor: '#39C98E' }} />
-                      )}
-                      {dayEvents.slice(0, 3).map((ev) => (
-                        <span
-                          key={ev.id}
-                          className="t-marker-dot"
-                          style={{ backgroundColor: eventColor(ev) }}
-                        />
-                      ))}
-                    </div>
+                      const visibleBars = barColors.slice(0, 3);
+                      return (
+                        <div
+                          className="t-cell-dots"
+                          aria-hidden="true"
+                          style={
+                            prog > 0
+                              ? {
+                                  opacity: Math.max(0, 1 - prog * 3.2),
+                                  maxHeight: Math.max(0, 15 * (1 - prog * 1.8)),
+                                  minHeight: 0,
+                                  overflow: 'hidden',
+                                  transform: `translateY(${-prog * 3}px)`,
+                                }
+                              : undefined
+                          }
+                        >
+                          {visibleBars.map((color, idx) => (
+                            <span
+                              key={`${cell.dateKey}-bar-${idx}`}
+                              className="t-marker-dot"
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                        </div>
+                      );
+                    })()}
 
-                    {prog > 0.02 && dayEvents.length > 0 && (
+                    {prog > 0.04 && dayEvents.length > 0 && (
                       <span className="t-cell-pills" aria-hidden="true">
                         {dayEvents.slice(0, 2).map((ev, pillIdx) => {
-                          const threshold = pillIdx === 0 ? 0.12 : 0.42;
+                          const threshold = pillIdx === 0 ? 0.1 : 0.34;
                           const lp = Math.max(0, Math.min(1, (prog - threshold) / 0.28));
                           return (
                             <span
@@ -404,16 +409,16 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                                 backgroundColor: eventColor(ev),
                                 color: eventOnColor(ev),
                                 opacity: lp,
-                                maxHeight: lp * 42,
-                                transform: `scale(${0.55 + lp * 0.45}, ${0.3 + lp * 0.7})`,
+                                maxHeight: lp * 36,
+                                transform: `translateY(${(1 - lp) * 4}px)`,
                               }}
                             >
                               {ev.emoji ? `${ev.emoji} ` : ''}
                               {ev.title}
-                              {ev.time && (
+                              {ev.time && prog > 0.55 && (
                                 <span
                                   className="t-cell-pill-time"
-                                  style={{ opacity: Math.max(0, Math.min(1, (prog - 0.62) / 0.3)) }}
+                                  style={{ opacity: Math.max(0, Math.min(1, (prog - 0.55) / 0.3)) }}
                                 >
                                   {ev.time.replace(':', '.')}
                                 </span>
@@ -425,11 +430,12 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                           <span
                             className="t-cell-pill is-more"
                             style={{
-                              opacity: Math.max(0, Math.min(1, (prog - 0.68) / 0.28)),
-                              maxHeight: Math.max(0, Math.min(1, (prog - 0.68) / 0.28)) * 42,
+                              opacity: Math.max(0, Math.min(1, (prog - 0.58) / 0.28)),
+                              maxHeight: Math.max(0, Math.min(1, (prog - 0.58) / 0.28)) * 20,
+                              transform: `translateY(${(1 - Math.max(0, Math.min(1, (prog - 0.58) / 0.28))) * 3}px)`,
                             }}
                           >
-                            +{dayEvents.length - 2} lagi
+                            +{dayEvents.length - 2}
                           </span>
                         )}
                       </span>

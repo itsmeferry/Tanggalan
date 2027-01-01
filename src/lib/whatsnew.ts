@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.0-beta',
+    items: [
+      'Tampilan Bulan makin rapi ala Samsung Calendar: penanda acara normal tampil sebagai bar horizontal tipis (maks 3 tumpuk), dan saat ditarik melar menjadi pill persegi panjang membulat yang tajam tanpa teks gepeng.',
+      'Editor acara lebih lega: menu bawah beserta tombol +/× disembunyikan penuh saat editor terbuka agar tidak menutupi form maupun tombol Simpan, dengan tinggi baris dan tombol lebih proporsional.',
+      'Tampilan Tahun di HP kini menampilkan seluruh 12 bulan (3×4) dalam satu layar.',
+      'Skala header, agenda, kartu acara, dan menu samping lebih ramping dengan bayangan lembut dua lapis (Good Shadow) tetap tanpa garis tepi keras.',
+      'Pembaruan ikon tanggal harian otomatis ikut aktif segera setelah aplikasi diperbarui, dan gestur kembali prediktif Android diaktifkan.',
+    ],
+  },
+  {
     version: '0.0.9-alpha',
     items: [
       'Animasi kalender jauh lebih dinamis: tarik kalender ke bawah, cell melar elastis dan pill acara per hari muncul makin jelas — lepasnya melar menetap, tarik ke atas untuk kembali normal.',

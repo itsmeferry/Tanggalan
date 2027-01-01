@@ -168,6 +168,7 @@ jobs:
           assert main_activity is not None, "MainActivity not found"
           main_name = main_activity.get(f"{ns}name")
           main_activity.set(f"{ns}exported", "true")
+          main_activity.set(f"{ns}enableOnBackInvokedCallback", "true")
 
           def is_main_launcher(flt):
               has_main = any(a.get(f"{ns}name") == "android.intent.action.MAIN" for a in flt.findall("action"))
@@ -203,7 +204,7 @@ jobs:
               ET.SubElement(flt, "action", {f"{ns}name": "android.intent.action.MAIN"})
               ET.SubElement(flt, "category", {f"{ns}name": "android.intent.category.LAUNCHER"})
 
-          # Add DateIconReceiver for DATE/TIME/TIMEZONE/BOOT changes
+          # Add DateIconReceiver for DATE/TIME/TIMEZONE/BOOT/PACKAGE_REPLACED changes
           recv = ET.SubElement(app, "receiver", {
               f"{ns}name": ".DateIconReceiver",
               f"{ns}exported": "true",
@@ -214,6 +215,7 @@ jobs:
               "android.intent.action.TIME_CHANGED",
               "android.intent.action.TIMEZONE_CHANGED",
               "android.intent.action.BOOT_COMPLETED",
+              "android.intent.action.MY_PACKAGE_REPLACED",
           ]:
               ET.SubElement(rflt, "action", {f"{ns}name": act_name})
 
