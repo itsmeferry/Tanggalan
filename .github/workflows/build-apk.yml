@@ -48,7 +48,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -65,7 +65,7 @@ jobs:
 
       - name: Setup Capacitor Android
         run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          # Capacitor core/cli/android terpin di package.json (devDependencies), jangan install latest lepas
           if [ ! -d "android" ]; then
             npx cap add android
           fi
@@ -97,12 +97,16 @@ jobs:
               assert target in txt, "dependencies block not found in android/app/build.gradle"
               txt = txt.replace(
                   target,
-                  target + '\n    implementation "androidx.work:work-runtime:2.10.0"',
+                  target + '\n    implementation "androidx.work:work-runtime:2.12.0"',
                   1
               )
               with open(p, "w", encoding="utf-8") as f:
                   f.write(txt)
-          print("Injected androidx.work:work-runtime:2.10.0")
+          txt = open(p, encoding="utf-8").read()
+          if "com.google.android.material:material" not in txt:
+              txt = txt.replace("dependencies {", 'dependencies {\n    implementation "com.google.android.material:material:1.14.0"', 1)
+              open(p, "w", encoding="utf-8").write(txt)
+          print("Injected work-runtime 2.12.0 + material 1.14.0")
           PY
 
       - name: Apply safe R8 config, ProGuard rules, and versioning (versionCode ${{ steps.app_version.outputs.version_code }})
@@ -111,6 +115,12 @@ jobs:
           VERSION_CODE: ${{ steps.app_version.outputs.version_code }}
         run: |
           cp android-native/gradle.properties android/gradle.properties
+          cp android-native/app/src/main/res/values/styles.xml android/app/src/main/res/values/styles.xml
+          sed -i "s/androidxActivityVersion = '1.13.0'/androidxActivityVersion = '1.13.1'/" android/variables.gradle
+          sed -i "s/androidxCoordinatorLayoutVersion = '1.3.0'/androidxCoordinatorLayoutVersion = '1.4.0'/" android/variables.gradle
+          sed -i "s/androidxCoreVersion = '1.19.1'/androidxCoreVersion = '1.20.0'/" android/variables.gradle
+          sed -i "s/androidxFragmentVersion = '1.9.1'/androidxFragmentVersion = '1.9.2'/" android/variables.gradle
+          sed -i "s/androidxWebkitVersion = '1.17.1'/androidxWebkitVersion = '1.18.0'/" android/variables.gradle
           cp android-native/proguard-rules.pro android/app/proguard-rules.pro
           sed -i "s/versionCode [0-9]\+/versionCode $VERSION_CODE/" android/app/build.gradle || true
           sed -i "s/versionName \"[^\"]*\"/versionName \"$VERSION_NAME\"/" android/app/build.gradle || true
@@ -260,7 +270,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease --stacktrace
 
       - name: Zipalign, sign (v1+v2+v3), verify signature & aapt2 badging
         env:
