@@ -15,7 +15,7 @@ import {
   Flag,
   Trash2,
 } from 'lucide-react';
-import { EVENT_CATEGORY_META, type EventCategory } from '../lib/events';
+import type { EventCategory, LocalCalendar } from '../lib/events';
 import { triggerHaptic } from '../lib/haptics';
 
 export type DrawerTab =
@@ -27,6 +27,8 @@ export type DrawerTab =
   | 'reminders'
   | 'holidays'
   | 'tools'
+  | 'trash'
+  | 'manage'
   | 'settings';
 
 interface AppDrawerProps {
@@ -36,7 +38,9 @@ interface AppDrawerProps {
   onSwipeProgress?: (progress: number | null) => void;
   onSwipeEnd?: (open: boolean) => void;
   activeTab: DrawerTab;
-  visibleCategories: Record<EventCategory, boolean>;
+  calendars: LocalCalendar[];
+  trashCount: number;
+  visibleCategories: Record<string, boolean>;
   showHolidays: boolean;
   hapticsEnabled: boolean;
   onClose: () => void;
@@ -45,12 +49,12 @@ interface AppDrawerProps {
   onToggleHolidays: () => void;
 }
 
-const CATEGORIES = Object.keys(EVENT_CATEGORY_META) as EventCategory[];
 
 /**
  * Left navigation drawer: view list, local calendar groups with real
- * show/hide filtering, and Tanggalan's own menus. Sampah/Sinkronkan/Kelola kalender are shown disabled with an honest "tahap berikutnya" label instead
- * of pretending to work.
+ * show/hide filtering, and Tanggalan's own menus including Sampah and
+ * Kelola kalender. Sinkronkan stays disabled with an honest
+ * "tahap berikutnya" label instead of pretending to work.
  */
 export const AppDrawer: React.FC<AppDrawerProps> = ({
   open,
@@ -58,6 +62,8 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onSwipeProgress,
   onSwipeEnd,
   activeTab,
+  calendars,
+  trashCount,
   visibleCategories,
   showHolidays,
   hapticsEnabled,
@@ -237,8 +243,8 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
           aria-hidden={!categoriesOpen}
         >
         <div className="t-drawer-collapse-inner" role="group" aria-label="Kalender lokal">
-          {CATEGORIES.map((category) => {
-            const meta = EVENT_CATEGORY_META[category];
+          {calendars.map((cal) => {
+            const category = cal.id;
             const visible = visibleCategories[category];
             return (
               <button
@@ -255,14 +261,14 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                   className="t-drawer-check"
                   style={
                     visible
-                      ? { backgroundColor: meta.color, borderColor: meta.color, color: '#FFFFFF' }
-                      : { borderColor: meta.color, color: 'transparent' }
+                      ? { backgroundColor: cal.color, borderColor: cal.color, color: '#FFFFFF' }
+                      : { borderColor: cal.color, color: 'transparent' }
                   }
                   aria-hidden="true"
                 >
                   <Check size={14} strokeWidth={3.2} />
                 </span>
-                <span className="t-drawer-row-grow">{meta.label}</span>
+                <span className="t-drawer-row-grow">{cal.label}</span>
               </button>
             );
           })}
@@ -306,16 +312,13 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
 
         <div className="t-drawer-sep" aria-hidden="true" />
 
-        <div aria-label="Belum tersedia">
-          <div className="t-drawer-row is-disabled" aria-disabled="true">
-            <span className="t-drawer-row-icon" aria-hidden="true">
-              <Trash2 size={21} />
-            </span>
-            <span className="t-drawer-row-grow">
-              Sampah
-              <small>Tahap berikutnya</small>
-            </span>
-          </div>
+        <div aria-label="Sampah dan sinkronisasi">
+          {menuRow(
+            'Sampah',
+            trashCount > 0 ? `${trashCount} peristiwa · 30 hari` : 'Kosong · 30 hari',
+            <Trash2 size={21} />,
+            'trash'
+          )}
           <div className="t-drawer-row is-disabled" aria-disabled="true">
             <span className="t-drawer-row-icon" aria-hidden="true">
               <RefreshCw size={21} />
@@ -327,9 +330,14 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
           </div>
         </div>
 
-        <div className="t-drawer-manage is-disabled" aria-disabled="true">
-          Kelola kalender · tahap berikutnya
-        </div>
+        <button
+          type="button"
+          className={`t-drawer-manage${activeTab === 'manage' ? ' is-active' : ''}`}
+          aria-current={activeTab === 'manage' ? 'page' : undefined}
+          onClick={() => go('manage')}
+        >
+          Kelola kalender
+        </button>
       </aside>
     </div>
   );

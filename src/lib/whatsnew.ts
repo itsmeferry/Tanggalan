@@ -9,6 +9,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.0.8-alpha',
+    items: [
+      'Sampah sekarang nyata: acara yang dihapus singgah 30 hari, bisa dipulihkan ke tanggal semula, dihapus permanen, atau dikosongkan — lengkap dengan mode Edit pilih banyak.',
+      'Kelola kalender nyata: buat kalender baru, ubah nama dan warna, tampil/sembunyi, hapus dengan pilihan acara pindah ke Pribadi atau ikut masuk Sampah, dan atur kalender bawaan acara baru.',
+      'Menu samping sinkron dengan kalender kamu, termasuk jumlah peristiwa di Sampah.',
+      'Geser kanan dari tepi kiri membuka menu samping diperbaiki untuk HP: area tangkap lebih lebar dan tidak lagi kalah gesture sistem.',
+    ],
+  },
+  {
     version: '0.0.7-alpha',
     items: [
       'Pengingat sekarang benar-benar bunyi: pilih tepat waktu, 5/10/15/30 menit, 1 jam, 1 hari, atau khusus — bisa lebih dari satu dalam satu acara.',

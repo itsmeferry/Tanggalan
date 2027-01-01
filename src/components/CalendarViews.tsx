@@ -4,6 +4,7 @@ import { formatDateKey, getHolidaysForDate, type HolidayRegion } from '../data/h
 import { MONTH_NAMES, WEEKDAY_FULL, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { getDaySummary, type HijriMethod } from '../lib/calendarMath';
 import {
+  calendarMeta,
   EVENT_CATEGORY_META,
   getEventsForDate,
   type CalendarEvent,
@@ -79,7 +80,7 @@ const EventCard: React.FC<{
   onEdit: (ev: CalendarEvent) => void;
   index?: number;
 }> = ({ ev, onEdit, index = 0 }) => {
-  const meta = EVENT_CATEGORY_META[ev.category];
+  const meta = calendarMeta(ev.category);
   const timeLabel = ev.time
     ? ev.endTime
       ? `${fmtTime(ev.time)} – ${fmtTime(ev.endTime)}`
@@ -187,7 +188,7 @@ const Timeline: React.FC<TimelineProps> = ({
                 className={`t-timeline-col${key === selectedKey ? ' is-selected' : ''}`}
               >
                 {blocks.map((block) => {
-                  const meta = EVENT_CATEGORY_META[block.event.category];
+                  const meta = calendarMeta(block.event.category);
                   const width = 100 / block.lanes;
                   return (
                     <button
@@ -362,8 +363,8 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
                 type="button"
                 className="t-allday-chip"
                 style={{
-                  backgroundColor: EVENT_CATEGORY_META[ev.category].solid,
-                  color: EVENT_CATEGORY_META[ev.category].onSolid,
+                  backgroundColor: calendarMeta(ev.category).solid,
+                  color: calendarMeta(ev.category).onSolid,
                 }}
                 onClick={() => onEditEvent(ev)}
               >

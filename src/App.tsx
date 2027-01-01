@@ -14,6 +14,7 @@ import { CalendarViews, type CalendarViewKind } from './components/CalendarViews
 import { QuickAddModal } from './components/QuickAddModal';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio } from './components/SettingsView';
+import { TrashView, ManageCalendarsView } from './components/TrashManageViews';
 import { YearOverviewView } from './components/YearOverviewView';
 import { formatDateKey, getHolidaysForDate, type HolidayRegion } from './data/holidays';
 import { MONTH_NAMES, UI_TEXT, type LangCode } from './data/i18n';
@@ -27,10 +28,15 @@ import { useOnlineStatus } from './hooks/usePWAInstall';
 import { getDaySummary, type HijriMethod } from './lib/calendarMath';
 import {
   getEventsForDate,
+  loadCalendars,
   loadEvents,
+  purgeExpiredTrash,
+  saveCalendars,
   saveEventsDebounced,
+  setCalendarRegistry,
   type CalendarEvent,
   type EventCategory,
+  type LocalCalendar,
 } from './lib/events';
 import { triggerHaptic } from './lib/haptics';
 import { addDaysLocal, toggleReminderDone } from './lib/views';
@@ -54,6 +60,8 @@ type ActiveTab =
   | CalendarViewKind
   | 'holidays'
   | 'tools'
+  | 'trash'
+  | 'manage'
   | 'settings';
 
 const CARD_TABS: ActiveTab[] = ['calendar', 'week', 'day', 'schedule', 'reminders'];
@@ -77,7 +85,7 @@ interface SavedPrefs {
   defaultReminderMinutes: number | null;
   splitRatio: SplitRatio;
   layers: DisplayLayers;
-  visibleCategories: Record<EventCategory, boolean>;
+  visibleCategories: Record<string, boolean>;
   showHolidays: boolean;
 }
 
@@ -139,7 +147,31 @@ export default function App() {
   const todayKey = useMemo(() => formatDateKey(today), [today]);
 
   const [prefs, setPrefs] = useState<SavedPrefs>(loadPrefs);
-  const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
+  const [allEvents, setAllEvents] = useState<CalendarEvent[]>(() =>
+    purgeExpiredTrash(loadEvents())
+  );
+  const [calendarState, setCalendarState] = useState(loadCalendars);
+  const calendars = calendarState.calendars;
+  const defaultCalendarId = calendarState.defaultId;
+  // Acara aktif vs Sampah: satu sumber data, deletedAt penandanya.
+  const events = useMemo(() => allEvents.filter((ev) => !ev.deletedAt), [allEvents]);
+  const trashEvents = useMemo(
+    () =>
+      allEvents
+        .filter((ev) => ev.deletedAt)
+        .sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? '')),
+    [allEvents]
+  );
+  const setEvents = useCallback(
+    (updater: (prev: CalendarEvent[]) => CalendarEvent[]) => {
+      setAllEvents((prev) => {
+        const active = prev.filter((ev) => !ev.deletedAt);
+        const trash = prev.filter((ev) => ev.deletedAt);
+        return [...updater(active), ...trash];
+      });
+    },
+    []
+  );
   const [activeTab, setActiveTab] = useState<ActiveTab>('calendar');
   const [viewYear, setViewYear] = useState<number>(today.getFullYear());
   const [viewMonth, setViewMonth] = useState<number>(today.getMonth());
@@ -155,7 +187,6 @@ export default function App() {
   });
   const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
   const navHistoryRef = useRef<ActiveTab[]>([]);
-  const edgeSwipeRef = useRef<{ startX: number; startY: number; lastX: number; lastT: number; vel: number; raf: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
@@ -202,8 +233,19 @@ export default function App() {
   }, [prefs]);
 
   useEffect(() => {
-    saveEventsDebounced(events);
-  }, [events]);
+    saveEventsDebounced(allEvents);
+  }, [allEvents]);
+
+  // Registri kalender + simpan daftar kalender setiap berubah.
+  useEffect(() => {
+    setCalendarRegistry(calendars);
+    saveCalendars(calendars, defaultCalendarId);
+  }, [calendars, defaultCalendarId]);
+
+  // Retensi Sampah 30 hari: bersihkan yang kedaluwarsa saat aplikasi dibuka.
+  useEffect(() => {
+    setAllEvents((prev) => purgeExpiredTrash(prev));
+  }, []);
 
   // Pasang ulang pengingat sistem setiap data/setelan berubah (debounce).
   // Edit/hapus acara membatalkan jadwal lama karena sinkronisasi memasang
@@ -353,6 +395,88 @@ export default function App() {
     };
   }, [handleBack]);
 
+  // Swipe kanan dari tepi kiri membuka drawer.
+  // Akar bug v0.0.7 di HP: zona tangkap lama hanya 36px menempel tepi
+  // ekstrem layar — area itu diambil gesture sistem Samsung (Back tepi /
+  // One Hand Operation) dan mudah tertutup elemen lain, jadi sentuhan
+  // tidak pernah sampai ke aplikasi walau uji headless lolos.
+  // Perbaikan: dengarkan pointer di level jendela selebar 72px dari kiri
+  // (di bawah header agar tombol menu tetap bisa diketuk), tentukan niat
+  // horizontal setelah 12px, gerakan vertikal tetap scroll, drawer
+  // mengikuti jari, lepas dengan ambang 40px atau kecepatan.
+  const swipeStateRef = useRef({ drawerOpen, editorOpen, searchOpen });
+  swipeStateRef.current = { drawerOpen, editorOpen, searchOpen };
+  useEffect(() => {
+    let track: {
+      id: number; startX: number; startY: number;
+      lastX: number; lastT: number; vel: number; claimed: boolean; raf: number;
+    } | null = null;
+    const headerBottom = () =>
+      66 + (window.visualViewport?.offsetTop ?? 0);
+    const onDown = (e: PointerEvent) => {
+      const st = swipeStateRef.current;
+      if (st.drawerOpen || st.editorOpen || st.searchOpen) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.clientX > 72 || e.clientY < headerBottom()) return;
+      track = {
+        id: e.pointerId, startX: e.clientX, startY: e.clientY,
+        lastX: e.clientX, lastT: performance.now(), vel: 0,
+        claimed: false, raf: 0,
+      };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!track || e.pointerId !== track.id) return;
+      const dx = e.clientX - track.startX;
+      const dy = e.clientY - track.startY;
+      if (!track.claimed) {
+        if (Math.abs(dy) > 18 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+          track = null; // vertikal dominan = scroll
+          return;
+        }
+        if (dx < 12 || dx < Math.abs(dy)) return;
+        track.claimed = true;
+      }
+      const now = performance.now();
+      if (now > track.lastT) track.vel = (e.clientX - track.lastX) / (now - track.lastT);
+      track.lastX = e.clientX; track.lastT = now;
+      const width = Math.min(window.innerWidth * 0.86, 340);
+      const progress = Math.max(0, Math.min(1, dx / width));
+      if (!track.raf) {
+        const t = track;
+        t.raf = window.requestAnimationFrame(() => {
+          t.raf = 0;
+          setDrawerDrag(progress);
+        });
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!track || e.pointerId !== track.id) return;
+      const dx = e.clientX - track.startX;
+      const vel = track.vel;
+      const claimed = track.claimed;
+      if (track.raf) window.cancelAnimationFrame(track.raf);
+      track = null;
+      if (!claimed) return;
+      setDrawerOpen(dx > 40 || vel > 0.3);
+      setDrawerDrag(null);
+    };
+    const onCancel = () => {
+      if (track?.raf) window.cancelAnimationFrame(track.raf);
+      track = null;
+      setDrawerDrag(null);
+    };
+    window.addEventListener('pointerdown', onDown, { passive: true });
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onCancel, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+  }, []);
+
   const handleChangeMonth = useCallback(
     (delta: number) => {
       setViewMonth((prevMonth) => {
@@ -399,10 +523,10 @@ export default function App() {
     (category?: EventCategory) => {
       triggerHaptic('tick', prefs.hapticsEnabled);
       setEditingEvent(null);
-      setEditorCategory(category);
+      setEditorCategory(category ?? defaultCalendarId);
       setEditorOpen(true);
     },
-    [prefs.hapticsEnabled]
+    [prefs.hapticsEnabled, defaultCalendarId]
   );
 
   const handleToggleReminder = useCallback((ev: CalendarEvent, dateKey: string) => {
@@ -426,13 +550,107 @@ export default function App() {
     [showToast, t.savedToast, t.updatedToast]
   );
 
+  // Hapus acara = masuk Sampah (30 hari), bukan hilang. Pengingatnya
+  // otomatis batal karena sinkronisasi hanya memasang acara aktif.
   const handleDeleteEvent = useCallback(
     (id: string) => {
       triggerHaptic('tick', prefs.hapticsEnabled);
-      setEvents((prev) => prev.filter((ev) => ev.id !== id));
-      showToast(t.deletedToast);
+      const now = new Date().toISOString();
+      setAllEvents((prev) =>
+        prev.map((ev) => (ev.id === id ? { ...ev, deletedAt: now } : ev))
+      );
+      showToast('Acara dipindah ke Sampah');
     },
-    [prefs.hapticsEnabled, showToast, t.deletedToast]
+    [prefs.hapticsEnabled, showToast]
+  );
+
+  const handleRestoreTrash = useCallback(
+    (ids: string[]) => {
+      triggerHaptic('tick', prefs.hapticsEnabled);
+      setAllEvents((prev) =>
+        prev.map((ev) =>
+          ids.includes(ev.id) ? { ...ev, deletedAt: undefined } : ev
+        )
+      );
+      showToast(ids.length > 1 ? `${ids.length} acara dipulihkan` : 'Acara dipulihkan');
+    },
+    [prefs.hapticsEnabled, showToast]
+  );
+
+  const handleDeleteForever = useCallback(
+    (ids: string[]) => {
+      triggerHaptic('tick', prefs.hapticsEnabled);
+      setAllEvents((prev) => prev.filter((ev) => !ids.includes(ev.id)));
+      showToast('Dihapus permanen');
+    },
+    [prefs.hapticsEnabled, showToast]
+  );
+
+  const handleEmptyTrash = useCallback(() => {
+    triggerHaptic('tick', prefs.hapticsEnabled);
+    setAllEvents((prev) => prev.filter((ev) => !ev.deletedAt));
+    showToast('Sampah dikosongkan');
+  }, [prefs.hapticsEnabled, showToast]);
+
+  const handleUpdateCalendar = useCallback(
+    (id: string, label: string, color: string) => {
+      setCalendarState((prev) => ({
+        ...prev,
+        calendars: prev.calendars.map((cal) =>
+          cal.id === id ? { ...cal, label, color } : cal
+        ),
+      }));
+      showToast('Kalender diperbarui');
+    },
+    [showToast]
+  );
+
+  const handleCreateCalendar = useCallback(
+    (label: string, color: string) => {
+      const id = `cal-${Date.now().toString(36)}`;
+      setCalendarState((prev) => ({
+        ...prev,
+        calendars: [...prev.calendars, { id, label, color }],
+      }));
+      setPrefs((p) => ({
+        ...p,
+        visibleCategories: { ...p.visibleCategories, [id]: true },
+      }));
+      showToast(`Kalender ${label} dibuat`);
+    },
+    [showToast]
+  );
+
+  const handleDeleteCalendar = useCallback(
+    (id: string, mode: 'move' | 'trash') => {
+      const now = new Date().toISOString();
+      setAllEvents((prev) =>
+        prev.map((ev) => {
+          if (ev.category !== id) return ev;
+          return mode === 'move'
+            ? { ...ev, category: 'personal' }
+            : { ...ev, category: 'personal', deletedAt: ev.deletedAt ?? now };
+        })
+      );
+      setCalendarState((prev) => ({
+        calendars: prev.calendars.filter((cal) => cal.id !== id),
+        defaultId: prev.defaultId === id ? 'personal' : prev.defaultId,
+      }));
+      showToast(
+        mode === 'move'
+          ? 'Kalender dihapus, acara pindah ke Pribadi'
+          : 'Kalender dihapus, acara masuk Sampah'
+      );
+    },
+    [showToast]
+  );
+
+  const handleSetDefaultCalendar = useCallback(
+    (id: string) => {
+      setCalendarState((prev) => ({ ...prev, defaultId: id }));
+      showToast('Kalender bawaan diperbarui');
+    },
+    [showToast]
   );
 
   const handleRescheduleEvent = useCallback(
@@ -494,7 +712,7 @@ export default function App() {
   );
 
   const visibleEvents = useMemo(
-    () => events.filter((ev) => prefs.visibleCategories[ev.category]),
+    () => events.filter((ev) => prefs.visibleCategories[ev.category] !== false),
     [events, prefs.visibleCategories]
   );
 
@@ -535,10 +753,15 @@ export default function App() {
           ? t.navHolidays
           : activeTab === 'tools'
             ? t.navTools
-            : t.navSettings;
+            : activeTab === 'trash'
+              ? 'Sampah'
+              : activeTab === 'manage'
+                ? 'Kelola kalender'
+                : t.navSettings;
 
   return (
     <div className={`t-app-shell${CARD_TABS.includes(activeTab) ? ' is-card-theme' : ''}`}>
+      {activeTab !== 'trash' && activeTab !== 'manage' && (
       <header className="t-topbar">
         <div className="t-topbar-side">
           <button
@@ -576,6 +799,7 @@ export default function App() {
           </button>
         </div>
       </header>
+      )}
 
       <main className="t-main-container">
         {activeTab === 'calendar' && (
@@ -753,6 +977,46 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'trash' && (
+          <TrashView
+            trash={trashEvents}
+            hapticsEnabled={prefs.hapticsEnabled}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onRestore={handleRestoreTrash}
+            onDeleteForever={handleDeleteForever}
+            onEmptyTrash={handleEmptyTrash}
+          />
+        )}
+
+        {activeTab === 'manage' && (
+          <ManageCalendarsView
+            calendars={calendars}
+            defaultCalendarId={defaultCalendarId}
+            visibleCategories={prefs.visibleCategories}
+            eventCounts={Object.fromEntries(
+              calendars.map((cal) => [
+                cal.id,
+                events.filter((ev) => ev.category === cal.id).length,
+              ])
+            )}
+            hapticsEnabled={prefs.hapticsEnabled}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onToggleVisible={(id) =>
+              setPrefs((p) => ({
+                ...p,
+                visibleCategories: {
+                  ...p.visibleCategories,
+                  [id]: p.visibleCategories[id] === false,
+                },
+              }))
+            }
+            onUpdateCalendar={handleUpdateCalendar}
+            onCreateCalendar={handleCreateCalendar}
+            onDeleteCalendar={handleDeleteCalendar}
+            onSetDefault={handleSetDefaultCalendar}
+          />
+        )}
+
         {activeTab === 'settings' && (
           <SettingsView
             lang={prefs.lang}
@@ -895,51 +1159,7 @@ export default function App() {
         </div>
       )}
 
-      {!drawerOpen && (
-        <div
-          className="t-edge-swipe"
-          aria-hidden="true"
-          onPointerDown={(e) => {
-            edgeSwipeRef.current = { startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastT: performance.now(), vel: 0, raf: 0 };
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const sw = edgeSwipeRef.current;
-            if (!sw) return;
-            const dx = e.clientX - sw.startX;
-            const dy = e.clientY - sw.startY;
-            // Gerakan vertikal dominan = scroll, bukan buka drawer.
-            if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx) * 1.4) {
-              edgeSwipeRef.current = null;
-              setDrawerDrag(null);
-              return;
-            }
-            const now = performance.now();
-            if (now > sw.lastT) sw.vel = (e.clientX - sw.lastX) / (now - sw.lastT);
-            sw.lastX = e.clientX; sw.lastT = now;
-            const width = Math.min(window.innerWidth * 0.86, 340);
-            const progress = Math.max(0, Math.min(1, dx / width));
-            // rAF-throttle: maksimal satu render per frame saat drag.
-            if (!sw.raf) {
-              sw.raf = window.requestAnimationFrame(() => {
-                if (edgeSwipeRef.current) edgeSwipeRef.current.raf = 0;
-                setDrawerDrag(progress);
-              });
-            }
-          }}
-          onPointerUp={(e) => {
-            const sw = edgeSwipeRef.current;
-            edgeSwipeRef.current = null;
-            if (sw?.raf) window.cancelAnimationFrame(sw.raf);
-            const dx = sw ? e.clientX - sw.startX : 0;
-            // Buka bila geseran cukup jauh ATAU cukup cepat; ambang lama
-            // (~119px) membuat swipe terasa tidak berfungsi di HP.
-            setDrawerOpen(dx > 52 || (sw?.vel ?? 0) > 0.35);
-            setDrawerDrag(null);
-          }}
-          onPointerCancel={() => { edgeSwipeRef.current = null; setDrawerDrag(null); }}
-        />
-      )}
+      {!drawerOpen && <div className="t-edge-swipe" aria-hidden="true" />}
 
       <AppDrawer
         open={drawerOpen}
@@ -947,6 +1167,8 @@ export default function App() {
         onSwipeProgress={setDrawerDrag}
         onSwipeEnd={(open) => { setDrawerOpen(open); setDrawerDrag(null); }}
         activeTab={activeTab}
+        calendars={calendars}
+        trashCount={trashEvents.length}
         visibleCategories={prefs.visibleCategories}
         showHolidays={prefs.showHolidays}
         hapticsEnabled={prefs.hapticsEnabled}
@@ -957,7 +1179,7 @@ export default function App() {
             ...p,
             visibleCategories: {
               ...p.visibleCategories,
-              [category]: !p.visibleCategories[category],
+              [category]: p.visibleCategories[category] === false,
             },
           }))
         }

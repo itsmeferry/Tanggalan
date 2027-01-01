@@ -2,7 +2,8 @@ import { formatDateKey, parseDateKey } from '../data/holidays';
 import { mixHex, type PaletteDefinition } from '../data/palettes';
 import type { DaySummary } from './calendarMath';
 
-export type EventCategory = 'personal' | 'work' | 'family' | 'tradition' | 'reminder';
+/** Kalender lokal: 5 bawaan (personal/work/family/tradition/reminder) + buatan pengguna. */
+export type EventCategory = string;
 export type EventRepeat = 'none' | 'weekly' | 'monthly' | 'selapan' | 'yearly';
 
 export interface CalendarEvent {
@@ -22,18 +23,155 @@ export interface CalendarEvent {
   notes?: string;
   /** Occurrence date keys (YYYY-MM-DD) ticked done in Pengingat. */
   completedDates?: string[];
+  /** ISO timestamp when moved to Sampah; absent = active event. */
+  deletedAt?: string;
 }
 
-export const EVENT_CATEGORY_META: Record<
-  EventCategory,
-  { label: string; color: string; bg: string; solid: string; onSolid: string }
-> = {
+export interface CalendarMeta {
+  label: string;
+  color: string;
+  bg: string;
+  solid: string;
+  onSolid: string;
+}
+
+export interface LocalCalendar {
+  id: string;
+  label: string;
+  /** Warna dasar (hex) kalender; turunan bg/solid dihitung dari sini. */
+  color: string;
+}
+
+export const CALENDAR_COLOR_OPTIONS = [
+  '#4F6DF5', '#F2B63C', '#F0568C', '#39C98E',
+  '#35B6E8', '#9B6DF5', '#F5824F', '#5B8C5A',
+];
+
+export const DEFAULT_CALENDARS: LocalCalendar[] = [
+  { id: 'personal', label: 'Pribadi', color: '#4F6DF5' },
+  { id: 'work', label: 'Kerja', color: '#F2B63C' },
+  { id: 'family', label: 'Keluarga', color: '#F0568C' },
+  { id: 'tradition', label: 'Tradisi', color: '#39C98E' },
+  { id: 'reminder', label: 'Pengingat', color: '#35B6E8' },
+];
+
+const CALENDARS_KEY = 'tanggalan_calendars_v1';
+
+export function loadCalendars(): { calendars: LocalCalendar[]; defaultId: string } {
+  const fallback = { calendars: DEFAULT_CALENDARS, defaultId: 'personal' };
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(CALENDARS_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as { calendars?: LocalCalendar[]; defaultId?: string };
+    if (!Array.isArray(parsed.calendars) || parsed.calendars.length === 0) return fallback;
+    const calendars = parsed.calendars.filter(
+      (c) => c && typeof c.id === 'string' && typeof c.label === 'string' && typeof c.color === 'string'
+    );
+    if (!calendars.some((c) => c.id === 'personal')) calendars.unshift(DEFAULT_CALENDARS[0]);
+    const defaultId = calendars.some((c) => c.id === parsed.defaultId)
+      ? (parsed.defaultId as string)
+      : 'personal';
+    return { calendars, defaultId };
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveCalendars(calendars: LocalCalendar[], defaultId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CALENDARS_KEY, JSON.stringify({ calendars, defaultId }));
+  } catch {
+    // Abaikan kuota; data acara tidak ikut hilang.
+  }
+}
+
+function metaForCalendar(cal: LocalCalendar): CalendarMeta {
+  const preset = DEFAULT_CATEGORY_META[cal.id];
+  if (preset && preset.solid.toLowerCase() === cal.color.toLowerCase() && preset.label === cal.label) {
+    return preset;
+  }
+  return {
+    label: cal.label,
+    color: mixHex(cal.color, '#1E2433', 0.28),
+    bg: mixHex(cal.color, '#FFFFFF', 0.82),
+    solid: cal.color,
+    onSolid: '#FFFFFF',
+  };
+}
+
+/**
+ * Registri meta kalender yang dibaca semua permukaan (grid, agenda, editor,
+ * pencarian, drawer). App memanggil setCalendarRegistry setiap daftar
+ * kalender berubah lalu me-render ulang, jadi nama/warna baru langsung
+ * sinkron di mana-mana tanpa mengubah props tiap komponen.
+ */
+export const EVENT_CATEGORY_META: Record<string, CalendarMeta> = {};
+
+export function setCalendarRegistry(calendars: LocalCalendar[]): void {
+  for (const key of Object.keys(EVENT_CATEGORY_META)) delete EVENT_CATEGORY_META[key];
+  for (const cal of calendars) EVENT_CATEGORY_META[cal.id] = metaForCalendar(cal);
+  if (!EVENT_CATEGORY_META.personal) {
+    EVENT_CATEGORY_META.personal = DEFAULT_CATEGORY_META.personal;
+  }
+}
+
+export function calendarMeta(id: string): CalendarMeta {
+  return EVENT_CATEGORY_META[id] ?? DEFAULT_CATEGORY_META.personal;
+}
+
+const DEFAULT_CATEGORY_META: Record<string, CalendarMeta> = {
   personal: { label: 'Pribadi', color: '#3D55C4', bg: '#E1E7FE', solid: '#4F6DF5', onSolid: '#FFFFFF' },
   work: { label: 'Kerja', color: '#9A6B12', bg: '#FEF3C7', solid: '#F2B63C', onSolid: '#3A2A05' },
   family: { label: 'Keluarga', color: '#C22A63', bg: '#FDE3EE', solid: '#F0568C', onSolid: '#FFFFFF' },
   tradition: { label: 'Tradisi', color: '#177A52', bg: '#D9F5E7', solid: '#39C98E', onSolid: '#06301E' },
   reminder: { label: 'Pengingat', color: '#14749C', bg: '#DFF3FC', solid: '#35B6E8', onSolid: '#04303F' },
 };
+
+setCalendarRegistry(DEFAULT_CALENDARS);
+
+/** Retensi Sampah: acara terhapus dihapus permanen setelah 30 hari. */
+export const TRASH_RETENTION_DAYS = 30;
+
+export function trashDaysRemaining(deletedAt: string, now: Date = new Date()): number {
+  const deleted = new Date(deletedAt).getTime();
+  if (Number.isNaN(deleted)) return TRASH_RETENTION_DAYS;
+  const elapsedDays = Math.floor((now.getTime() - deleted) / 86400000);
+  return Math.max(0, TRASH_RETENTION_DAYS - elapsedDays);
+}
+
+/** Buang permanen isi Sampah yang sudah melewati retensi 30 hari. */
+export function purgeExpiredTrash(events: CalendarEvent[], now: Date = new Date()): CalendarEvent[] {
+  return events.filter(
+    (ev) => !ev.deletedAt || now.getTime() - new Date(ev.deletedAt).getTime() < TRASH_RETENTION_DAYS * 86400000
+  );
+}
+
+export interface TrashGroup {
+  daysRemaining: number;
+  events: CalendarEvent[];
+}
+
+/** Kelompok Sampah per sisa hari, paling lama tersimpan di bawah. */
+export function groupTrashByDaysRemaining(
+  trash: CalendarEvent[],
+  now: Date = new Date()
+): TrashGroup[] {
+  const byDays = new Map<number, CalendarEvent[]>();
+  for (const ev of trash) {
+    const days = trashDaysRemaining(ev.deletedAt ?? now.toISOString(), now);
+    const list = byDays.get(days) ?? [];
+    list.push(ev);
+    byDays.set(days, list);
+  }
+  return [...byDays.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([daysRemaining, events]) => ({
+      daysRemaining,
+      events: events.sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? '')),
+    }));
+}
 
 const STORAGE_KEY = 'tanggalan_events_v1';
 

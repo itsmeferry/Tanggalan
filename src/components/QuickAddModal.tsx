@@ -3,6 +3,7 @@ import { Bell, Check, Clock, MapPin, Menu, NotebookPen, Repeat, X } from 'lucide
 import { MONTH_NAMES, UI_TEXT, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { formatDateKey } from '../data/holidays';
 import {
+  calendarMeta,
   EVENT_CATEGORY_META,
   getEventsForDate,
   parseNaturalLanguageEvent,
@@ -218,7 +219,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                       <span
                         key={ev.id}
                         className="t-marker-dot"
-                        style={{ backgroundColor: EVENT_CATEGORY_META[ev.category].solid }}
+                        style={{ backgroundColor: calendarMeta(ev.category).solid }}
                       />
                     ))}
                   </span>
@@ -355,7 +356,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               </button>
             );
           })}
-          <span className="t-editor-catlabel">{EVENT_CATEGORY_META[category].label}</span>
+          <span className="t-editor-catlabel">{calendarMeta(category).label}</span>
         </div>
 
         <div className="t-editor-row">

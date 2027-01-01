@@ -5,7 +5,7 @@ import { MONTH_NAMES, UI_TEXT, WEEKDAY_FULL, type LangCode } from '../data/i18n'
 import type { PaletteDefinition } from '../data/palettes';
 import type { DaySummary } from '../lib/calendarMath';
 import {
-  EVENT_CATEGORY_META,
+  calendarMeta,
   exportEventsToIcs,
   exportWhatsAppCardPng,
   type CalendarEvent,
@@ -274,7 +274,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
         ) : (
           <div className="flex flex-col gap-2">
             {events.map((ev) => {
-              const meta = EVENT_CATEGORY_META[ev.category];
+              const meta = calendarMeta(ev.category);
               return (
                 <div
                   key={ev.id}
