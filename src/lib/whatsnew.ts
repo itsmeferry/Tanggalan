@@ -9,6 +9,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.0.6-alpha',
+    items: [
+      'Bayangan kartu, tombol, dan menu sekarang Good Shadow: dua lapis lembut berwarna mengikuti tema, tampilan terasa lebih hidup dan menarik di mode terang maupun gelap.',
+    ],
+  },
+  {
     version: '0.0.5-alpha',
     items: [
       'Tampilan baru Minggu, Hari, Jadwal, dan Pengingat dari menu samping — acara asli kamu, lengkap dengan garis jam sekarang.',
