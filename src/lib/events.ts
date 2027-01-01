@@ -867,6 +867,153 @@ export function getEventsForDate(events: CalendarEvent[], dateKey: string): Cale
     .sort((a, b) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99'));
 }
 
+/* ------------------------------------------------------------------ */
+/* Detail poin 4: ubah/hapus satu kejadian vs seluruh seri             */
+/* ------------------------------------------------------------------ */
+
+/** Cakupan ubah/hapus acara berulang yang dipilih pengguna. */
+export type EditScope = 'occurrence' | 'series';
+
+export function isRecurringEvent(ev: CalendarEvent): boolean {
+  const freq = effectiveRecurrence(ev).freq;
+  return Boolean(freq && freq !== 'none');
+}
+
+export function shiftDateKey(dateKey: string, days: number): string {
+  const d = parseDateKey(dateKey);
+  const shifted = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + days));
+  return utcDateKey(shifted.getTime());
+}
+
+function spanDaysOf(ev: CalendarEvent): number {
+  if (!ev.endDate || ev.endDate <= ev.date) return 0;
+  const start = parseDateKey(ev.date);
+  const end = parseDateKey(ev.endDate);
+  return Math.round(
+    (Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()) -
+      Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) /
+      86400000
+  );
+}
+
+/**
+ * Tanggal mulai kejadian yang menutupi `dateKey` (untuk acara multi-hari,
+ * ketukan di hari ke-2 tetap menunjuk kejadian yang sama), atau null bila
+ * tanggal itu bukan bagian kejadian mana pun (mis. sudah dikecualikan).
+ */
+export function occurrenceStartForDate(ev: CalendarEvent, dateKey: string): string | null {
+  if (!isValidDateKey(dateKey)) return null;
+  for (let back = 0; back <= Math.min(spanDaysOf(ev), 366); back++) {
+    const candidate = shiftDateKey(dateKey, -back);
+    if (isEventOccurrenceStart(ev, candidate)) return candidate;
+  }
+  return null;
+}
+
+/** Label pengulangan untuk detail acara, mis. "Berulang setiap minggu". */
+export function repeatLabel(ev: CalendarEvent): string | null {
+  const rule = effectiveRecurrence(ev);
+  const interval = rule.interval ?? 1;
+  const base = (() => {
+    switch (rule.freq) {
+      case 'daily':
+        return interval > 1 ? `Berulang setiap ${interval} hari` : 'Berulang setiap hari';
+      case 'weekly':
+        return interval > 1 ? `Berulang setiap ${interval} minggu` : 'Berulang setiap minggu';
+      case 'monthly':
+        return interval > 1 ? `Berulang setiap ${interval} bulan` : 'Berulang setiap bulan';
+      case 'yearly':
+        return interval > 1 ? `Berulang setiap ${interval} tahun` : 'Berulang setiap tahun';
+      case 'selapan':
+        return interval > 1
+          ? `Berulang selapan (${35 * interval} hari)`
+          : 'Berulang selapan (35 hari)';
+      default:
+        return null;
+    }
+  })();
+  if (!base) return null;
+  if (typeof rule.count === 'number') return `${base} · ${rule.count} kali`;
+  if (rule.endDate) return `${base} · sampai ${rule.endDate}`;
+  return base;
+}
+
+/**
+ * Kecualikan satu kejadian dari seri (EXDATE dari fondasi data poin 3):
+ * seri tetap utuh, kejadian pada `occurrenceDateKey` tidak tampil lagi.
+ */
+export function withOccurrenceException(
+  ev: CalendarEvent,
+  occurrenceDateKey: string,
+  now: Date = new Date()
+): CalendarEvent {
+  const rule = effectiveRecurrence(ev);
+  const exceptions = [...new Set([...(rule.exceptions ?? []), occurrenceDateKey])].sort();
+  return {
+    ...ev,
+    recurrence: { ...rule, exceptions },
+    updatedAt: now.toISOString(),
+  };
+}
+
+export interface OccurrenceSplit {
+  /** Seri asal dengan kejadian itu dikecualikan (EXDATE). */
+  series: CalendarEvent;
+  /** Acara lepas hasil edit satu kejadian: id/uid baru, tidak berulang. */
+  detached: CalendarEvent;
+  /** Isi berkas yang perlu disalin di IndexedDB: id lama seri -> id baru lepas. */
+  attachmentCopies: { from: string; to: string }[];
+}
+
+/**
+ * Pisahkan hasil edit "hanya kejadian ini" dari serinya. `edited` adalah
+ * isi editor (id masih id seri, tanggal mulai di kejadian yang dipilih);
+ * seri asal hanya ditambah EXDATE, semua kejadian lain tidak berubah.
+ * Lampiran warisan seri mendapat id baru supaya isi berkasnya bisa disalin
+ * dan penghapusan di satu acara tidak merusak acara lainnya; lampiran yang
+ * baru ditambah di editor tetap memakai id-nya sendiri.
+ */
+export function splitOccurrenceEdit(
+  series: CalendarEvent,
+  edited: CalendarEvent,
+  occurrenceDateKey: string,
+  newId: string,
+  now: Date = new Date()
+): OccurrenceSplit {
+  const seriesAttachmentIds = new Set(
+    (series.attachments ?? []).map((att) => att.id).filter(nonEmptyString)
+  );
+  const attachmentCopies: { from: string; to: string }[] = [];
+  const attachments = (edited.attachments ?? []).map((att) => {
+    if (att.id && seriesAttachmentIds.has(att.id)) {
+      const to = `${att.id}-occ-${stableHash(`${newId}|${att.id}`)}`;
+      attachmentCopies.push({ from: att.id, to });
+      return { ...att, id: to };
+    }
+    return att;
+  });
+  const detached: CalendarEvent = {
+    ...edited,
+    id: newId,
+    uid: `${newId}@tanggalan.fsw`,
+    source: 'local',
+    externalId: undefined,
+    repeat: 'none',
+    recurrence: undefined,
+    deletedAt: undefined,
+    attachments: attachments.length > 0 ? attachments : undefined,
+    completedDates: series.completedDates?.includes(occurrenceDateKey)
+      ? [occurrenceDateKey]
+      : undefined,
+    updatedAt: now.toISOString(),
+  };
+  return {
+    series: withOccurrenceException(series, occurrenceDateKey, now),
+    detached,
+    attachmentCopies,
+  };
+}
+
 const MONTH_ALIASES: Record<string, number> = {
   jan: 0, januari: 0, january: 0,
   feb: 1, februari: 1, february: 1,
@@ -1065,6 +1212,187 @@ export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+/* ------------------------------------------------------------------ */
+/* Undangan email .ics (METHOD:REQUEST) — pengguna yang menekan Kirim  */
+/* ------------------------------------------------------------------ */
+
+const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+
+export function isEmailAddress(value: string): boolean {
+  return EMAIL_RE.test(value.trim());
+}
+
+/** Undangan yang benar-benar alamat email; nama saja tidak bisa diemail. */
+export function inviteeEmails(ev: CalendarEvent): string[] {
+  return [...new Set((ev.invitees ?? []).map((s) => s.trim()).filter(isEmailAddress))];
+}
+
+export interface InviteIcsOptions {
+  /** Bila diisi, undangan hanya untuk kejadian itu (RECURRENCE-ID), tanpa RRULE. */
+  occurrenceDateKey?: string;
+  now?: Date;
+}
+
+/**
+ * Berkas undangan iCalendar (iTIP METHOD:REQUEST) untuk satu acara.
+ * Tanggalan tidak punya akun/server email, jadi berkas ini diserahkan ke
+ * aplikasi email pengguna (share sheet / lampiran manual) dan pengguna
+ * sendiri yang menekan Kirim. ORGANIZER memakai alamat lokal Tanggalan
+ * karena tidak ada akun pengirim; penerima tetap bisa menambahkannya ke
+ * kalender mereka dari lampiran .ics.
+ */
+export function buildInviteIcs(ev: CalendarEvent, options: InviteIcsOptions = {}): string {
+  const now = options.now ?? new Date();
+  const occurrence = options.occurrenceDateKey;
+  const startKey = occurrence ?? ev.date;
+  const span = spanDaysOf(ev);
+  const endKey = shiftDateKey(startKey, span);
+  const uid = nonEmptyString(ev.uid) ? ev.uid : `${ev.id}@tanggalan.fsw`;
+  // SEQUENCE naik mengikuti updatedAt supaya undangan ulang sesudah edit
+  // dikenali klien email sebagai pembaruan, bukan duplikat.
+  const sequence = isValidTimestamp(ev.updatedAt)
+    ? Math.floor(new Date(ev.updatedAt).getTime() / 60000)
+    : 0;
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Tanggalan//com.tanggalan.fsw//ID',
+    'CALSCALE:GREGORIAN',
+    'METHOD:REQUEST',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${icsStamp(now.toISOString())}`,
+    `SEQUENCE:${sequence}`,
+    'STATUS:CONFIRMED',
+    'ORGANIZER;CN=Pengguna Tanggalan:mailto:undangan@tanggalan.local',
+  ];
+  const dt = startKey.replace(/-/g, '');
+  const endDt = endKey.replace(/-/g, '');
+  if (ev.time) {
+    lines.push(`DTSTART:${dt}T${ev.time.replace(':', '')}00`);
+    if (ev.endTime || endDt !== dt) {
+      lines.push(`DTEND:${endDt}T${(ev.endTime ?? ev.time).replace(':', '')}00`);
+    }
+    if (occurrence) lines.push(`RECURRENCE-ID:${dt}T${ev.time.replace(':', '')}00`);
+  } else {
+    lines.push(`DTSTART;VALUE=DATE:${dt}`);
+    if (endDt !== dt) lines.push(`DTEND;VALUE=DATE:${endDt}`);
+    if (occurrence) lines.push(`RECURRENCE-ID;VALUE=DATE:${dt}`);
+  }
+  if (!occurrence) {
+    const rule = effectiveRecurrence(ev);
+    if (rule.freq && rule.freq !== 'none') {
+      const freq =
+        rule.freq === 'selapan' || rule.freq === 'daily' ? 'DAILY' : rule.freq.toUpperCase();
+      const interval = (rule.interval ?? 1) * (rule.freq === 'selapan' ? 35 : 1);
+      const parts = [`FREQ=${freq}`];
+      if (interval > 1) parts.push(`INTERVAL=${interval}`);
+      if (typeof rule.count === 'number') parts.push(`COUNT=${rule.count}`);
+      if (rule.endDate) {
+        const until = rule.endDate.replace(/-/g, '');
+        parts.push(`UNTIL=${ev.time ? `${until}T${ev.time.replace(':', '')}00` : until}`);
+      }
+      lines.push(`RRULE:${parts.join(';')}`);
+    }
+    if (rule.exceptions && rule.exceptions.length > 0) {
+      const values = rule.exceptions.map((key) => {
+        const compact = key.replace(/-/g, '');
+        return ev.time ? `${compact}T${ev.time.replace(':', '')}00` : compact;
+      });
+      lines.push(`EXDATE${ev.time ? '' : ';VALUE=DATE'}:${values.join(',')}`);
+    }
+  }
+  for (const email of inviteeEmails(ev)) {
+    lines.push(
+      `ATTENDEE;CN=${email.replace(/[,;]/g, ' ')};ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${email}`
+    );
+  }
+  const summaryText = ev.emoji ? `${ev.emoji} ${ev.title}` : ev.title;
+  lines.push(`SUMMARY:${icsEscape(summaryText)}`);
+  if (ev.location) lines.push(`LOCATION:${icsEscape(ev.location)}`);
+  if (ev.conferenceUrl) lines.push(`URL:${ev.conferenceUrl}`);
+  const description = [
+    ev.notes ?? '',
+    ev.conferenceUrl ? `Konferensi video: ${ev.conferenceUrl}` : '',
+    'Undangan dibuat dengan Tanggalan. Lampiran .ics ini bisa ditambahkan ke kalender kamu.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  lines.push(`DESCRIPTION:${icsEscape(description)}`);
+  lines.push('END:VEVENT', 'END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
+export function inviteFileName(ev: CalendarEvent): string {
+  const slug = ev.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return `undangan-${slug || 'acara'}.ics`;
+}
+
+/** Tautan mailto: tujuan + subjek + isi; lampiran .ics tetap manual (mailto tidak bisa melampirkan). */
+export function inviteMailtoUrl(ev: CalendarEvent, occurrenceDateKey?: string): string {
+  const when = occurrenceDateKey ?? ev.date;
+  const subject = `Undangan: ${ev.title}`;
+  const body = [
+    `Halo, kamu diundang ke acara "${ev.title}" pada ${when}${ev.time ? ` pukul ${ev.time.replace(':', '.')}` : ''}.`,
+    ev.location ? `Lokasi: ${ev.location}` : '',
+    '',
+    'Berkas undangan .ics sudah diunduh dari Tanggalan — lampirkan berkas itu ke email ini sebelum menekan Kirim, supaya acara bisa ditambahkan ke kalendermu.',
+  ]
+    .filter((line, idx, arr) => line !== '' || arr[idx - 1] !== '')
+    .join('\n');
+  return `mailto:${inviteeEmails(ev).join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+export type InviteHandoff = 'shared' | 'downloaded-mailto' | 'cancelled' | 'no-email';
+
+/**
+ * Serahkan undangan ke aplikasi email pengguna. Jalur utama: share sheet
+ * sistem dengan berkas .ics terlampir (pengguna memilih aplikasi email lalu
+ * menekan Kirim sendiri). Bila share berkas tidak didukung: unduh .ics lalu
+ * buka mailto: — pengguna melampirkan berkasnya manual. Tanggalan tidak
+ * pernah mengirim email sendiri.
+ */
+export async function handOffInvite(
+  ev: CalendarEvent,
+  occurrenceDateKey?: string
+): Promise<InviteHandoff> {
+  if (inviteeEmails(ev).length === 0) return 'no-email';
+  const ics = buildInviteIcs(ev, { occurrenceDateKey });
+  const file = new File([ics], inviteFileName(ev), { type: 'text/calendar' });
+  const nav = navigator as Navigator & {
+    canShare?: (data: { files: File[] }) => boolean;
+  };
+  if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
+    try {
+      await nav.share({
+        files: [file],
+        title: `Undangan: ${ev.title}`,
+        text: `Undangan acara "${ev.title}" dari Tanggalan. Pilih aplikasi email, lalu tekan Kirim.`,
+      });
+      return 'shared';
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled';
+      // Jatuh ke jalur unduh + mailto di bawah.
+    }
+  }
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = inviteFileName(ev);
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  window.location.href = inviteMailtoUrl(ev, occurrenceDateKey);
+  return 'downloaded-mailto';
 }
 
 export function parseIcsEvents(icsText: string): CalendarEvent[] {

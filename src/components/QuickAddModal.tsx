@@ -11,6 +11,8 @@ import {
   Repeat,
   Smile,
   Tag,
+  Download,
+  Eye,
   Trash2,
   UserPlus,
   Video,
@@ -21,11 +23,21 @@ import {
   CALENDAR_COLOR_OPTIONS,
   calendarMeta,
   EVENT_CATEGORY_META,
+  isEmailAddress,
+  shiftDateKey,
   type CalendarEvent,
+  type EditScope,
   type EventAttachment,
   type EventCategory,
   type EventRepeat,
 } from '../lib/events';
+import {
+  attachmentRejectReason,
+  deleteAttachmentBlob,
+  downloadAttachment,
+  openAttachment,
+  storeAttachmentFile,
+} from '../lib/attachments';
 import { triggerHaptic } from '../lib/haptics';
 import {
   REMINDER_CUSTOM_OPTIONS,
@@ -37,13 +49,17 @@ import {
 interface QuickAddModalProps {
   defaultDate: Date;
   editingEvent?: CalendarEvent | null;
+  /** 'occurrence' = hanya kejadian pada occurrenceDateKey yang diubah (seri utuh). */
+  editScope?: EditScope;
+  occurrenceDateKey?: string;
   defaultCategory?: EventCategory;
   lang: LangCode;
   hapticsEnabled: boolean;
   /** Pengingat bawaan dari Setelan untuk acara baru (menit, null = tidak ada). */
   defaultReminderMinutes?: number | null;
   onSave: (ev: CalendarEvent, isEdit: boolean) => void;
-  onDelete?: (id: string) => void;
+  /** occurrenceDateKey terisi = hapus kejadian itu saja (EXDATE), bukan seri. */
+  onDelete?: (id: string, occurrenceDateKey?: string) => void;
   onClose: () => void;
 }
 
@@ -95,6 +111,8 @@ function formatBytes(size?: number): string {
 export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   defaultDate,
   editingEvent,
+  editScope = 'series',
+  occurrenceDateKey,
   defaultCategory,
   lang,
   hapticsEnabled,
@@ -108,11 +126,25 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const eventIdRef = useRef(
     editingEvent?.id ?? `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
   );
+  const occurrenceMode = Boolean(editingEvent && editScope === 'occurrence' && occurrenceDateKey);
   const [title, setTitle] = useState(editingEvent?.title ?? '');
-  const [date, setDate] = useState(editingEvent?.date ?? formatDateKey(defaultDate));
-  const [endDate, setEndDate] = useState(
-    editingEvent?.endDate ?? editingEvent?.date ?? formatDateKey(defaultDate)
+  const [date, setDate] = useState(
+    occurrenceMode ? occurrenceDateKey! : editingEvent?.date ?? formatDateKey(defaultDate)
   );
+  const [endDate, setEndDate] = useState(() => {
+    if (occurrenceMode && editingEvent) {
+      const span =
+        editingEvent.endDate && editingEvent.endDate > editingEvent.date
+          ? Math.round(
+              (new Date(`${editingEvent.endDate}T00:00:00Z`).getTime() -
+                new Date(`${editingEvent.date}T00:00:00Z`).getTime()) /
+                86400000
+            )
+          : 0;
+      return shiftDateKey(occurrenceDateKey!, span);
+    }
+    return editingEvent?.endDate ?? editingEvent?.date ?? formatDateKey(defaultDate);
+  });
   const [allDay, setAllDay] = useState(editingEvent ? !editingEvent.time : false);
   const [time, setTime] = useState(editingEvent?.time ?? '18:00');
   const [endTime, setEndTime] = useState(editingEvent?.endTime ?? '19:00');
@@ -149,6 +181,13 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Isi berkas baru langsung masuk IndexedDB; bila editor dibatalkan, blob
+  // baru dibuang lagi. Blob lama yang dihapus dari daftar baru benar-benar
+  // dihapus sesudah Simpan (dan tidak pernah pada mode satu kejadian,
+  // karena seri asal masih memakainya).
+  const addedBlobIdsRef = useRef<string[]>([]);
+  const removedBlobIdsRef = useRef<string[]>([]);
+  const [storingFiles, setStoringFiles] = useState(false);
 
   const effectiveColor = (color ?? calendarMeta(category).solid).toLowerCase();
 
@@ -199,16 +238,62 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     );
   };
 
-  const handleFiles = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const added: EventAttachment[] = Array.from(files).map((f) => ({
-      id: `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-      name: f.name,
-      size: f.size,
-      type: f.type || undefined,
-    }));
-    setAttachments((prev) => [...prev, ...added]);
+  const handleFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0 || storingFiles) return;
+    setStoringFiles(true);
+    const problems: string[] = [];
+    let count = attachments.length;
+    for (const file of Array.from(files)) {
+      const reason = attachmentRejectReason(file, count);
+      if (reason) {
+        problems.push(reason);
+        continue;
+      }
+      try {
+        const stored = await storeAttachmentFile(file);
+        if (stored.id) addedBlobIdsRef.current.push(stored.id);
+        setAttachments((prev) => [...prev, stored]);
+        count++;
+      } catch {
+        problems.push(`"${file.name}" gagal disimpan di perangkat ini.`);
+      }
+    }
+    setStoringFiles(false);
+    if (problems.length > 0) setErrorMsg(problems.join(' '));
     triggerHaptic('tick', hapticsEnabled);
+  };
+
+  const removeAttachment = (idx: number) => {
+    const att = attachments[idx];
+    if (att?.id) {
+      if (addedBlobIdsRef.current.includes(att.id)) {
+        addedBlobIdsRef.current = addedBlobIdsRef.current.filter((id) => id !== att.id);
+        void deleteAttachmentBlob(att.id).catch(() => undefined);
+      } else if (!occurrenceMode) {
+        removedBlobIdsRef.current.push(att.id);
+      }
+    }
+    setAttachments((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const openOrDownload = async (att: EventAttachment, mode: 'open' | 'download') => {
+    const ok = mode === 'open' ? await openAttachment(att) : await downloadAttachment(att);
+    if (!ok) {
+      setErrorMsg(
+        mode === 'open'
+          ? `Isi "${att.name}" tidak tersimpan di perangkat ini atau penampil diblokir. Coba Unduh.`
+          : `Isi "${att.name}" tidak tersimpan di perangkat ini (hanya nama berkasnya).`
+      );
+    }
+  };
+
+  /** Batal/tutup tanpa simpan: buang blob yang baru ditambah sesi ini. */
+  const handleClose = () => {
+    for (const id of addedBlobIdsRef.current) {
+      void deleteAttachmentBlob(id).catch(() => undefined);
+    }
+    addedBlobIdsRef.current = [];
+    onClose();
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -227,6 +312,13 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       return;
     }
     triggerHaptic('confirm', hapticsEnabled);
+    if (!occurrenceMode) {
+      for (const id of removedBlobIdsRef.current) {
+        void deleteAttachmentBlob(id).catch(() => undefined);
+      }
+    }
+    removedBlobIdsRef.current = [];
+    addedBlobIdsRef.current = [];
     const invitees = inviteesText
       .split(',')
       .map((s) => s.trim())
@@ -243,7 +335,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         time: allDay ? undefined : time,
         endTime: allDay ? undefined : endTime || undefined,
         category,
-        repeat,
+        repeat: occurrenceMode ? 'none' : repeat,
         emoji: emoji || undefined,
         color,
         location: location.trim() || undefined,
@@ -276,7 +368,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       aria-modal="true"
       aria-label={isEdit ? t.editEvent : t.addEvent}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
       <form className="t-sheet-panel t-editor-panel" onSubmit={handleSubmit} noValidate>
@@ -329,6 +421,11 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               </button>
             </div>
             {errorMsg && <p className="t-editor-error">{errorMsg}</p>}
+            {occurrenceMode && (
+              <p className="t-scope-banner" role="note">
+                Hanya kejadian ini yang diubah. Kejadian lain dalam seri tetap seperti semula.
+              </p>
+            )}
 
             {showEmojiPicker && (
               <div className="t-editor-picker" role="group" aria-label="Pilih emoji">
@@ -443,6 +540,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                   <Repeat size={18} />
                 </span>
                 <span className="t-editor-rowlabel">Ulangi</span>
+                {occurrenceMode ? (
+                  <span className="t-editor-rowvalue is-muted">Tidak berulang (kejadian ini saja)</span>
+                ) : (
                 <div className="t-editor-select-wrap">
                   <select
                     id="ev-repeat"
@@ -459,6 +559,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                   </select>
                   <ChevronDown size={15} className="t-editor-chevron" aria-hidden="true" />
                 </div>
+                )}
               </div>
             </div>
 
@@ -639,9 +740,11 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                   <Paperclip size={18} />
                 </span>
                 <span className={`t-editor-rowvalue${attachments.length === 0 ? ' is-muted' : ''}`}>
-                  {attachments.length === 0
-                    ? 'Lampiran'
-                    : `Lampiran · ${attachments.length} berkas`}
+                  {storingFiles
+                    ? 'Menyimpan berkas…'
+                    : attachments.length === 0
+                      ? 'Lampiran'
+                      : `Lampiran · ${attachments.length} berkas`}
                 </span>
               </button>
               <input
@@ -658,7 +761,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               {attachments.length > 0 && (
                 <div className="t-editor-expand">
                   {attachments.map((att, idx) => (
-                    <div key={`${att.name}-${idx}`} className="t-editor-attachrow">
+                    <div key={`${att.id ?? att.name}-${idx}`} className="t-editor-attachrow">
                       <span className="t-editor-attachname">
                         {att.name}
                         {att.size ? <small>{formatBytes(att.size)}</small> : null}
@@ -666,17 +769,32 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                       <button
                         type="button"
                         className="t-editor-attachremove"
+                        aria-label={`Buka lampiran ${att.name}`}
+                        onClick={() => void openOrDownload(att, 'open')}
+                      >
+                        <Eye size={16} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="t-editor-attachremove"
+                        aria-label={`Unduh lampiran ${att.name}`}
+                        onClick={() => void openOrDownload(att, 'download')}
+                      >
+                        <Download size={16} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="t-editor-attachremove"
                         aria-label={`Hapus lampiran ${att.name}`}
-                        onClick={() =>
-                          setAttachments((prev) => prev.filter((_, i) => i !== idx))
-                        }
+                        onClick={() => removeAttachment(idx)}
                       >
                         <Trash2 size={16} aria-hidden="true" />
                       </button>
                     </div>
                   ))}
                   <p className="t-editor-hint">
-                    Nama dan ukuran berkas tersimpan di acara ini; isi berkas tetap di perangkatmu.
+                    Isi berkas tersimpan di perangkat ini dan bisa dibuka/diunduh dari sini.
+                    Lampiran lama atau hasil impor mungkin hanya berisi nama berkas.
                   </p>
                 </div>
               )}
@@ -689,12 +807,33 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                   id="ev-invitees"
                   type="text"
                   className="t-editor-rowinput"
-                  placeholder="Undangan"
-                  aria-label="Undangan, pisahkan dengan koma"
+                  placeholder="Undangan (email, pisahkan koma)"
+                  aria-label="Undangan, alamat email pisahkan dengan koma"
                   value={inviteesText}
                   onChange={(e) => setInviteesText(e.target.value)}
                 />
               </div>
+
+              {inviteesText.trim() !== '' && (
+                <div className="t-editor-expand">
+                  <p className="t-editor-hint">
+                    {(() => {
+                      const parts = inviteesText.split(',').map((x) => x.trim()).filter(Boolean);
+                      const emails = parts.filter(isEmailAddress);
+                      const names = parts.length - emails.length;
+                      return [
+                        emails.length > 0
+                          ? `${emails.length} alamat email bisa dikirimi undangan .ics dari detail acara.`
+                          : 'Belum ada alamat email yang valid.',
+                        names > 0 ? `${names} nama tanpa email hanya tersimpan sebagai catatan.` : '',
+                        'Tanggalan tidak mengirim email sendiri — kamu yang menekan Kirim di aplikasi email.',
+                      ]
+                        .filter(Boolean)
+                        .join(' ');
+                    })()}
+                  </p>
+                </div>
+              )}
 
               <div className="t-editor-row">
                 <span className="t-editor-icon" aria-hidden="true">
@@ -727,7 +866,14 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                       setConfirmDelete(true);
                       return;
                     }
-                    onDelete(eventIdRef.current);
+                    for (const blobId of addedBlobIdsRef.current) {
+                      void deleteAttachmentBlob(blobId).catch(() => undefined);
+                    }
+                    addedBlobIdsRef.current = [];
+                    onDelete(
+                      eventIdRef.current,
+                      occurrenceMode ? occurrenceDateKey : undefined
+                    );
                     onClose();
                   }}
                 >
@@ -735,7 +881,13 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                     <Trash2 size={18} />
                   </span>
                   <span className="t-editor-rowvalue">
-                    {confirmDelete ? 'Ketuk lagi untuk pindah ke Sampah' : 'Hapus acara'}
+                    {occurrenceMode
+                      ? confirmDelete
+                        ? 'Ketuk lagi untuk menghapus kejadian ini saja'
+                        : 'Hapus kejadian ini saja'
+                      : confirmDelete
+                        ? 'Ketuk lagi untuk pindah ke Sampah'
+                        : 'Hapus acara'}
                   </span>
                 </button>
               </div>
@@ -745,7 +897,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         </div>
 
         <div className="t-editor-actions">
-          <button type="button" className="t-editor-cancel" onClick={onClose}>
+          <button type="button" className="t-editor-cancel" onClick={handleClose}>
             Batal
           </button>
           <button type="submit" className="t-editor-save">

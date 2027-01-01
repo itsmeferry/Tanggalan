@@ -1,6 +1,6 @@
 import React from 'react';
 import { WEEKDAY_FULL, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
-import type { HolidayItem } from '../data/holidays';
+import { formatDateKey, type HolidayItem } from '../data/holidays';
 import type { DaySummary } from '../lib/calendarMath';
 import { calendarMeta, eventColor, type CalendarEvent } from '../lib/events';
 
@@ -13,7 +13,7 @@ interface MonthAgendaProps {
   isToday: boolean;
   /** MELAR (-0.55) cell melar menetap, 0 bulan penuh, 1 seminggu. */
   collapse: number;
-  onEditEvent: (ev: CalendarEvent) => void;
+  onOpenEvent: (ev: CalendarEvent, occurrenceDateKey?: string) => void;
 }
 
 const fmtTime = (t?: string) => (t ?? '').replace(':', '.');
@@ -46,7 +46,7 @@ const MonthAgendaInner: React.FC<MonthAgendaProps> = ({
   lang,
   isToday,
   collapse,
-  onEditEvent,
+  onOpenEvent,
 }) => {
   const dayShort = WEEKDAY_SHORT[lang][selectedDate.getDay()].toUpperCase();
   const dayFull = WEEKDAY_FULL[lang][selectedDate.getDay()];
@@ -110,7 +110,7 @@ const MonthAgendaInner: React.FC<MonthAgendaProps> = ({
                   type="button"
                   className="t-event-card t-tl-card"
                   style={{ backgroundColor: bg, color: '#FFFFFF' }}
-                  onClick={() => onEditEvent(ev)}
+                  onClick={() => onOpenEvent(ev, formatDateKey(selectedDate))}
                 >
                   <small>
                     {timeLabel}

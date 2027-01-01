@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CalendarPlus, Download, Image as ImageIcon, Pencil, Trash2, X } from 'lucide-react';
+import { CalendarPlus, ChevronDown, Download, Image as ImageIcon, Pencil, Trash2, X } from 'lucide-react';
 import { getHolidaysForDate, type HolidayRegion } from '../data/holidays';
 import { MONTH_NAMES, UI_TEXT, WEEKDAY_FULL, type LangCode } from '../data/i18n';
 import type { PaletteDefinition } from '../data/palettes';
@@ -8,8 +8,12 @@ import {
   calendarMeta,
   exportEventsToIcs,
   exportWhatsAppCardPng,
+  isRecurringEvent,
+  occurrenceStartForDate,
+  repeatLabel,
   type CalendarEvent,
 } from '../lib/events';
+import { EventDetailBody } from './EventDetailSheet';
 import { triggerHaptic } from '../lib/haptics';
 
 interface DayDetailPanelProps {
@@ -20,8 +24,9 @@ interface DayDetailPanelProps {
   events: CalendarEvent[];
   hapticsEnabled: boolean;
   onAddEvent: () => void;
-  onEditEvent: (ev: CalendarEvent) => void;
-  onDeleteEvent: (id: string) => void;
+  onEditEvent: (ev: CalendarEvent, occurrenceDateKey?: string) => void;
+  onDeleteEvent: (id: string, occurrenceDateKey?: string) => void;
+  onRemoveAttachment: (eventId: string, attachmentId: string | undefined) => void;
   onClose?: () => void;
   onToast: (msg: string) => void;
 }
@@ -36,6 +41,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
   onAddEvent,
   onEditEvent,
   onDeleteEvent,
+  onRemoveAttachment,
   onClose,
   onToast,
 }) => {
@@ -44,6 +50,10 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
   const weekday = WEEKDAY_FULL[lang][summary.date.getDay()];
   const holidays = getHolidaysForDate(summary.dateKey, region);
   const [confirmDeleteEv, setConfirmDeleteEv] = useState<CalendarEvent | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const occurrenceOf = (ev: CalendarEvent): string | undefined =>
+    occurrenceStartForDate(ev, summary.dateKey) ?? undefined;
 
   const handlePngExport = (mode: 'light' | 'dark') => {
     triggerHaptic('confirm', hapticsEnabled);
@@ -275,6 +285,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
           <div className="flex flex-col gap-2">
             {events.map((ev) => {
               const meta = calendarMeta(ev.category);
+              const expanded = expandedId === ev.id;
               return (
                 <div
                   key={ev.id}
@@ -283,55 +294,87 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
                     triggerHaptic('longPress', hapticsEnabled);
                     e.dataTransfer.setData('text/plain', ev.id);
                   }}
-                  className="t-card-tonal flex items-start justify-between gap-2 cursor-grab active:cursor-grabbing"
+                  className="t-card-tonal cursor-grab active:cursor-grabbing"
                 >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold" style={{ color: meta.color }}>
-                      {[
-                        meta.label,
-                        ev.time ?? '',
-                        ev.repeat === 'selapan'
-                          ? 'Selapan (35 hari)'
-                          : ev.repeat !== 'none'
-                          ? ev.repeat
-                          : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </div>
-                    <div className="font-display font-semibold text-sm mt-0.5 truncate">
-                      {ev.emoji ? `${ev.emoji} ` : ''}
-                      {ev.title}
-                    </div>
-                    {ev.notes && (
-                      <div
-                        className="text-xs mt-0.5 leading-snug"
-                        style={{ color: 'var(--t-on-surface-muted)' }}
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      className="t-detail-toggle min-w-0"
+                      aria-expanded={expanded}
+                      aria-label={`Detail acara ${ev.title}`}
+                      onClick={() => setExpandedId(expanded ? null : ev.id)}
+                    >
+                      <span className="text-xs font-semibold" style={{ color: meta.color }}>
+                        {[
+                          meta.label,
+                          ev.time ? ev.time.replace(':', '.') : 'Seharian',
+                          repeatLabel(ev) ?? '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                      <span className="font-display font-semibold text-sm mt-0.5 block">
+                        {ev.emoji ? `${ev.emoji} ` : ''}
+                        {ev.title}
+                      </span>
+                      {!expanded && ev.notes && (
+                        <span
+                          className="text-xs mt-0.5 leading-snug block"
+                          style={{ color: 'var(--t-on-surface-muted)' }}
+                        >
+                          {ev.notes}
+                        </span>
+                      )}
+                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        className="t-icon-btn"
+                        style={{ minWidth: 34, minHeight: 34 }}
+                        aria-label={expanded ? 'Tutup detail' : 'Buka detail'}
+                        aria-expanded={expanded}
+                        onClick={() => setExpandedId(expanded ? null : ev.id)}
                       >
-                        {ev.notes}
-                      </div>
-                    )}
+                        <ChevronDown
+                          size={15}
+                          style={{
+                            transform: expanded ? 'rotate(180deg)' : undefined,
+                            transition: 'transform 180ms ease',
+                          }}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        className="t-icon-btn"
+                        style={{ minWidth: 34, minHeight: 34 }}
+                        aria-label={t.editEvent}
+                        onClick={() => onEditEvent(ev, occurrenceOf(ev))}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="t-icon-btn"
+                        style={{ minWidth: 34, minHeight: 34 }}
+                        aria-label={t.delete}
+                        onClick={() => setConfirmDeleteEv(ev)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      className="t-icon-btn"
-                      style={{ minWidth: 34, minHeight: 34 }}
-                      aria-label={t.editEvent}
-                      onClick={() => onEditEvent(ev)}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="t-icon-btn"
-                      style={{ minWidth: 34, minHeight: 34 }}
-                      aria-label={t.delete}
-                      onClick={() => setConfirmDeleteEv(ev)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
+
+                  {expanded && (
+                    <EventDetailBody
+                      ev={ev}
+                      occurrenceDateKey={occurrenceOf(ev)}
+                      onEdit={onEditEvent}
+                      onDelete={onDeleteEvent}
+                      onRemoveAttachment={onRemoveAttachment}
+                      onToast={onToast}
+                      onDeleted={() => setExpandedId(null)}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -372,7 +415,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
         )}
       </div>
 
-      {/* Accessible confirmDelete modal (no window.confirm) */}
+      {/* Konfirmasi hapus: acara berulang memilih kejadian ini vs seri */}
       {confirmDeleteEv && (
         <div
           className="t-sheet-backdrop floating-blur is-modal"
@@ -387,21 +430,28 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
             <div>
               <h3 className="font-display font-bold text-lg">{t.confirmDeleteTitle}</h3>
               <p className="text-sm mt-1" style={{ color: 'var(--t-on-surface-muted)' }}>
-                {t.confirmDeleteBody}
+                {isRecurringEvent(confirmDeleteEv)
+                  ? 'Acara ini berulang. Hapus kejadian pada tanggal ini saja, atau seluruh serinya ke Sampah?'
+                  : t.confirmDeleteBody}
               </p>
               <div className="t-card-tonal mt-3 text-sm font-semibold">
                 {confirmDeleteEv.emoji ? `${confirmDeleteEv.emoji} ` : ''}
                 {confirmDeleteEv.title}
               </div>
             </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="t-option-pill"
-                onClick={() => setConfirmDeleteEv(null)}
-              >
-                {t.cancel}
-              </button>
+            <div className="flex flex-col gap-2">
+              {isRecurringEvent(confirmDeleteEv) && occurrenceOf(confirmDeleteEv) && (
+                <button
+                  type="button"
+                  className="t-btn-danger"
+                  onClick={() => {
+                    onDeleteEvent(confirmDeleteEv.id, occurrenceOf(confirmDeleteEv));
+                    setConfirmDeleteEv(null);
+                  }}
+                >
+                  Hapus kejadian ini saja
+                </button>
+              )}
               <button
                 type="button"
                 className="t-btn-danger"
@@ -410,12 +460,20 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
                   setConfirmDeleteEv(null);
                 }}
               >
-                {t.delete}
+                {isRecurringEvent(confirmDeleteEv) ? 'Hapus seluruh seri' : t.delete}
+              </button>
+              <button
+                type="button"
+                className="t-option-pill"
+                onClick={() => setConfirmDeleteEv(null)}
+              >
+                {t.cancel}
               </button>
             </div>
           </div>
         </div>
       )}
+
     </div>
   );
 };
