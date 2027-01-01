@@ -15,6 +15,7 @@ import { triggerHaptic } from '../lib/haptics';
 interface QuickAddModalProps {
   defaultDate: Date;
   editingEvent?: CalendarEvent | null;
+  defaultCategory?: EventCategory;
   lang: LangCode;
   hapticsEnabled: boolean;
   /** Visible events, for the dots on the week strip. */
@@ -48,6 +49,7 @@ const MONTH_SHORT_ID = [
 export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   defaultDate,
   editingEvent,
+  defaultCategory,
   lang,
   hapticsEnabled,
   events = [],
@@ -61,7 +63,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const [date, setDate] = useState(editingEvent?.date ?? formatDateKey(defaultDate));
   const [time, setTime] = useState(editingEvent?.time ?? '');
   const [endTime, setEndTime] = useState(editingEvent?.endTime ?? '');
-  const [category, setCategory] = useState<EventCategory>(editingEvent?.category ?? 'personal');
+  const [category, setCategory] = useState<EventCategory>(editingEvent?.category ?? defaultCategory ?? 'personal');
   const [repeat, setRepeat] = useState<EventRepeat>(editingEvent?.repeat ?? 'none');
   const [emoji, setEmoji] = useState<string>(editingEvent?.emoji ?? '');
   const [location, setLocation] = useState(editingEvent?.location ?? '');
@@ -143,6 +145,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         location: location.trim() || undefined,
         reminderMinutes: reminder ? Number(reminder) : undefined,
         notes: notes.trim() || undefined,
+        completedDates: editingEvent?.completedDates,
       },
       isEdit
     );

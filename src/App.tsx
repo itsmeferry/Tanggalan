@@ -8,6 +8,7 @@ import { HolidaysView } from './components/HolidaysView';
 import { IslamicNotesCard } from './components/IslamicNotesCard';
 import { AppDrawer } from './components/AppDrawer';
 import { MonthAgenda } from './components/MonthAgenda';
+import { CalendarViews, type CalendarViewKind } from './components/CalendarViews';
 import { QuickAddModal } from './components/QuickAddModal';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio } from './components/SettingsView';
@@ -30,10 +31,19 @@ import {
   type EventCategory,
 } from './lib/events';
 import { triggerHaptic } from './lib/haptics';
+import { addDaysLocal, toggleReminderDone } from './lib/views';
 import { runAutoUpdate, type UpdateStatus } from './lib/updater';
 import { syncDynamicFavicon } from './lib/icons';
 
-type ActiveTab = 'calendar' | 'year' | 'holidays' | 'tools' | 'settings';
+type ActiveTab =
+  | 'calendar'
+  | 'year'
+  | CalendarViewKind
+  | 'holidays'
+  | 'tools'
+  | 'settings';
+
+const CARD_TABS: ActiveTab[] = ['calendar', 'week', 'day', 'schedule', 'reminders'];
 
 const PREFS_KEY = 'tanggalan_prefs_v2';
 
@@ -119,6 +129,7 @@ export default function App() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const [editorCategory, setEditorCategory] = useState<EventCategory | undefined>(undefined);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [collapse, setCollapse] = useState(0);
   const [collapseDragging, setCollapseDragging] = useState(false);
@@ -214,7 +225,7 @@ export default function App() {
     setViewYear(now.getFullYear());
     setViewMonth(now.getMonth());
     setSelectedDate(now);
-    setActiveTab('calendar');
+    setActiveTab((tab) => (CARD_TABS.includes(tab) ? tab : 'calendar'));
   }, [prefs.hapticsEnabled]);
 
   const handleJumpToDate = useCallback(
@@ -239,11 +250,21 @@ export default function App() {
     [viewMonth, viewYear]
   );
 
-  const handleOpenCreate = useCallback(() => {
-    triggerHaptic('tick', prefs.hapticsEnabled);
-    setEditingEvent(null);
-    setEditorOpen(true);
-  }, [prefs.hapticsEnabled]);
+  const handleOpenCreate = useCallback(
+    (category?: EventCategory) => {
+      triggerHaptic('tick', prefs.hapticsEnabled);
+      setEditingEvent(null);
+      setEditorCategory(category);
+      setEditorOpen(true);
+    },
+    [prefs.hapticsEnabled]
+  );
+
+  const handleToggleReminder = useCallback((ev: CalendarEvent, dateKey: string) => {
+    setEvents((prev) =>
+      prev.map((item) => (item.id === ev.id ? toggleReminderDone(item, dateKey) : item))
+    );
+  }, []);
 
   const handleOpenEdit = useCallback((ev: CalendarEvent) => {
     setEditingEvent(ev);
@@ -297,8 +318,12 @@ export default function App() {
       if (e.key === '/') {
         e.preventDefault();
         setSearchOpen(true);
-      } else if (k === 'arrowleft') handleChangeMonth(-1);
-      else if (k === 'arrowright') handleChangeMonth(1);
+      } else if (k === 'arrowleft' || k === 'arrowright') {
+        const dir = k === 'arrowleft' ? -1 : 1;
+        if (activeTab === 'week') handleSelectDate(addDaysLocal(selectedDate, dir * 7));
+        else if (activeTab === 'day') handleSelectDate(addDaysLocal(selectedDate, dir));
+        else handleChangeMonth(dir);
+      }
       else if (k === 't') handleJumpToday();
       else if (k === 'n') {
         e.preventDefault();
@@ -311,7 +336,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleChangeMonth, handleJumpToday, handleOpenCreate]);
+  }, [handleChangeMonth, handleJumpToday, handleOpenCreate, handleSelectDate, activeTab, selectedDate]);
 
   const selectedSummary = useMemo(
     () => getDaySummary(selectedDate, prefs.hijriMethod, prefs.hijriOffset, prefs.maghribRollover),
@@ -353,8 +378,12 @@ export default function App() {
   const monthName = MONTH_NAMES[prefs.lang][viewMonth];
 
   const tabTitle =
-    activeTab === 'calendar'
-      ? monthName
+    activeTab === 'schedule'
+      ? 'Jadwal'
+      : activeTab === 'reminders'
+        ? 'Pengingat'
+        : activeTab === 'calendar' || activeTab === 'week' || activeTab === 'day'
+          ? monthName
       : activeTab === 'year'
         ? String(viewYear)
         : activeTab === 'holidays'
@@ -364,7 +393,7 @@ export default function App() {
             : t.navSettings;
 
   return (
-    <div className={`t-app-shell${activeTab === 'calendar' ? ' is-card-theme' : ''}`}>
+    <div className={`t-app-shell${CARD_TABS.includes(activeTab) ? ' is-card-theme' : ''}`}>
       <header className="t-topbar">
         <div className="t-topbar-side">
           <button
@@ -507,13 +536,36 @@ export default function App() {
                 region={prefs.region}
                 events={selectedEvents}
                 hapticsEnabled={prefs.hapticsEnabled}
-                onAddEvent={handleOpenCreate}
+                onAddEvent={() => handleOpenCreate()}
                 onEditEvent={handleOpenEdit}
                 onDeleteEvent={handleDeleteEvent}
                 onToast={showToast}
               />
             </aside>
           </div>
+        )}
+
+        {(activeTab === 'week' ||
+          activeTab === 'day' ||
+          activeTab === 'schedule' ||
+          activeTab === 'reminders') && (
+          <CalendarViews
+            kind={activeTab}
+            selectedDate={selectedDate}
+            todayKey={todayKey}
+            events={visibleEvents}
+            lang={prefs.lang}
+            region={prefs.region}
+            showHolidays={prefs.showHolidays}
+            hijriMethod={prefs.hijriMethod}
+            hijriOffset={prefs.hijriOffset}
+            maghribRollover={prefs.maghribRollover}
+            hapticsEnabled={prefs.hapticsEnabled}
+            onSelectDate={handleSelectDate}
+            onEditEvent={handleOpenEdit}
+            onToggleReminder={handleToggleReminder}
+            onAddReminder={() => handleOpenCreate('reminder')}
+          />
         )}
 
         {activeTab === 'year' && (
@@ -623,12 +675,12 @@ export default function App() {
         )}
       </main>
 
-      {activeTab === 'calendar' && (
+      {CARD_TABS.includes(activeTab) && (
         <button
           type="button"
           className="t-card-fab"
           aria-label="Tambah acara"
-          onClick={handleOpenCreate}
+          onClick={() => handleOpenCreate(activeTab === 'reminders' ? 'reminder' : undefined)}
         >
           <Plus size={27} strokeWidth={2.4} />
         </button>
@@ -675,6 +727,7 @@ export default function App() {
         <QuickAddModal
           defaultDate={selectedDate}
           editingEvent={editingEvent}
+          defaultCategory={editorCategory}
           lang={prefs.lang}
           hapticsEnabled={prefs.hapticsEnabled}
           events={visibleEvents}

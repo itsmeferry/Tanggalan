@@ -260,3 +260,54 @@ test('Updater picks highest release with APK asset, ignoring drafts', () => {
   assert.equal(picked?.apkSize, 20);
   assert.equal(picked?.sha256Url, 'https://example.invalid/b.sha256');
 });
+
+import {
+  groupReminders,
+  groupSchedule,
+  layoutTimedEvents,
+  mondayOf,
+  toggleReminderDone,
+  weekDates,
+} from '../src/lib/views';
+import { formatDateKey } from '../src/data/holidays';
+import type { CalendarEvent } from '../src/lib/events';
+
+test('Minggu Senin-pertama dan layout blok timeline tumpang tindih', () => {
+  // Jumat 1 Jan 2027 -> Senin 28 Des 2026
+  assert.equal(formatDateKey(mondayOf(new Date(2027, 0, 1))), '2026-12-28');
+  const week = weekDates(new Date(2027, 0, 1)).map(formatDateKey);
+  assert.deepEqual(week, [
+    '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31',
+    '2027-01-01', '2027-01-02', '2027-01-03',
+  ]);
+  const ev = (id: string, time: string, endTime?: string): CalendarEvent => ({
+    id, title: id, date: '2027-01-01', time, endTime, category: 'personal', repeat: 'none',
+  });
+  const blocks = layoutTimedEvents([ev('a', '09:00', '10:30'), ev('b', '09:30', '10:00'), ev('c', '11:00')]);
+  assert.equal(blocks[0].lanes, 2);
+  assert.notEqual(blocks[0].lane, blocks[1].lane);
+  assert.equal(blocks[2].lanes, 1);
+  assert.equal(blocks[2].endMin - blocks[2].startMin, 60);
+});
+
+test('Jadwal kelompok per hari dan Pengingat bucket + selesai persisten per kemunculan', () => {
+  const events: CalendarEvent[] = [
+    { id: 'e1', title: 'Hari ini', date: '2027-01-01', time: '09:00', category: 'work', repeat: 'none' },
+    { id: 'e2', title: 'Besok', date: '2027-01-02', category: 'family', repeat: 'none' },
+    { id: 'r1', title: 'Lewat', date: '2026-12-31', category: 'reminder', repeat: 'none' },
+    { id: 'r2', title: 'Mingguan', date: '2027-01-01', time: '08:00', category: 'reminder', repeat: 'weekly' },
+    { id: 'r3', title: 'Besok pagi', date: '2027-01-02', category: 'reminder', repeat: 'none' },
+  ];
+  const schedule = groupSchedule(events, '2027-01-01', 7);
+  assert.deepEqual(schedule.map((g) => g.dateKey), ['2027-01-01', '2027-01-02', '2027-01-08']);
+  const buckets = groupReminders(events, '2027-01-01');
+  assert.deepEqual(buckets.overdue.map((o) => o.event.id), ['r1']);
+  assert.deepEqual(buckets.today.map((o) => o.event.id), ['r2']);
+  assert.deepEqual(buckets.tomorrow.map((o) => o.event.id), ['r3']);
+  const toggled = toggleReminderDone(events[3], '2027-01-01');
+  assert.deepEqual(toggled.completedDates, ['2027-01-01']);
+  assert.equal(groupReminders([toggled], '2027-01-01').today[0].done, true);
+  assert.deepEqual(toggleReminderDone(toggled, '2027-01-01').completedDates, []);
+  // Data lama tanpa completedDates tetap terbaca.
+  assert.equal(groupReminders([events[3]], '2027-01-01').today[0].done, false);
+});

@@ -2,6 +2,13 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Tampilan Minggu, Hari, Jadwal, dan Pengingat** gaya kartu dari drawer, memakai data acara asli + filter kategori: Minggu strip 7 hari Senin-pertama + chip seharian/libur + garis waktu per jam blok solid + garis sekarang merah; Hari kepala tanggal besar + pasaran/Hijriah + garis waktu satu kolom; Jadwal agenda mendatang dikelompokkan per hari; Pengingat kelompok Lewat/Hari ini/Besok/Minggu ini dengan ring ketuk-selesai yang tersimpan per kemunculan (notifikasi pengingat belum bunyi, tahap berikutnya).
+- **Smooth, dinamis, borderless, light/dark sesuai tema** di tampilan baru: transisi transform/opacity, target sentuh besar dengan umpan balik tekan, tanpa garis tepi tipis (tonal + shadow lembut), warna mengikuti token tema/palet aktif di mode terang dan gelap.
+- **Tarik agenda Bulan jauh lebih smooth**: mengikuti jari 1:1, rubber-band halus di ujung, lepas dengan spring momentum ke posisi seminggu/penuh, plus fader gradasi lembut di tepi agenda/kartu dan tepi scroll/header/footer mengikuti tema, tanpa blur berat.
+
 ## [0.0.4-alpha] - 2027-01-01
 
 - **`versionName`:** `0.0.4-alpha` | **`versionCode`:** `6` (see [`VERSIONING.md`](./VERSIONING.md))

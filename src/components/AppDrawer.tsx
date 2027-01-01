@@ -18,7 +18,16 @@ import {
 import { EVENT_CATEGORY_META, type EventCategory } from '../lib/events';
 import { triggerHaptic } from '../lib/haptics';
 
-export type DrawerTab = 'calendar' | 'year' | 'holidays' | 'tools' | 'settings';
+export type DrawerTab =
+  | 'calendar'
+  | 'year'
+  | 'week'
+  | 'day'
+  | 'schedule'
+  | 'reminders'
+  | 'holidays'
+  | 'tools'
+  | 'settings';
 
 interface AppDrawerProps {
   open: boolean;
@@ -36,8 +45,7 @@ const CATEGORIES = Object.keys(EVENT_CATEGORY_META) as EventCategory[];
 
 /**
  * Left navigation drawer: view list, local calendar groups with real
- * show/hide filtering, and Tanggalan's own menus. Views that do not exist
- * yet are shown disabled with an honest "tahap berikutnya" label instead
+ * show/hide filtering, and Tanggalan's own menus. Sampah/Sinkronkan/Kelola kalender are shown disabled with an honest "tahap berikutnya" label instead
  * of pretending to work.
  */
 export const AppDrawer: React.FC<AppDrawerProps> = ({
@@ -138,10 +146,10 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
         <nav aria-label="Tampilan kalender">
           {viewRow('Tahun', <LayoutGrid size={21} />, 'year')}
           {viewRow('Bulan', <CalendarIcon size={21} />, 'calendar')}
-          {viewRow('Minggu', <CalendarRange size={21} />, null, 'Tahap berikutnya')}
-          {viewRow('Hari', <CalendarDays size={21} />, null, 'Tahap berikutnya')}
-          {viewRow('Jadwal', <ListTodo size={21} />, null, 'Tahap berikutnya')}
-          {viewRow('Pengingat', <Bell size={21} />, null, 'Tahap berikutnya')}
+          {viewRow('Minggu', <CalendarRange size={21} />, 'week')}
+          {viewRow('Hari', <CalendarDays size={21} />, 'day')}
+          {viewRow('Jadwal', <ListTodo size={21} />, 'schedule')}
+          {viewRow('Pengingat', <Bell size={21} />, 'reminders')}
         </nav>
 
         <div className="t-drawer-sep" aria-hidden="true" />
