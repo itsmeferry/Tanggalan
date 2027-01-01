@@ -366,11 +366,11 @@ export function buildCssVariables(palette: PaletteDefinition, isDark: boolean): 
     };
   }
 
-  // Layered hue-derived dark surface (never pure #000000)
-  const darkBase = mixHex('#0E1117', palette.primary, 0.14);
-  const darkElevated = mixHex('#151A23', palette.primary, 0.17);
-  const darkTonal = mixHex('#1C222D', palette.primary, 0.22);
-  const darkMuted = mixHex('#262E3D', palette.primary, 0.26);
+  // Pure-black dark surface; palette colour lives on as the accent layer.
+  const darkBase = '#000000';
+  const darkElevated = '#171B1E';
+  const darkTonal = '#1D2429';
+  const darkMuted = '#2B3237';
   const darkPrimary = mixHex(palette.primary, '#FFFFFF', 0.48);
   const darkContainer = mixHex(palette.primary, '#11161F', 0.56);
 

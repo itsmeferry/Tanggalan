@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { formatDateKey, getHolidaysForDate, type HolidayRegion } from '../data/holidays';
 import { WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { getDaySummary, type HijriMethod } from '../lib/calendarMath';
-import { getEventsForDate, type CalendarEvent } from '../lib/events';
+import { EVENT_CATEGORY_META, getEventsForDate, type CalendarEvent } from '../lib/events';
 import { triggerHaptic } from '../lib/haptics';
 
 export interface DisplayLayers {
@@ -23,6 +23,7 @@ interface CalendarGridProps {
   hijriOffset: number;
   maghribRollover: boolean;
   events: CalendarEvent[];
+  showHolidays?: boolean;
   layers: DisplayLayers;
   hapticsEnabled: boolean;
   onSelectDate: (date: Date) => void;
@@ -66,6 +67,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   hijriOffset,
   maghribRollover,
   events,
+  showHolidays = true,
   layers,
   hapticsEnabled,
   onSelectDate,
@@ -177,17 +179,13 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                   hijriOffset,
                   maghribRollover
                 );
-                const holidays = getHolidaysForDate(cell.dateKey, region);
+                const holidays = showHolidays ? getHolidaysForDate(cell.dateKey, region) : [];
                 const hasNational = holidays.some((h) => h.type === 'national');
                 const hasCuti = !hasNational && holidays.some((h) => h.type === 'cuti');
                 const dayEvents = getEventsForDate(events, cell.dateKey);
                 const isSelected = cell.dateKey === selectedDateKey;
                 const isToday = cell.dateKey === todayKey;
                 const isDragOver = cell.dateKey === dragOverKey;
-                const hasFasting =
-                  layers.showFastingDots &&
-                  summary.hijri.fastingTags.length > 0 &&
-                  !summary.hijri.isFastingProhibited;
 
                 const hasAllDayEvent = dayEvents.some((ev) => !ev.time);
                 const shouldShadeFullDay =
@@ -237,39 +235,20 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                       <span className="t-cell-sub">{summary.compactCellLabel}</span>
                     )}
 
-                    <div className="t-cell-markers" aria-hidden="true">
+                    <div className="t-cell-bars" aria-hidden="true">
                       {hasNational && layers.showHolidayLabels && (
-                        <span
-                          className="t-marker-dot"
-                          style={{
-                            backgroundColor: isSelected ? '#FFFFFF' : 'var(--t-holiday-ink)',
-                          }}
-                        />
+                        <span className="t-marker-bar" style={{ backgroundColor: 'var(--t-holiday-ink)' }} />
                       )}
                       {hasCuti && layers.showHolidayLabels && (
-                        <span
-                          className="t-marker-dot"
-                          style={{
-                            backgroundColor: isSelected ? '#FFFFFF' : 'var(--t-cuti-ink)',
-                          }}
-                        />
+                        <span className="t-marker-bar" style={{ backgroundColor: 'var(--t-cuti-ink)' }} />
                       )}
-                      {hasFasting && (
+                      {dayEvents.slice(0, 3).map((ev) => (
                         <span
-                          className="t-marker-dot"
-                          style={{
-                            backgroundColor: isSelected ? '#FFFFFF' : 'var(--t-fasting-ink)',
-                          }}
+                          key={ev.id}
+                          className="t-marker-bar"
+                          style={{ backgroundColor: EVENT_CATEGORY_META[ev.category].color }}
                         />
-                      )}
-                      {dayEvents.length > 0 && (
-                        <span
-                          className="t-marker-dot"
-                          style={{
-                            backgroundColor: isSelected ? '#FFFFFF' : 'var(--t-secondary)',
-                          }}
-                        />
-                      )}
+                      ))}
                     </div>
                   </button>
                 );
