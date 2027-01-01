@@ -202,6 +202,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const added: EventAttachment[] = Array.from(files).map((f) => ({
+      id: `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       name: f.name,
       size: f.size,
       type: f.type || undefined,
@@ -232,6 +233,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       .filter(Boolean);
     onSave(
       {
+        // Field yang tidak dikenal editor (uid/source/externalId/recurrence/
+        // field masa depan) dipertahankan; field di bawah menimpa yang diedit.
+        ...(editingEvent ?? {}),
         id: eventIdRef.current,
         title: finalTitle,
         date,

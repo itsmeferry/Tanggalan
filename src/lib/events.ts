@@ -6,6 +6,26 @@ import type { DaySummary } from './calendarMath';
 export type EventCategory = string;
 export type EventRepeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'selapan' | 'yearly';
 
+/**
+ * Aturan pengulangan yang bisa diperluas (fondasi data, belum ada UI-nya).
+ * `repeat` lama tetap dipertahankan dan disinkronkan dengan `freq` supaya
+ * data versi lama maupun baru sama-sama terbaca (kompatibel mundur).
+ * - `interval`: tiap N satuan freq (selapan = tiap 35*interval hari).
+ * - `endDate`: tanggal mulai kejadian terakhir yang masih tampil (inklusif).
+ * - `count`: jumlah kejadian sejak tanggal mulai, termasuk yang dikecualikan
+ *   (sesuai semantik COUNT pada RRULE iCalendar).
+ * - `exceptions`: tanggal mulai kejadian (YYYY-MM-DD) yang dilewati (EXDATE).
+ * Field tak dikenal di dalam rule dipertahankan apa adanya saat migrasi/edit.
+ */
+export interface RecurrenceRule {
+  freq?: EventRepeat;
+  interval?: number;
+  endDate?: string;
+  count?: number;
+  exceptions?: string[];
+  [key: string]: unknown;
+}
+
 export interface CalendarEvent {
   id: string;
   title: string;
@@ -37,9 +57,25 @@ export interface CalendarEvent {
   invitees?: string[];
   /** Label zona waktu acara, mis. "(GMT+7) Waktu Indonesia Barat". */
   timezone?: string;
+  /**
+   * Identitas stabil lintas ekspor/impor/sinkronisasi. Data lama tanpa uid
+   * dimigrasikan menjadi `${id}@tanggalan.fsw` (sama seperti UID .ics lama),
+   * jadi tidak berubah antar-migrasi. Opsional agar data lama tetap valid.
+   */
+  uid?: string;
+  /** Asal acara: 'local' (dibuat di Tanggalan) atau 'ics' (hasil impor). */
+  source?: string;
+  /** ID/UID dari sistem luar (mis. UID .ics) untuk dedupe impor ulang. */
+  externalId?: string;
+  /** ISO timestamp perubahan terakhir; absent pada data lama, tidak dikarang saat migrasi. */
+  updatedAt?: string;
+  /** Aturan pengulangan extensible; `repeat` lama tetap jadi cermin `freq`. */
+  recurrence?: RecurrenceRule;
 }
 
 export interface EventAttachment {
+  /** Referensi stabil lampiran (untuk penyimpanan berkas kelak); data lama diisi saat migrasi. */
+  id?: string;
   name: string;
   size?: number;
   type?: string;
@@ -68,6 +104,14 @@ export interface LocalCalendar {
   label: string;
   /** Warna dasar (hex) kalender; turunan bg/solid dihitung dari sini. */
   color: string;
+  /** Identitas stabil kalender; data lama dimigrasikan dari id. Opsional = kompatibel mundur. */
+  uid?: string;
+  /** Asal kalender: 'local' atau sumber luar kelak. */
+  source?: string;
+  /** ID kalender di sistem luar, bila ada. */
+  externalId?: string;
+  /** ISO timestamp perubahan terakhir; absent pada data lama. */
+  updatedAt?: string;
 }
 
 export const CALENDAR_COLOR_OPTIONS = [
@@ -85,29 +129,384 @@ export const DEFAULT_CALENDARS: LocalCalendar[] = [
 
 const CALENDARS_KEY = 'tanggalan_calendars_v1';
 
+/* ------------------------------------------------------------------ */
+/* Validasi + migrasi data tersimpan (fondasi data, kompatibel mundur) */
+/* ------------------------------------------------------------------ */
+
+const REPEAT_VALUES: EventRepeat[] = ['none', 'daily', 'weekly', 'monthly', 'selapan', 'yearly'];
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function nonEmptyString(v: unknown): v is string {
+  return typeof v === 'string' && v.trim().length > 0;
+}
+
+/** YYYY-MM-DD yang benar-benar ada di kalender (2027-02-30 ditolak). */
+export function isValidDateKey(v: unknown): v is string {
+  if (typeof v !== 'string') return false;
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
+
+function isValidTime(v: unknown): v is string {
+  return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+}
+
+function isValidTimestamp(v: unknown): v is string {
+  return nonEmptyString(v) && !Number.isNaN(new Date(v).getTime());
+}
+
+/** Hash deterministik pendek untuk id turunan yang stabil antar-migrasi. */
+function stableHash(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+export interface MigrationResult<T> {
+  items: T[];
+  /** Entri yang tidak bisa diselamatkan sama sekali (mis. tanpa tanggal valid). */
+  dropped: number;
+  /** Nilai lama yang terpaksa diubah/dibuang karena tidak valid. Penambahan field baru tidak dihitung. */
+  repaired: number;
+}
+
+function migrateRecurrence(
+  raw: unknown,
+  fallbackFreq: EventRepeat,
+  startDate: string
+): { rule?: RecurrenceRule; repaired: number } {
+  if (raw === undefined) return { repaired: 0 };
+  if (!isRecord(raw)) return { repaired: 1 };
+  let repaired = 0;
+  const rule: RecurrenceRule = { ...raw }; // field tak dikenal dipertahankan
+  if (rule.freq !== undefined && !REPEAT_VALUES.includes(rule.freq as EventRepeat)) {
+    delete rule.freq;
+    repaired++;
+  }
+  if (rule.freq === undefined) rule.freq = fallbackFreq;
+  if (rule.interval !== undefined) {
+    if (typeof rule.interval !== 'number' || !Number.isInteger(rule.interval) || rule.interval < 1) {
+      delete rule.interval;
+      repaired++;
+    }
+  }
+  if (rule.count !== undefined) {
+    if (typeof rule.count !== 'number' || !Number.isInteger(rule.count) || rule.count < 1) {
+      delete rule.count;
+      repaired++;
+    }
+  }
+  if (rule.endDate !== undefined && (!isValidDateKey(rule.endDate) || rule.endDate < startDate)) {
+    delete rule.endDate;
+    repaired++;
+  }
+  if (rule.exceptions !== undefined) {
+    if (!Array.isArray(rule.exceptions)) {
+      delete rule.exceptions;
+      repaired++;
+    } else {
+      const clean = [...new Set(rule.exceptions.filter(isValidDateKey))].sort();
+      if (clean.length !== rule.exceptions.length) repaired++;
+      if (clean.length > 0) rule.exceptions = clean;
+      else delete rule.exceptions;
+    }
+  }
+  return { rule, repaired };
+}
+
+function migrateAttachments(
+  raw: unknown,
+  eventId: string
+): { attachments?: EventAttachment[]; repaired: number } {
+  if (raw === undefined) return { repaired: 0 };
+  if (!Array.isArray(raw)) return { repaired: 1 };
+  let repaired = 0;
+  const seenIds = new Set<string>();
+  const attachments: EventAttachment[] = [];
+  raw.forEach((item, idx) => {
+    if (!isRecord(item) || !nonEmptyString(item.name)) {
+      repaired++;
+      return;
+    }
+    const att: Record<string, unknown> = { ...item }; // field tak dikenal dipertahankan
+    if (att.size !== undefined && (typeof att.size !== 'number' || !(att.size >= 0))) {
+      delete att.size;
+      repaired++;
+    }
+    if (att.type !== undefined && typeof att.type !== 'string') {
+      delete att.type;
+      repaired++;
+    }
+    if (!nonEmptyString(att.id) || seenIds.has(att.id)) {
+      // Referensi stabil: diturunkan dari acara+posisi+nama, sama di migrasi berikutnya.
+      let id = `att-${stableHash(`${eventId}|${idx}|${item.name}|${String(item.size ?? '')}`)}`;
+      let n = 2;
+      while (seenIds.has(id)) id = `att-${stableHash(`${eventId}|${idx}|${item.name}`)}-${n++}`;
+      att.id = id;
+    }
+    seenIds.add(att.id as string);
+    attachments.push(att as unknown as EventAttachment);
+  });
+  return { attachments: attachments.length > 0 ? attachments : undefined, repaired };
+}
+
+/**
+ * Migrasi daftar acara tersimpan (format lama apa pun) ke skema sekarang.
+ * Longgar dan tidak merusak: field tak dikenal dipertahankan, field baru
+ * (uid/source/recurrence/id lampiran) diisi turunan stabil, hanya nilai yang
+ * benar-benar tidak valid yang diperbaiki/dibuang dan dihitung di
+ * `repaired`/`dropped` supaya pemanggil bisa membackup data mentah dulu.
+ */
+export function migrateStoredEvents(input: unknown): MigrationResult<CalendarEvent> {
+  if (!Array.isArray(input)) return { items: [], dropped: 0, repaired: 0 };
+  let dropped = 0;
+  let repaired = 0;
+  const seenIds = new Set<string>();
+  const seenUids = new Set<string>();
+  const items: CalendarEvent[] = [];
+
+  input.forEach((raw, idx) => {
+    if (!isRecord(raw) || !isValidDateKey(raw.date)) {
+      dropped++;
+      return;
+    }
+    const out: Record<string, unknown> = { ...raw }; // field tak dikenal dipertahankan
+    if (!nonEmptyString(out.title)) {
+      out.title = '(Tanpa judul)';
+      repaired++;
+    }
+    if (!nonEmptyString(out.id)) {
+      out.id = `legacy-${idx + 1}-${stableHash(`${String(out.title)}|${raw.date}|${String(raw.time ?? '')}`)}`;
+      repaired++;
+    }
+    if (seenIds.has(out.id as string)) {
+      let n = 2;
+      while (seenIds.has(`${out.id as string}-${n}`)) n++;
+      out.id = `${out.id as string}-${n}`;
+      repaired++;
+    }
+    seenIds.add(out.id as string);
+    if (!nonEmptyString(out.category)) {
+      out.category = 'personal';
+      repaired++;
+    }
+    let repeat: EventRepeat = 'none';
+    if (REPEAT_VALUES.includes(raw.repeat as EventRepeat)) repeat = raw.repeat as EventRepeat;
+    else if (raw.repeat !== undefined) repaired++;
+    const rec = migrateRecurrence(raw.recurrence, repeat, raw.date);
+    repaired += rec.repaired;
+    if (rec.rule) {
+      out.recurrence = rec.rule;
+      repeat = rec.rule.freq ?? repeat; // repeat lama jadi cermin freq
+    } else {
+      delete out.recurrence;
+    }
+    out.repeat = repeat;
+
+    for (const key of ['time', 'endTime'] as const) {
+      if (out[key] !== undefined && !isValidTime(out[key])) {
+        delete out[key];
+        repaired++;
+      }
+    }
+    if (out.endDate !== undefined && (!isValidDateKey(out.endDate) || out.endDate < raw.date)) {
+      delete out.endDate;
+      repaired++;
+    }
+    for (const key of [
+      'emoji', 'location', 'notes', 'color', 'conferenceUrl', 'timezone',
+      'uid', 'source', 'externalId',
+    ] as const) {
+      if (out[key] !== undefined && !nonEmptyString(out[key])) {
+        delete out[key];
+        repaired++;
+      }
+    }
+    for (const key of ['deletedAt', 'updatedAt'] as const) {
+      if (out[key] !== undefined && !isValidTimestamp(out[key])) {
+        delete out[key];
+        repaired++;
+      }
+    }
+    // Pengingat: gabungkan legacy tunggal + daftar, bersihkan, sinkronkan.
+    const reminderValues: number[] = [];
+    if (Array.isArray(raw.remindersMinutes)) {
+      for (const v of raw.remindersMinutes) {
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) reminderValues.push(Math.round(v));
+        else repaired++;
+      }
+    } else if (raw.remindersMinutes !== undefined) repaired++;
+    if (typeof raw.reminderMinutes === 'number' && raw.reminderMinutes >= 0) {
+      reminderValues.push(Math.round(raw.reminderMinutes));
+    } else if (raw.reminderMinutes !== undefined) repaired++;
+    const reminders = [...new Set(reminderValues)].sort((a, b) => a - b);
+    if (reminders.length > 0) {
+      out.remindersMinutes = reminders;
+      out.reminderMinutes = reminders[0];
+    } else {
+      delete out.remindersMinutes;
+      delete out.reminderMinutes;
+    }
+    if (out.completedDates !== undefined) {
+      if (!Array.isArray(out.completedDates)) {
+        delete out.completedDates;
+        repaired++;
+      } else {
+        const clean = [...new Set(out.completedDates.filter(isValidDateKey))].sort();
+        if (clean.length !== out.completedDates.length) repaired++;
+        if (clean.length > 0) out.completedDates = clean;
+        else delete out.completedDates;
+      }
+    }
+    if (out.invitees !== undefined) {
+      if (!Array.isArray(out.invitees)) {
+        delete out.invitees;
+        repaired++;
+      } else {
+        const clean = out.invitees.filter(nonEmptyString);
+        if (clean.length !== out.invitees.length) repaired++;
+        if (clean.length > 0) out.invitees = clean;
+        else delete out.invitees;
+      }
+    }
+    const att = migrateAttachments(raw.attachments, out.id as string);
+    repaired += att.repaired;
+    if (att.attachments) out.attachments = att.attachments;
+    else delete out.attachments;
+
+    // Identitas stabil: uid lama dipertahankan; yang belum ada diturunkan dari
+    // id (sama seperti UID .ics versi lama), source bawaan 'local'.
+    // updatedAt TIDAK dikarang saat migrasi.
+    if (!nonEmptyString(out.uid) || seenUids.has(out.uid)) {
+      if (nonEmptyString(out.uid)) repaired++;
+      out.uid = `${out.id as string}@tanggalan.fsw`;
+    }
+    seenUids.add(out.uid as string);
+    if (!nonEmptyString(out.source)) out.source = 'local';
+
+    items.push(out as unknown as CalendarEvent);
+  });
+
+  return { items, dropped, repaired };
+}
+
+export interface ParsedStoredEvents extends MigrationResult<CalendarEvent> {
+  /** false = teks tersimpan rusak/bukan daftar; pemanggil wajib membackup, bukan menimpa. */
+  ok: boolean;
+}
+
+export function parseStoredEvents(raw: string | null): ParsedStoredEvents {
+  if (raw === null) return { items: [], dropped: 0, repaired: 0, ok: true };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return { items: [], dropped: 0, repaired: 0, ok: false };
+    return { ...migrateStoredEvents(parsed), ok: true };
+  } catch {
+    return { items: [], dropped: 0, repaired: 0, ok: false };
+  }
+}
+
+/** Migrasi daftar kalender tersimpan; field tak dikenal dipertahankan. */
+export function migrateStoredCalendars(input: unknown): MigrationResult<LocalCalendar> {
+  if (!Array.isArray(input)) return { items: [], dropped: 0, repaired: 0 };
+  let dropped = 0;
+  let repaired = 0;
+  const seen = new Set<string>();
+  const items: LocalCalendar[] = [];
+  for (const raw of input) {
+    if (!isRecord(raw) || !nonEmptyString(raw.id) || seen.has(raw.id)) {
+      dropped++;
+      continue;
+    }
+    seen.add(raw.id);
+    const out: Record<string, unknown> = { ...raw };
+    if (!nonEmptyString(out.label)) {
+      out.label = raw.id;
+      repaired++;
+    }
+    if (!nonEmptyString(out.color)) {
+      out.color = DEFAULT_CALENDARS[0].color;
+      repaired++;
+    }
+    for (const key of ['uid', 'source', 'externalId'] as const) {
+      if (out[key] !== undefined && !nonEmptyString(out[key])) {
+        delete out[key];
+        repaired++;
+      }
+    }
+    if (out.updatedAt !== undefined && !isValidTimestamp(out.updatedAt)) {
+      delete out.updatedAt;
+      repaired++;
+    }
+    if (!nonEmptyString(out.uid)) out.uid = `cal-${raw.id}@tanggalan.fsw`;
+    if (!nonEmptyString(out.source)) out.source = 'local';
+    items.push(out as unknown as LocalCalendar);
+  }
+  return { items, dropped, repaired };
+}
+
+/**
+ * Simpan salinan mentah sebelum data lama ditulis ulang hasil migrasi yang
+ * membuang/memperbaiki sesuatu. Gagal backup = penulisan berikutnya diblokir,
+ * supaya kegagalan migrasi tidak pernah menghapus data pengguna.
+ */
+function backupRawStorage(key: string, raw: string): boolean {
+  try {
+    const backupKey = `${key}_backup`;
+    const existing = window.localStorage.getItem(backupKey);
+    if (existing === raw) return true;
+    window.localStorage.setItem(existing === null ? backupKey : `${backupKey}_${Date.now()}`, raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let calendarsSaveBlocked = false;
+
 export function loadCalendars(): { calendars: LocalCalendar[]; defaultId: string } {
   const fallback = { calendars: DEFAULT_CALENDARS, defaultId: 'personal' };
   if (typeof window === 'undefined') return fallback;
+  let raw: string | null = null;
   try {
-    const raw = window.localStorage.getItem(CALENDARS_KEY);
+    raw = window.localStorage.getItem(CALENDARS_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as { calendars?: LocalCalendar[]; defaultId?: string };
-    if (!Array.isArray(parsed.calendars) || parsed.calendars.length === 0) return fallback;
-    const calendars = parsed.calendars.filter(
-      (c) => c && typeof c.id === 'string' && typeof c.label === 'string' && typeof c.color === 'string'
-    );
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || !Array.isArray(parsed.calendars) || parsed.calendars.length === 0) {
+      throw new Error('format kalender tidak dikenal');
+    }
+    const migrated = migrateStoredCalendars(parsed.calendars);
+    if (migrated.items.length === 0) throw new Error('tidak ada kalender valid');
+    if ((migrated.dropped > 0 || migrated.repaired > 0) && !backupRawStorage(CALENDARS_KEY, raw)) {
+      calendarsSaveBlocked = true;
+    }
+    const calendars = migrated.items;
     if (!calendars.some((c) => c.id === 'personal')) calendars.unshift(DEFAULT_CALENDARS[0]);
     const defaultId = calendars.some((c) => c.id === parsed.defaultId)
       ? (parsed.defaultId as string)
       : 'personal';
     return { calendars, defaultId };
   } catch {
+    // Data rusak tidak ditimpa: backup dulu; bila backup gagal, blokir simpan.
+    if (raw !== null && !backupRawStorage(CALENDARS_KEY, raw)) calendarsSaveBlocked = true;
     return fallback;
   }
 }
 
 export function saveCalendars(calendars: LocalCalendar[], defaultId: string): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || calendarsSaveBlocked) return;
   try {
     window.localStorage.setItem(CALENDARS_KEY, JSON.stringify({ calendars, defaultId }));
   } catch {
@@ -235,21 +634,33 @@ const DEFAULT_SEED_EVENTS: CalendarEvent[] = [
   },
 ];
 
+let eventsSaveBlocked = false;
+
 export function loadEvents(): CalendarEvent[] {
   if (typeof window === 'undefined') return DEFAULT_SEED_EVENTS;
+  let raw: string | null = null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SEED_EVENTS;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_SEED_EVENTS;
+    raw = window.localStorage.getItem(STORAGE_KEY);
   } catch {
     return DEFAULT_SEED_EVENTS;
   }
+  if (!raw) return DEFAULT_SEED_EVENTS;
+  const parsed = parseStoredEvents(raw);
+  if (!parsed.ok) {
+    // Data tersimpan rusak: jangan tampilkan seed dan jangan timpa.
+    // Backup mentahnya; bila backup gagal, blokir semua penulisan sesi ini.
+    if (!backupRawStorage(STORAGE_KEY, raw)) eventsSaveBlocked = true;
+    return [];
+  }
+  if ((parsed.dropped > 0 || parsed.repaired > 0) && !backupRawStorage(STORAGE_KEY, raw)) {
+    eventsSaveBlocked = true;
+  }
+  return parsed.items;
 }
 
 let saveTimer: number | null = null;
 export function saveEventsDebounced(events: CalendarEvent[]): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || eventsSaveBlocked) return;
   if (saveTimer !== null) window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     try {
@@ -260,27 +671,180 @@ export function saveEventsDebounced(events: CalendarEvent[]): void {
   }, 180);
 }
 
+/**
+ * Lengkapi identitas acara sebelum disimpan dari editor/tambah cepat:
+ * uid stabil dari id, source bawaan, updatedAt sekarang, freq recurrence
+ * mengikuti `repeat` pilihan editor, dan id referensi tiap lampiran.
+ * Field lain (termasuk yang tak dikenal editor) dipertahankan apa adanya.
+ */
+export function stampEventForSave(ev: CalendarEvent, now: Date = new Date()): CalendarEvent {
+  const att = migrateAttachments(ev.attachments, ev.id);
+  return {
+    ...ev,
+    uid: nonEmptyString(ev.uid) ? ev.uid : `${ev.id}@tanggalan.fsw`,
+    source: nonEmptyString(ev.source) ? ev.source : 'local',
+    updatedAt: now.toISOString(),
+    recurrence: ev.recurrence ? { ...ev.recurrence, freq: ev.repeat } : undefined,
+    attachments: att.attachments,
+  };
+}
+
+function importKey(ev: CalendarEvent): string[] {
+  return [ev.uid, ev.externalId].filter(nonEmptyString).map((k) => k.trim());
+}
+
+/**
+ * Gabungkan hasil impor (.ics) tanpa duplikat: acara dengan uid/externalId
+ * yang sama diperbarui di tempat (id lokal, kalender pilihan, tanda selesai,
+ * dan status Sampah dipertahankan), bukan ditambah lagi. Impor berulang dari
+ * berkas yang sama karena itu idempoten. Acara tanpa uid tidak bisa didedupe
+ * dan selalu ditambahkan.
+ */
+export function mergeImportedEvents(
+  existing: CalendarEvent[],
+  incoming: CalendarEvent[],
+  now: Date = new Date()
+): CalendarEvent[] {
+  const byKey = new Map<string, number>();
+  existing.forEach((ev, idx) => {
+    for (const key of importKey(ev)) if (!byKey.has(key)) byKey.set(key, idx);
+  });
+  const result = [...existing];
+  // Dedupe di dalam berkas impor sendiri: kemunculan terakhir menang.
+  const deduped = new Map<string, CalendarEvent>();
+  const withoutKey: CalendarEvent[] = [];
+  for (const ev of incoming) {
+    const keys = importKey(ev);
+    if (keys.length === 0) withoutKey.push(ev);
+    else deduped.set(keys[0], ev);
+  }
+  for (const ev of [...deduped.values(), ...withoutKey]) {
+    const matchIdx = importKey(ev)
+      .map((key) => byKey.get(key))
+      .find((idx) => idx !== undefined);
+    if (matchIdx === undefined) {
+      const added: CalendarEvent = {
+        ...ev,
+        updatedAt: ev.updatedAt ?? now.toISOString(),
+      };
+      for (const key of importKey(added)) byKey.set(key, result.length);
+      result.push(added);
+    } else {
+      const prev = result[matchIdx];
+      result[matchIdx] = {
+        ...prev,
+        ...ev,
+        id: prev.id,
+        category: prev.category,
+        completedDates: prev.completedDates,
+        deletedAt: prev.deletedAt,
+        uid: ev.uid ?? prev.uid,
+        externalId: ev.externalId ?? prev.externalId,
+        source: ev.source ?? prev.source,
+        updatedAt: ev.updatedAt ?? now.toISOString(),
+      };
+    }
+  }
+  return result;
+}
+
+/** Aturan pengulangan efektif: recurrence baru menang, `repeat` lama jadi cadangan. */
+export function effectiveRecurrence(ev: CalendarEvent): RecurrenceRule {
+  const rule = ev.recurrence ?? {};
+  return {
+    ...rule,
+    freq: rule.freq && REPEAT_VALUES.includes(rule.freq) ? rule.freq : ev.repeat,
+    interval:
+      typeof rule.interval === 'number' && Number.isInteger(rule.interval) && rule.interval >= 1
+        ? rule.interval
+        : 1,
+  };
+}
+
+function utcDateKey(utc: number): string {
+  const d = new Date(utc);
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${mm}-${dd}`;
+}
+
+/**
+ * Indeks kejadian ke-berapa (0-based) tanggal mulai kandidat, atau -1 bila
+ * bukan kejadian. Bulan/tahun yang tidak punya tanggal itu (31 Jan -> Feb,
+ * 29 Feb di tahun non-kabisat) tidak menghasilkan kejadian dan tidak
+ * menghabiskan `count`.
+ */
+function occurrenceIndex(ev: CalendarEvent, startUtc: number): number {
+  const start = parseDateKey(ev.date);
+  const evStartUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+  if (startUtc < evStartUtc) return -1;
+  const rule = effectiveRecurrence(ev);
+  const interval = rule.interval ?? 1;
+  const diffDays = Math.round((startUtc - evStartUtc) / 86400000);
+  const cand = new Date(startUtc);
+  switch (rule.freq) {
+    case 'none':
+      return startUtc === evStartUtc ? 0 : -1;
+    case 'daily':
+    case 'weekly':
+    case 'selapan': {
+      const step = interval * (rule.freq === 'daily' ? 1 : rule.freq === 'weekly' ? 7 : 35);
+      return diffDays % step === 0 ? diffDays / step : -1;
+    }
+    case 'monthly': {
+      if (cand.getUTCDate() !== start.getDate()) return -1;
+      const monthDiff =
+        (cand.getUTCFullYear() - start.getFullYear()) * 12 +
+        (cand.getUTCMonth() - start.getMonth());
+      if (monthDiff < 0 || monthDiff % interval !== 0) return -1;
+      let index = -1;
+      for (let k = 0; k <= monthDiff; k += interval) {
+        const y = start.getFullYear() + Math.floor((start.getMonth() + k) / 12);
+        const m = (start.getMonth() + k) % 12;
+        const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        if (start.getDate() <= daysInMonth) index++;
+      }
+      return index;
+    }
+    case 'yearly': {
+      if (cand.getUTCDate() !== start.getDate() || cand.getUTCMonth() !== start.getMonth()) {
+        return -1;
+      }
+      const yearDiff = cand.getUTCFullYear() - start.getFullYear();
+      if (yearDiff < 0 || yearDiff % interval !== 0) return -1;
+      let index = -1;
+      for (let k = 0; k <= yearDiff; k += interval) {
+        const probe = new Date(Date.UTC(start.getFullYear() + k, start.getMonth(), start.getDate()));
+        if (probe.getUTCMonth() === start.getMonth()) index++;
+      }
+      return index;
+    }
+    default:
+      return -1;
+  }
+}
+
+/** Apakah dateKey adalah tanggal mulai satu kejadian acara (sesudah count/endDate/exceptions). */
+export function isEventOccurrenceStart(ev: CalendarEvent, dateKey: string): boolean {
+  if (!isValidDateKey(dateKey) || !isValidDateKey(ev.date)) return false;
+  const cand = parseDateKey(dateKey);
+  const startUtc = Date.UTC(cand.getFullYear(), cand.getMonth(), cand.getDate());
+  const index = occurrenceIndex(ev, startUtc);
+  if (index < 0) return false;
+  const rule = effectiveRecurrence(ev);
+  if (typeof rule.count === 'number' && index >= rule.count) return false;
+  if (rule.endDate && dateKey > rule.endDate) return false;
+  if (rule.exceptions?.includes(dateKey)) return false;
+  return true;
+}
+
 /** Expands events including 35-day Selapan repeats for a given YYYY-MM-DD key. */
 export function getEventsForDate(events: CalendarEvent[], dateKey: string): CalendarEvent[] {
   const target = parseDateKey(dateKey);
   const targetUtc = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate());
 
-  const isOccurrenceStart = (ev: CalendarEvent, startUtc: number): boolean => {
-    const start = parseDateKey(ev.date);
-    const evStartUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
-    if (startUtc < evStartUtc) return false;
-    if (ev.repeat === 'none') return startUtc === evStartUtc;
-    const diffDays = Math.round((startUtc - evStartUtc) / 86400000);
-    if (ev.repeat === 'daily') return true;
-    if (ev.repeat === 'weekly') return diffDays % 7 === 0;
-    if (ev.repeat === 'selapan') return diffDays % 35 === 0;
-    const cand = new Date(startUtc);
-    if (ev.repeat === 'monthly') return cand.getUTCDate() === start.getDate();
-    if (ev.repeat === 'yearly') {
-      return cand.getUTCDate() === start.getDate() && cand.getUTCMonth() === start.getMonth();
-    }
-    return false;
-  };
+  const isOccurrenceStart = (ev: CalendarEvent, startUtc: number): boolean =>
+    isEventOccurrenceStart(ev, utcDateKey(startUtc));
 
   return events
     .filter((ev) => {
@@ -410,6 +974,22 @@ export function parseNaturalLanguageEvent(
   };
 }
 
+function icsEscape(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+}
+
+function icsUnescape(text: string): string {
+  return text
+    .replace(/\\n/gi, '\n')
+    .replace(/\\,/g, ',')
+    .replace(/\\;/g, ';')
+    .replace(/\\\\/g, '\\');
+}
+
+function icsStamp(iso: string): string {
+  return `${iso.replace(/[-:]/g, '').split('.')[0]}Z`;
+}
+
 export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan-acara.ics'): void {
   const lines = [
     'BEGIN:VCALENDAR',
@@ -420,10 +1000,12 @@ export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan
 
   for (const ev of events) {
     const dt = ev.date.replace(/-/g, '');
-    const uid = `${ev.id}@tanggalan.fsw`;
+    // UID stabil: uid tersimpan menang; data lama memakai turunan id yang sama.
+    const uid = nonEmptyString(ev.uid) ? ev.uid : `${ev.id}@tanggalan.fsw`;
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:${uid}`);
-    lines.push(`DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`);
+    lines.push(`DTSTAMP:${icsStamp(new Date().toISOString())}`);
+    if (isValidTimestamp(ev.updatedAt)) lines.push(`LAST-MODIFIED:${icsStamp(ev.updatedAt)}`);
     const endDt = (ev.endDate && ev.endDate > ev.date ? ev.endDate : ev.date).replace(/-/g, '');
     if (ev.time) {
       const tm = ev.time.replace(':', '') + '00';
@@ -440,17 +1022,36 @@ export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan
       lines.push(`ATTENDEE;CN=${person.replace(/[,;]/g, ' ')}:mailto:${person.includes('@') ? person : 'undangan@tanggalan.local'}`);
     }
     for (const att of ev.attachments ?? []) {
-      lines.push(`ATTACH;FILENAME=${att.name.replace(/[,;]/g, ' ')}:tanggalan-lampiran:${encodeURIComponent(att.name)}`);
+      const ref = att.id ? `;X-TANGGALAN-ATTACHMENT-ID=${att.id.replace(/[,;:]/g, '-')}` : '';
+      lines.push(`ATTACH;FILENAME=${att.name.replace(/[,;]/g, ' ')}${ref}:tanggalan-lampiran:${encodeURIComponent(att.name)}`);
     }
-    if (ev.location) lines.push(`LOCATION:${ev.location.replace(/,/g, '\\,')}`);
-    if (ev.repeat === 'daily') lines.push('RRULE:FREQ=DAILY');
-    if (ev.repeat === 'weekly') lines.push('RRULE:FREQ=WEEKLY');
-    if (ev.repeat === 'monthly') lines.push('RRULE:FREQ=MONTHLY');
-    if (ev.repeat === 'yearly') lines.push('RRULE:FREQ=YEARLY');
-    if (ev.repeat === 'selapan') lines.push('RRULE:FREQ=DAILY;INTERVAL=35');
+    if (ev.location) lines.push(`LOCATION:${icsEscape(ev.location)}`);
+    const rule = effectiveRecurrence(ev);
+    if (rule.freq && rule.freq !== 'none') {
+      const freq =
+        rule.freq === 'selapan' || rule.freq === 'daily'
+          ? 'DAILY'
+          : rule.freq.toUpperCase();
+      const interval = (rule.interval ?? 1) * (rule.freq === 'selapan' ? 35 : 1);
+      const parts = [`FREQ=${freq}`];
+      if (interval > 1) parts.push(`INTERVAL=${interval}`);
+      if (typeof rule.count === 'number') parts.push(`COUNT=${rule.count}`);
+      if (rule.endDate) {
+        const until = rule.endDate.replace(/-/g, '');
+        parts.push(`UNTIL=${ev.time ? `${until}T${ev.time.replace(':', '')}00` : until}`);
+      }
+      lines.push(`RRULE:${parts.join(';')}`);
+    }
+    if (rule.exceptions && rule.exceptions.length > 0) {
+      const values = rule.exceptions.map((key) => {
+        const compact = key.replace(/-/g, '');
+        return ev.time ? `${compact}T${ev.time.replace(':', '')}00` : compact;
+      });
+      lines.push(`EXDATE${ev.time ? '' : ';VALUE=DATE'}:${values.join(',')}`);
+    }
     const summaryText = ev.emoji ? `${ev.emoji} ${ev.title}` : ev.title;
-    lines.push(`SUMMARY:${summaryText.replace(/,/g, '\\,')}`);
-    if (ev.notes) lines.push(`DESCRIPTION:${ev.notes.replace(/\n/g, '\\n')}`);
+    lines.push(`SUMMARY:${icsEscape(summaryText)}`);
+    if (ev.notes) lines.push(`DESCRIPTION:${icsEscape(ev.notes)}`);
     lines.push('END:VEVENT');
   }
 
@@ -467,45 +1068,118 @@ export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan
 }
 
 export function parseIcsEvents(icsText: string): CalendarEvent[] {
-  const blocks = icsText.split(/BEGIN:VEVENT/i).slice(1);
+  // Buka lipatan baris iCalendar (baris lanjutan diawali spasi/tab).
+  const unfolded = icsText.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+  const blocks = unfolded.split(/BEGIN:VEVENT/i).slice(1);
   const parsed: CalendarEvent[] = [];
   for (const block of blocks) {
     const endIdx = block.search(/END:VEVENT/i);
     const body = endIdx >= 0 ? block.slice(0, endIdx) : block;
-    const summaryMatch = body.match(/SUMMARY[^:]*:([^\r\n]+)/i);
-    const dtStartMatch = body.match(/DTSTART[^:]*:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/i);
+    const summaryMatch = body.match(/^SUMMARY[^:\r\n]*:([^\r\n]+)/im);
+    const dtStartMatch = body.match(/^DTSTART[^:\r\n]*:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/im);
     if (!summaryMatch || !dtStartMatch) continue;
-    const descMatch = body.match(/DESCRIPTION[^:]*:([^\r\n]+)/i);
-    const locMatch = body.match(/LOCATION[^:]*:([^\r\n]+)/i);
-    const dtEndMatch = body.match(/DTEND[^:]*:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/i);
-    const urlMatch = body.match(/^URL[^:]*:(https?:\/\/[^\r\n]+)/im);
+    const date = `${dtStartMatch[1]}-${dtStartMatch[2]}-${dtStartMatch[3]}`;
+    if (!isValidDateKey(date)) continue;
+    const descMatch = body.match(/^DESCRIPTION[^:\r\n]*:([^\r\n]+)/im);
+    const locMatch = body.match(/^LOCATION[^:\r\n]*:([^\r\n]+)/im);
+    const dtEndMatch = body.match(/^DTEND[^:\r\n]*:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/im);
+    const urlMatch = body.match(/^URL[^:\r\n]*:(https?:\/\/[^\r\n]+)/im);
+    const uidMatch = body.match(/^UID[^:\r\n]*:([^\r\n]+)/im);
+    const uid = uidMatch ? uidMatch[1].trim() : undefined;
+    const modifiedMatch = body.match(
+      /^LAST-MODIFIED[^:\r\n]*:(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?/im
+    );
+    const updatedAt = modifiedMatch
+      ? `${modifiedMatch[1]}-${modifiedMatch[2]}-${modifiedMatch[3]}T${modifiedMatch[4]}:${modifiedMatch[5]}:${modifiedMatch[6]}.000Z`
+      : undefined;
     const invitees = [...body.matchAll(/ATTENDEE[^:\r\n]*CN=([^;:\r\n]+)/gi)].map((m) => m[1].trim());
-    const rruleMatch = body.match(/RRULE:([^\r\n]+)/i);
-    let repeat: EventRepeat = 'none';
-    if (rruleMatch) {
-      const r = rruleMatch[1].toUpperCase();
-      if (r.includes('INTERVAL=35')) repeat = 'selapan';
-      else if (r.includes('DAILY')) repeat = 'daily';
-      else if (r.includes('WEEKLY')) repeat = 'weekly';
-      else if (r.includes('MONTHLY')) repeat = 'monthly';
-      else if (r.includes('YEARLY')) repeat = 'yearly';
+    const attachments: EventAttachment[] = [];
+    for (const m of body.matchAll(/^ATTACH([^:\r\n]*):([^\r\n]+)/gim)) {
+      const params = m[1];
+      const filename = params.match(/FILENAME=([^;]+)/i)?.[1]?.trim();
+      const refId = params.match(/X-TANGGALAN-ATTACHMENT-ID=([^;]+)/i)?.[1]?.trim();
+      const value = m[2].trim();
+      const name =
+        filename ??
+        (value.startsWith('tanggalan-lampiran:')
+          ? decodeURIComponent(value.slice('tanggalan-lampiran:'.length))
+          : value.split('/').pop());
+      if (name) attachments.push({ id: refId || undefined, name });
     }
+    const exceptions: string[] = [];
+    for (const m of body.matchAll(/^EXDATE[^:\r\n]*:([^\r\n]+)/gim)) {
+      for (const value of m[1].split(',')) {
+        const dm = value.trim().match(/^(\d{4})(\d{2})(\d{2})/);
+        if (dm) {
+          const key = `${dm[1]}-${dm[2]}-${dm[3]}`;
+          if (isValidDateKey(key)) exceptions.push(key);
+        }
+      }
+    }
+    let repeat: EventRepeat = 'none';
+    let recurrence: RecurrenceRule | undefined;
+    const rruleMatch = body.match(/^RRULE:([^\r\n]+)/im);
+    if (rruleMatch) {
+      const parts = new Map<string, string>();
+      for (const part of rruleMatch[1].split(';')) {
+        const eq = part.indexOf('=');
+        if (eq > 0) parts.set(part.slice(0, eq).trim().toUpperCase(), part.slice(eq + 1).trim());
+      }
+      const freq = (parts.get('FREQ') ?? '').toUpperCase();
+      const rawInterval = Number(parts.get('INTERVAL') ?? '1');
+      const interval = Number.isInteger(rawInterval) && rawInterval >= 1 ? rawInterval : 1;
+      let ruleInterval = interval;
+      if (freq === 'DAILY' && interval % 35 === 0) {
+        repeat = 'selapan';
+        ruleInterval = interval / 35;
+      } else if (freq === 'DAILY') repeat = 'daily';
+      else if (freq === 'WEEKLY') repeat = 'weekly';
+      else if (freq === 'MONTHLY') repeat = 'monthly';
+      else if (freq === 'YEARLY') repeat = 'yearly';
+      if (repeat !== 'none') {
+        recurrence = { freq: repeat };
+        if (ruleInterval > 1) recurrence.interval = ruleInterval;
+        const count = Number(parts.get('COUNT'));
+        if (Number.isInteger(count) && count >= 1) recurrence.count = count;
+        const until = parts.get('UNTIL')?.match(/^(\d{4})(\d{2})(\d{2})/);
+        if (until) {
+          const endKey = `${until[1]}-${until[2]}-${until[3]}`;
+          if (isValidDateKey(endKey) && endKey >= date) recurrence.endDate = endKey;
+        }
+      }
+    }
+    if (exceptions.length > 0) {
+      recurrence = {
+        ...(recurrence ?? { freq: repeat }),
+        exceptions: [...new Set(exceptions)].sort(),
+      };
+    }
+    // ID lokal stabil: ekspor Tanggalan sendiri memulihkan id aslinya;
+    // UID luar diturunkan deterministik supaya impor ulang tidak menggandakan.
+    const ownId = uid?.match(/^(.+)@tanggalan\.fsw$/)?.[1];
+    const id = ownId ?? (uid ? `ics-${stableHash(uid)}` : `ics-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+    const endDateKey = dtEndMatch
+      ? `${dtEndMatch[1]}-${dtEndMatch[2]}-${dtEndMatch[3]}`
+      : undefined;
     parsed.push({
-      id: `ics-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      title: summaryMatch[1].replace(/\\,/g, ',').trim(),
-      date: `${dtStartMatch[1]}-${dtStartMatch[2]}-${dtStartMatch[3]}`,
+      id,
+      uid,
+      source: 'ics',
+      externalId: uid,
+      updatedAt,
+      title: icsUnescape(summaryMatch[1]).trim(),
+      date,
       time: dtStartMatch[4] && dtStartMatch[5] ? `${dtStartMatch[4]}:${dtStartMatch[5]}` : undefined,
       endTime: dtEndMatch?.[4] && dtEndMatch?.[5] ? `${dtEndMatch[4]}:${dtEndMatch[5]}` : undefined,
-      endDate:
-        dtEndMatch && `${dtEndMatch[1]}-${dtEndMatch[2]}-${dtEndMatch[3]}` > `${dtStartMatch[1]}-${dtStartMatch[2]}-${dtStartMatch[3]}`
-          ? `${dtEndMatch[1]}-${dtEndMatch[2]}-${dtEndMatch[3]}`
-          : undefined,
+      endDate: endDateKey && isValidDateKey(endDateKey) && endDateKey > date ? endDateKey : undefined,
       conferenceUrl: urlMatch ? urlMatch[1].trim() : undefined,
       invitees: invitees.length > 0 ? invitees : undefined,
-      location: locMatch ? locMatch[1].replace(/\\,/g, ',').trim() : undefined,
+      attachments: attachments.length > 0 ? attachments : undefined,
+      location: locMatch ? icsUnescape(locMatch[1]).trim() : undefined,
       category: 'personal',
       repeat,
-      notes: descMatch ? descMatch[1].replace(/\\n/g, '\n').trim() : undefined,
+      recurrence,
+      notes: descMatch ? icsUnescape(descMatch[1]).trim() : undefined,
     });
   }
   return parsed;
