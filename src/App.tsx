@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Plus, Search } from 'lucide-react';
+import { ChevronUp, Menu, Search } from 'lucide-react';
 import { registerSW } from 'virtual:pwa-register';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -12,6 +12,7 @@ import { AppDrawer } from './components/AppDrawer';
 import { MonthAgenda } from './components/MonthAgenda';
 import { CalendarViews, type CalendarViewKind } from './components/CalendarViews';
 import { QuickAddModal } from './components/QuickAddModal';
+import { BottomQuickBar } from './components/BottomQuickBar';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio } from './components/SettingsView';
 import { TrashView, ManageCalendarsView } from './components/TrashManageViews';
@@ -30,6 +31,7 @@ import {
   getEventsForDate,
   loadCalendars,
   loadEvents,
+  parseNaturalLanguageEvent,
   purgeExpiredTrash,
   saveCalendars,
   saveEventsDebounced,
@@ -39,6 +41,7 @@ import {
   type LocalCalendar,
 } from './lib/events';
 import { triggerHaptic } from './lib/haptics';
+import { stretchProgress, useCollapseSpring } from './lib/collapse';
 import { addDaysLocal, toggleReminderDone } from './lib/views';
 import { runAutoUpdate, type UpdateStatus } from './lib/updater';
 import { syncDynamicFavicon } from './lib/icons';
@@ -103,7 +106,7 @@ const DEFAULT_PREFS: SavedPrefs = {
   dailySummaryEnabled: true,
   notifSound: true,
   notifVibrate: true,
-  defaultReminderMinutes: 15,
+  defaultReminderMinutes: 10,
   splitRatio: '70-30',
   layers: {
     showHijriPasaran: true,
@@ -194,6 +197,11 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [collapse, setCollapse] = useState(0);
   const [collapseDragging, setCollapseDragging] = useState(false);
+  const springCollapse = useCollapseSpring(collapse, setCollapse, setCollapseDragging);
+  const handleCollapseChange = useCallback((value: number, dragging: boolean) => {
+    setCollapse(value);
+    setCollapseDragging(dragging);
+  }, []);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [notifStatus, setNotifStatus] = useState<NotifStatus | null>(null);
   const updateAttemptedRef = useRef(false);
@@ -363,12 +371,12 @@ export default function App() {
     if (st.editorOpen) { setEditorOpen(false); setEditingEvent(null); return true; }
     if (st.searchOpen) { setSearchOpen(false); return true; }
     if (st.drawerOpen) { setDrawerOpen(false); return true; }
-    if (st.activeTab === 'calendar' && st.collapse > 0.5) { setCollapse(0); return true; }
+    if (st.activeTab === 'calendar' && (st.collapse > 0.5 || st.collapse < -0.19)) { springCollapse(0); return true; }
     const prev = navHistoryRef.current.pop();
     if (prev && prev !== st.activeTab) { setActiveTab(prev); return true; }
     if (st.activeTab !== 'calendar') { setActiveTab('calendar'); return true; }
     return false;
-  }, []);
+  }, [springCollapse]);
 
   useEffect(() => {
     // Back satu tahap di Android lewat plugin resmi @capacitor/app.
@@ -548,6 +556,33 @@ export default function App() {
       showToast(isEdit ? t.updatedToast : t.savedToast);
     },
     [showToast, t.savedToast, t.updatedToast]
+  );
+
+  // Tambah cepat dari pill menu bawah: teks alami diurai jadi acara
+  // nyata pada tanggal terpilih (jam/kategori/ulangan dari teks),
+  // pengingat bawaan ikut terpasang dan terjadwal.
+  const handleQuickAdd = useCallback(
+    (text: string) => {
+      const parsed = parseNaturalLanguageEvent(text, selectedDate);
+      const category =
+        activeTab === 'reminders' ? 'reminder' : parsed.category === 'personal' ? defaultCalendarId : parsed.category;
+      const reminders =
+        prefs.defaultReminderMinutes != null ? [prefs.defaultReminderMinutes] : [10];
+      handleSaveEvent(
+        {
+          id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: parsed.title,
+          date: parsed.date,
+          time: parsed.time,
+          category,
+          repeat: parsed.repeat,
+          reminderMinutes: reminders[0],
+          remindersMinutes: reminders,
+        },
+        false
+      );
+    },
+    [selectedDate, activeTab, defaultCalendarId, prefs.defaultReminderMinutes, handleSaveEvent]
   );
 
   // Hapus acara = masuk Sampah (30 hari), bukan hilang. Pengingatnya
@@ -822,6 +857,8 @@ export default function App() {
                 hapticsEnabled={prefs.hapticsEnabled}
                 collapse={collapse}
                 collapseDragging={collapseDragging}
+                onCollapseChange={handleCollapseChange}
+                onSpringCollapse={springCollapse}
                 onSelectDate={handleSelectDate}
                 onChangeMonth={handleChangeMonth}
                 onRescheduleEvent={handleRescheduleEvent}
@@ -836,10 +873,8 @@ export default function App() {
                 hapticsEnabled={prefs.hapticsEnabled}
                 isToday={selectedDateKey === todayKey}
                 collapse={collapse}
-                onCollapseChange={(value, dragging) => {
-                  setCollapse(value);
-                  setCollapseDragging(dragging);
-                }}
+                onCollapseChange={handleCollapseChange}
+                onSpringCollapse={springCollapse}
                 onEditEvent={handleOpenEdit}
               />
 
@@ -1113,15 +1148,35 @@ export default function App() {
         )}
       </main>
 
-      {CARD_TABS.includes(activeTab) && (
+      {activeTab === 'calendar' && stretchProgress(collapse) > 0.35 && !editorOpen && (
         <button
           type="button"
-          className="t-card-fab"
-          aria-label="Tambah acara"
-          onClick={() => handleOpenCreate(activeTab === 'reminders' ? 'reminder' : undefined)}
+          className="t-melar-handle"
+          aria-label="Kembali ke tampilan normal"
+          onClick={() => {
+            triggerHaptic('tick', prefs.hapticsEnabled);
+            springCollapse(0);
+          }}
         >
-          <Plus size={27} strokeWidth={2.4} />
+          <ChevronUp size={24} strokeWidth={2.6} aria-hidden="true" />
         </button>
+      )}
+
+      {CARD_TABS.includes(activeTab) && (
+        <BottomQuickBar
+          dateLabel={`${selectedDate.getDate()} ${MONTH_NAMES[prefs.lang][selectedDate.getMonth()].slice(0, 3)}`}
+          hapticsEnabled={prefs.hapticsEnabled}
+          editorOpen={editorOpen}
+          onQuickAdd={handleQuickAdd}
+          onToggleEditor={() => {
+            if (editorOpen) {
+              setEditorOpen(false);
+              setEditingEvent(null);
+            } else {
+              handleOpenCreate(activeTab === 'reminders' ? 'reminder' : undefined);
+            }
+          }}
+        />
       )}
 
       {whatsNew && (
@@ -1211,8 +1266,8 @@ export default function App() {
           lang={prefs.lang}
           hapticsEnabled={prefs.hapticsEnabled}
           defaultReminderMinutes={prefs.defaultReminderMinutes}
-          events={visibleEvents}
           onSave={handleSaveEvent}
+          onDelete={handleDeleteEvent}
           onClose={() => {
             setEditorOpen(false);
             setEditingEvent(null);

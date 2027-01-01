@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.0.9-alpha',
+    items: [
+      'Animasi kalender jauh lebih dinamis: tarik kalender ke bawah, cell melar elastis dan pill acara per hari muncul makin jelas — lepasnya melar menetap, tarik ke atas untuk kembali normal.',
+      'Tarik agenda ke atas grid menciut ke seminggu dengan spring halus, geser kalender ganti bulan mengikuti jari, menu samping swipe dari tepi kiri.',
+      'Menu bawah baru: pill tambah cepat membuka pilihan jam/lokasi/pengingat, tombol + lingkaran berputar saat editor terbuka.',
+      'Editor acara baru: judul + emoji + warna, Semua hari, tanggal dan jam mulai-selesai, lokasi, kalender, pengingat 10 menit sebelumnya, ulangi, catatan, konferensi video, lampiran, undangan, dan zona waktu — semua tersimpan.',
+      'Acara bisa multi-hari, berulang tiap hari, dan punya warna sendiri.',
+    ],
+  },
+  {
     version: '0.0.8-alpha',
     items: [
       'Sampah sekarang nyata: acara yang dihapus singgah 30 hari, bisa dipulihkan ke tanggal semula, dihapus permanen, atau dikosongkan — lengkap dengan mode Edit pilih banyak.',

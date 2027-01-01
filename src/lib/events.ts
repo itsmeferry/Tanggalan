@@ -4,7 +4,7 @@ import type { DaySummary } from './calendarMath';
 
 /** Kalender lokal: 5 bawaan (personal/work/family/tradition/reminder) + buatan pengguna. */
 export type EventCategory = string;
-export type EventRepeat = 'none' | 'weekly' | 'monthly' | 'selapan' | 'yearly';
+export type EventRepeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'selapan' | 'yearly';
 
 export interface CalendarEvent {
   id: string;
@@ -25,6 +25,41 @@ export interface CalendarEvent {
   completedDates?: string[];
   /** ISO timestamp when moved to Sampah; absent = active event. */
   deletedAt?: string;
+  /** End date YYYY-MM-DD for multi-day events; absent = same as date. */
+  endDate?: string;
+  /** Warna acara pilihan sendiri (hex); absent = ikut warna kalender. */
+  color?: string;
+  /** Tautan konferensi video (ruang lokal yang bisa dibuka/dibagikan). */
+  conferenceUrl?: string;
+  /** Lampiran: metadata berkas tersimpan lokal (nama/ukuran/tipe). */
+  attachments?: EventAttachment[];
+  /** Nama/email undangan, tersimpan lokal + ikut ekspor .ics. */
+  invitees?: string[];
+  /** Label zona waktu acara, mis. "(GMT+7) Waktu Indonesia Barat". */
+  timezone?: string;
+}
+
+export interface EventAttachment {
+  name: string;
+  size?: number;
+  type?: string;
+}
+
+/** Warna efektif acara: pilihan sendiri menang atas warna kalender. */
+export function eventColor(ev: CalendarEvent): string {
+  return ev.color ?? calendarMeta(ev.category).solid;
+}
+
+/** Warna teks di atas warna efektif acara (kontras dari luminansi). */
+export function eventOnColor(ev: CalendarEvent): string {
+  if (!ev.color) return calendarMeta(ev.category).onSolid;
+  const hex = ev.color.replace('#', '');
+  if (hex.length < 6) return '#FFFFFF';
+  const r = parseInt(hex.slice(0, 2), 16) / 255;
+  const g = parseInt(hex.slice(2, 4), 16) / 255;
+  const b = parseInt(hex.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.62 ? '#1B1D2E' : '#FFFFFF';
 }
 
 export interface CalendarMeta {
@@ -237,19 +272,38 @@ export function getEventsForDate(events: CalendarEvent[], dateKey: string): Cale
   const target = parseDateKey(dateKey);
   const targetUtc = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate());
 
+  const isOccurrenceStart = (ev: CalendarEvent, startUtc: number): boolean => {
+    const start = parseDateKey(ev.date);
+    const evStartUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+    if (startUtc < evStartUtc) return false;
+    if (ev.repeat === 'none') return startUtc === evStartUtc;
+    const diffDays = Math.round((startUtc - evStartUtc) / 86400000);
+    if (ev.repeat === 'daily') return true;
+    if (ev.repeat === 'weekly') return diffDays % 7 === 0;
+    if (ev.repeat === 'selapan') return diffDays % 35 === 0;
+    const cand = new Date(startUtc);
+    if (ev.repeat === 'monthly') return cand.getUTCDate() === start.getDate();
+    if (ev.repeat === 'yearly') {
+      return cand.getUTCDate() === start.getDate() && cand.getUTCMonth() === start.getMonth();
+    }
+    return false;
+  };
+
   return events
     .filter((ev) => {
-      if (ev.date === dateKey) return true;
-      if (ev.repeat === 'none') return false;
-      const start = parseDateKey(ev.date);
-      const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
-      if (targetUtc < startUtc) return false;
-      const diffDays = Math.round((targetUtc - startUtc) / 86400000);
-      if (ev.repeat === 'weekly') return diffDays % 7 === 0;
-      if (ev.repeat === 'selapan') return diffDays % 35 === 0;
-      if (ev.repeat === 'monthly') return target.getDate() === start.getDate();
-      if (ev.repeat === 'yearly') {
-        return target.getDate() === start.getDate() && target.getMonth() === start.getMonth();
+      // Acara multi-hari tampil di tiap hari rentangnya (per kejadian).
+      let spanDays = 0;
+      if (ev.endDate && ev.endDate > ev.date) {
+        const end = parseDateKey(ev.endDate);
+        const start = parseDateKey(ev.date);
+        spanDays = Math.round(
+          (Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()) -
+            Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) /
+            86400000
+        );
+      }
+      for (let back = 0; back <= Math.min(spanDays, 366); back++) {
+        if (isOccurrenceStart(ev, targetUtc - back * 86400000)) return true;
       }
       return false;
     })
@@ -297,7 +351,10 @@ export function parseNaturalLanguageEvent(
     category = 'family';
   }
 
-  if (/\bselapan(an)?\b/i.test(text)) {
+  if (/\b(tiap hari|setiap hari|harian|daily)\b/i.test(text)) {
+    repeat = 'daily';
+    text = text.replace(/\b(tiap hari|setiap hari|harian|daily)\b/gi, '');
+  } else if (/\bselapan(an)?\b/i.test(text)) {
     repeat = 'selapan';
     text = text.replace(/\b(repeat\s+)?selapan(an)?\b/gi, '');
   } else if (/\b(tiap minggu|mingguan|weekly)\b/i.test(text)) {
@@ -374,16 +431,26 @@ export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:${uid}`);
     lines.push(`DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`);
+    const endDt = (ev.endDate && ev.endDate > ev.date ? ev.endDate : ev.date).replace(/-/g, '');
     if (ev.time) {
       const tm = ev.time.replace(':', '') + '00';
       lines.push(`DTSTART:${dt}T${tm}`);
-      if (ev.endTime) {
-        lines.push(`DTEND:${dt}T${ev.endTime.replace(':', '')}00`);
+      if (ev.endTime || endDt !== dt) {
+        lines.push(`DTEND:${endDt}T${(ev.endTime ?? ev.time).replace(':', '')}00`);
       }
     } else {
       lines.push(`DTSTART;VALUE=DATE:${dt}`);
+      if (endDt !== dt) lines.push(`DTEND;VALUE=DATE:${endDt}`);
+    }
+    if (ev.conferenceUrl) lines.push(`URL:${ev.conferenceUrl}`);
+    for (const person of ev.invitees ?? []) {
+      lines.push(`ATTENDEE;CN=${person.replace(/[,;]/g, ' ')}:mailto:${person.includes('@') ? person : 'undangan@tanggalan.local'}`);
+    }
+    for (const att of ev.attachments ?? []) {
+      lines.push(`ATTACH;FILENAME=${att.name.replace(/[,;]/g, ' ')}:tanggalan-lampiran:${encodeURIComponent(att.name)}`);
     }
     if (ev.location) lines.push(`LOCATION:${ev.location.replace(/,/g, '\\,')}`);
+    if (ev.repeat === 'daily') lines.push('RRULE:FREQ=DAILY');
     if (ev.repeat === 'weekly') lines.push('RRULE:FREQ=WEEKLY');
     if (ev.repeat === 'monthly') lines.push('RRULE:FREQ=MONTHLY');
     if (ev.repeat === 'yearly') lines.push('RRULE:FREQ=YEARLY');
@@ -417,12 +484,15 @@ export function parseIcsEvents(icsText: string): CalendarEvent[] {
     if (!summaryMatch || !dtStartMatch) continue;
     const descMatch = body.match(/DESCRIPTION[^:]*:([^\r\n]+)/i);
     const locMatch = body.match(/LOCATION[^:]*:([^\r\n]+)/i);
-    const dtEndMatch = body.match(/DTEND[^:]*:\d{8}T(\d{2})(\d{2})/i);
+    const dtEndMatch = body.match(/DTEND[^:]*:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/i);
+    const urlMatch = body.match(/^URL[^:]*:(https?:\/\/[^\r\n]+)/im);
+    const invitees = [...body.matchAll(/ATTENDEE[^:\r\n]*CN=([^;:\r\n]+)/gi)].map((m) => m[1].trim());
     const rruleMatch = body.match(/RRULE:([^\r\n]+)/i);
     let repeat: EventRepeat = 'none';
     if (rruleMatch) {
       const r = rruleMatch[1].toUpperCase();
       if (r.includes('INTERVAL=35')) repeat = 'selapan';
+      else if (r.includes('DAILY')) repeat = 'daily';
       else if (r.includes('WEEKLY')) repeat = 'weekly';
       else if (r.includes('MONTHLY')) repeat = 'monthly';
       else if (r.includes('YEARLY')) repeat = 'yearly';
@@ -432,7 +502,13 @@ export function parseIcsEvents(icsText: string): CalendarEvent[] {
       title: summaryMatch[1].replace(/\\,/g, ',').trim(),
       date: `${dtStartMatch[1]}-${dtStartMatch[2]}-${dtStartMatch[3]}`,
       time: dtStartMatch[4] && dtStartMatch[5] ? `${dtStartMatch[4]}:${dtStartMatch[5]}` : undefined,
-      endTime: dtEndMatch ? `${dtEndMatch[1]}:${dtEndMatch[2]}` : undefined,
+      endTime: dtEndMatch?.[4] && dtEndMatch?.[5] ? `${dtEndMatch[4]}:${dtEndMatch[5]}` : undefined,
+      endDate:
+        dtEndMatch && `${dtEndMatch[1]}-${dtEndMatch[2]}-${dtEndMatch[3]}` > `${dtStartMatch[1]}-${dtStartMatch[2]}-${dtStartMatch[3]}`
+          ? `${dtEndMatch[1]}-${dtEndMatch[2]}-${dtEndMatch[3]}`
+          : undefined,
+      conferenceUrl: urlMatch ? urlMatch[1].trim() : undefined,
+      invitees: invitees.length > 0 ? invitees : undefined,
       location: locMatch ? locMatch[1].replace(/\\,/g, ',').trim() : undefined,
       category: 'personal',
       repeat,
