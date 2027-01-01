@@ -14,6 +14,7 @@ import { AppDrawer, type AppDrawerHandle } from './components/AppDrawer';
 import { MonthAgenda } from './components/MonthAgenda';
 import { CalendarViews, type CalendarViewKind } from './components/CalendarViews';
 import { QuickAddModal } from './components/QuickAddModal';
+import { EventDetailSheet } from './components/EventDetailSheet';
 import { BottomQuickBar } from './components/BottomQuickBar';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio } from './components/SettingsView';
@@ -21,7 +22,7 @@ import { TrashView, ManageCalendarsView } from './components/TrashManageViews';
 import { DeviceSyncView } from './components/DeviceSyncView';
 import { YearOverviewView } from './components/YearOverviewView';
 import { formatDateKey, getHolidaysForDate, type HolidayRegion } from './data/holidays';
-import { MONTH_NAMES, UI_TEXT, type LangCode } from './data/i18n';
+import { MONTH_NAMES, UI_TEXT, WEEKDAY_FULL, type LangCode } from './data/i18n';
 import {
   buildCssVariables,
   getActivePalette,
@@ -32,19 +33,25 @@ import { useOnlineStatus } from './hooks/usePWAInstall';
 import { getDaySummary, type HijriMethod } from './lib/calendarMath';
 import {
   getEventsForDate,
+  isRecurringEvent,
   loadCalendars,
   loadEvents,
   mergeImportedEvents,
+  occurrenceStartForDate,
   parseNaturalLanguageEvent,
   purgeExpiredTrash,
   saveCalendars,
   saveEventsDebounced,
   setCalendarRegistry,
+  splitOccurrenceEdit,
   stampEventForSave,
+  withOccurrenceException,
   type CalendarEvent,
+  type EditScope,
   type EventCategory,
   type LocalCalendar,
 } from './lib/events';
+import { copyAttachmentBlob, deleteAttachmentBlob } from './lib/attachments';
 import { triggerHaptic } from './lib/haptics';
 import { stretchProgress, useCollapseSpring, useVerticalCollapseSwipe } from './lib/collapse';
 import { addDaysLocal, toggleReminderDone } from './lib/views';
@@ -156,6 +163,26 @@ function loadPrefs(): SavedPrefs {
   }
 }
 
+/**
+ * Hapus isi berkas lampiran (IndexedDB) milik acara yang hilang permanen,
+ * hanya bila tidak ada acara tersisa yang masih merujuk id yang sama.
+ */
+function cleanupAttachmentBlobs(before: CalendarEvent[], after: CalendarEvent[]): void {
+  const stillReferenced = new Set(
+    after.flatMap((ev) => (ev.attachments ?? []).map((att) => att.id).filter(Boolean))
+  );
+  const orphanIds = new Set<string>();
+  for (const ev of before) {
+    if (after.some((kept) => kept.id === ev.id)) continue;
+    for (const att of ev.attachments ?? []) {
+      if (att.id && !stillReferenced.has(att.id)) orphanIds.add(att.id);
+    }
+  }
+  for (const id of orphanIds) {
+    void deleteAttachmentBlob(id).catch(() => undefined);
+  }
+}
+
 export default function App() {
   const isOnline = useOnlineStatus();
   const today = useMemo(() => new Date(), []);
@@ -205,6 +232,17 @@ export default function App() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  // Detail poin 4: lembar detail acara + cakupan ubah satu kejadian vs seri.
+  const [detailEvent, setDetailEvent] = useState<{
+    ev: CalendarEvent;
+    occurrenceDateKey?: string;
+  } | null>(null);
+  const [scopeChoice, setScopeChoice] = useState<{
+    ev: CalendarEvent;
+    occurrenceDateKey: string;
+  } | null>(null);
+  const [editScope, setEditScope] = useState<EditScope>('series');
+  const [editOccurrenceKey, setEditOccurrenceKey] = useState<string | undefined>(undefined);
   const [editorCategory, setEditorCategory] = useState<EventCategory | undefined>(undefined);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [collapse, setCollapse] = useState(0);
@@ -310,9 +348,15 @@ export default function App() {
     saveCalendars(calendars, defaultCalendarId);
   }, [calendars, defaultCalendarId]);
 
-  // Retensi Sampah 30 hari: bersihkan yang kedaluwarsa saat aplikasi dibuka.
+  // Retensi Sampah 30 hari: bersihkan yang kedaluwarsa saat aplikasi dibuka,
+  // sekalian isi berkas lampirannya yang tidak lagi dirujuk acara mana pun.
   useEffect(() => {
-    setAllEvents((prev) => purgeExpiredTrash(prev));
+    setAllEvents((prev) => {
+      const kept = purgeExpiredTrash(prev);
+      cleanupAttachmentBlobs(prev, kept);
+      return kept;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Pasang ulang pengingat sistem setiap data/setelan berubah (debounce).
@@ -590,6 +634,8 @@ export default function App() {
     (category?: EventCategory) => {
       triggerHaptic('tick', prefs.hapticsEnabled);
       setEditingEvent(null);
+      setEditScope('series');
+      setEditOccurrenceKey(undefined);
       setEditorCategory(category ?? defaultCalendarId);
       setEditorOpen(true);
     },
@@ -602,20 +648,74 @@ export default function App() {
     );
   }, []);
 
-  const handleOpenEdit = useCallback((ev: CalendarEvent) => {
+  // Ketuk kartu acara = buka detail dulu (poin 4), bukan langsung editor.
+  const handleOpenDetail = useCallback((ev: CalendarEvent, occurrenceDateKey?: string) => {
+    setDetailEvent({
+      ev,
+      occurrenceDateKey: occurrenceDateKey
+        ? occurrenceStartForDate(ev, occurrenceDateKey) ?? undefined
+        : undefined,
+    });
+  }, []);
+
+  // Ubah acara berulang selalu ditanya cakupannya: kejadian ini saja
+  // (EXDATE + acara lepas) atau seluruh seri. Acara biasa langsung editor.
+  const handleOpenEdit = useCallback((ev: CalendarEvent, occurrenceDateKey?: string) => {
+    const occurrence = occurrenceDateKey
+      ? occurrenceStartForDate(ev, occurrenceDateKey) ?? undefined
+      : undefined;
+    setDetailEvent(null);
+    if (isRecurringEvent(ev) && occurrence) {
+      setScopeChoice({ ev, occurrenceDateKey: occurrence });
+      return;
+    }
+    setEditScope('series');
+    setEditOccurrenceKey(undefined);
     setEditingEvent(ev);
     setEditorOpen(true);
+  }, []);
+
+  const chooseEditScope = useCallback((scope: EditScope) => {
+    setScopeChoice((choice) => {
+      if (choice) {
+        setEditScope(scope);
+        setEditOccurrenceKey(scope === 'occurrence' ? choice.occurrenceDateKey : undefined);
+        setEditingEvent(choice.ev);
+        setEditorOpen(true);
+      }
+      return null;
+    });
   }, []);
 
   const handleSaveEvent = useCallback(
     (ev: CalendarEvent, isEdit: boolean) => {
       const stamped = stampEventForSave(ev);
+      if (isEdit && editScope === 'occurrence' && editOccurrenceKey && editingEvent) {
+        // Satu kejadian dipisah: seri hanya ditambah EXDATE, hasil edit
+        // jadi acara lepas ber-id baru; isi lampiran warisan disalin.
+        const newId = `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const { series, detached, attachmentCopies } = splitOccurrenceEdit(
+          editingEvent,
+          stamped,
+          editOccurrenceKey,
+          newId
+        );
+        for (const copy of attachmentCopies) {
+          void copyAttachmentBlob(copy.from, copy.to).catch(() => undefined);
+        }
+        setEvents((prev) => [
+          ...prev.map((item) => (item.id === series.id ? series : item)),
+          detached,
+        ]);
+        showToast('Kejadian ini diubah — seri lainnya tetap');
+        return;
+      }
       setEvents((prev) =>
         isEdit ? prev.map((item) => (item.id === stamped.id ? stamped : item)) : [...prev, stamped]
       );
       showToast(isEdit ? t.updatedToast : t.savedToast);
     },
-    [showToast, t.savedToast, t.updatedToast]
+    [showToast, t.savedToast, t.updatedToast, editScope, editOccurrenceKey, editingEvent]
   );
 
   // Tambah cepat dari pill menu bawah: teks alami diurai jadi acara
@@ -648,8 +748,18 @@ export default function App() {
   // Hapus acara = masuk Sampah (30 hari), bukan hilang. Pengingatnya
   // otomatis batal karena sinkronisasi hanya memasang acara aktif.
   const handleDeleteEvent = useCallback(
-    (id: string) => {
+    (id: string, occurrenceDateKey?: string) => {
       triggerHaptic('tick', prefs.hapticsEnabled);
+      if (occurrenceDateKey) {
+        // Hapus satu kejadian = EXDATE pada seri, bukan Sampah.
+        setAllEvents((prev) =>
+          prev.map((ev) =>
+            ev.id === id ? withOccurrenceException(ev, occurrenceDateKey) : ev
+          )
+        );
+        showToast('Kejadian ini dihapus — seri lainnya tetap');
+        return;
+      }
       const now = new Date().toISOString();
       setAllEvents((prev) =>
         prev.map((ev) => (ev.id === id ? { ...ev, deletedAt: now } : ev))
@@ -657,6 +767,46 @@ export default function App() {
       showToast('Acara dipindah ke Sampah');
     },
     [prefs.hapticsEnabled, showToast]
+  );
+
+  // Hapus lampiran dari detail: metadata lepas dari acara, isi berkas di
+  // IndexedDB ikut dihapus bila tidak dirujuk acara lain.
+  const handleRemoveAttachment = useCallback(
+    (eventId: string, attachmentId: string | undefined) => {
+      setAllEvents((prev) => {
+        const next = prev.map((ev) =>
+          ev.id === eventId
+            ? {
+                ...ev,
+                attachments: (ev.attachments ?? []).filter((att) => att.id !== attachmentId),
+                updatedAt: new Date().toISOString(),
+              }
+            : ev
+        );
+        if (
+          attachmentId &&
+          !next.some((ev) => (ev.attachments ?? []).some((att) => att.id === attachmentId))
+        ) {
+          void deleteAttachmentBlob(attachmentId).catch(() => undefined);
+        }
+        return next;
+      });
+      setDetailEvent((detail) =>
+        detail && detail.ev.id === eventId
+          ? {
+              ...detail,
+              ev: {
+                ...detail.ev,
+                attachments: (detail.ev.attachments ?? []).filter(
+                  (att) => att.id !== attachmentId
+                ),
+              },
+            }
+          : detail
+      );
+      showToast('Lampiran dihapus');
+    },
+    [showToast]
   );
 
   const handleRestoreTrash = useCallback(
@@ -675,7 +825,11 @@ export default function App() {
   const handleDeleteForever = useCallback(
     (ids: string[]) => {
       triggerHaptic('tick', prefs.hapticsEnabled);
-      setAllEvents((prev) => prev.filter((ev) => !ids.includes(ev.id)));
+      setAllEvents((prev) => {
+        const next = prev.filter((ev) => !ids.includes(ev.id));
+        cleanupAttachmentBlobs(prev, next);
+        return next;
+      });
       showToast('Dihapus permanen');
     },
     [prefs.hapticsEnabled, showToast]
@@ -683,7 +837,11 @@ export default function App() {
 
   const handleEmptyTrash = useCallback(() => {
     triggerHaptic('tick', prefs.hapticsEnabled);
-    setAllEvents((prev) => prev.filter((ev) => !ev.deletedAt));
+    setAllEvents((prev) => {
+      const next = prev.filter((ev) => !ev.deletedAt);
+      cleanupAttachmentBlobs(prev, next);
+      return next;
+    });
     showToast('Sampah dikosongkan');
   }, [prefs.hapticsEnabled, showToast]);
 
@@ -938,7 +1096,7 @@ export default function App() {
                   lang={prefs.lang}
                   isToday={selectedDateKey === todayKey}
                   collapse={collapse}
-                  onEditEvent={handleOpenEdit}
+                  onOpenEvent={handleOpenDetail}
                 />
 
                 {/* Month Holidays & Cuti Bersama Strip (external title, semantic red card) */}
@@ -1011,6 +1169,7 @@ export default function App() {
                 onAddEvent={() => handleOpenCreate()}
                 onEditEvent={handleOpenEdit}
                 onDeleteEvent={handleDeleteEvent}
+                onRemoveAttachment={handleRemoveAttachment}
                 onToast={showToast}
               />
             </aside>
@@ -1034,7 +1193,7 @@ export default function App() {
             maghribRollover={prefs.maghribRollover}
             hapticsEnabled={prefs.hapticsEnabled}
             onSelectDate={handleSelectDate}
-            onEditEvent={handleOpenEdit}
+            onOpenEvent={handleOpenDetail}
             onToggleReminder={handleToggleReminder}
             onAddReminder={() => handleOpenCreate('reminder')}
           />
@@ -1352,11 +1511,86 @@ export default function App() {
         />
       )}
 
+      {/* Detail acara (poin 4): ketuk kartu acara membuka lembar ini */}
+      {detailEvent && (
+        <EventDetailSheet
+          ev={detailEvent.ev}
+          occurrenceDateKey={detailEvent.occurrenceDateKey}
+          whenLabel={(() => {
+            const key = detailEvent.occurrenceDateKey ?? detailEvent.ev.date;
+            const [y, m, d] = key.split('-').map(Number);
+            const dt = new Date(y, (m ?? 1) - 1, d ?? 1);
+            const time = detailEvent.ev.time
+              ? ` · ${detailEvent.ev.time.replace(':', '.')}${detailEvent.ev.endTime ? `–${detailEvent.ev.endTime.replace(':', '.')}` : ''}`
+              : ' · Seharian';
+            return `${WEEKDAY_FULL[prefs.lang][dt.getDay()]}, ${dt.getDate()} ${MONTH_NAMES[prefs.lang][dt.getMonth()]} ${dt.getFullYear()}${time}`;
+          })()}
+          onEdit={handleOpenEdit}
+          onDelete={handleDeleteEvent}
+          onRemoveAttachment={handleRemoveAttachment}
+          onToast={showToast}
+          onClose={() => setDetailEvent(null)}
+        />
+      )}
+
+      {/* Pilihan cakupan ubah acara berulang: kejadian ini vs seluruh seri */}
+      {scopeChoice && (
+        <div
+          className="t-sheet-backdrop is-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ubah acara berulang"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setScopeChoice(null);
+          }}
+        >
+          <div className="t-sheet-panel" style={{ maxWidth: 460 }}>
+            <h3 className="font-display font-bold text-lg">Ubah acara berulang</h3>
+            <p className="text-sm mt-1" style={{ color: 'var(--t-on-surface-muted)' }}>
+              "{scopeChoice.ev.title}" berulang. Perubahan ini berlaku untuk yang mana?
+            </p>
+            <div className="flex flex-col gap-2" style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="t-scope-option"
+                onClick={() => chooseEditScope('occurrence')}
+              >
+                <b>Hanya kejadian ini</b>
+                <small>
+                  {(() => {
+                    const [y, m, d] = scopeChoice.occurrenceDateKey.split('-').map(Number);
+                    const dt = new Date(y, (m ?? 1) - 1, d ?? 1);
+                    return `Tanggal ${dt.getDate()} ${MONTH_NAMES[prefs.lang][dt.getMonth()]} ${dt.getFullYear()} saja yang berubah; kejadian lain dalam seri tetap seperti semula.`;
+                  })()}
+                </small>
+              </button>
+              <button
+                type="button"
+                className="t-scope-option"
+                onClick={() => chooseEditScope('series')}
+              >
+                <b>Seluruh seri</b>
+                <small>Semua kejadian dalam seri ini ikut berubah.</small>
+              </button>
+              <button
+                type="button"
+                className="t-option-pill"
+                onClick={() => setScopeChoice(null)}
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* S05 Event Editor Modal (Create & Edit) */}
       {editorOpen && (
         <QuickAddModal
           defaultDate={selectedDate}
           editingEvent={editingEvent}
+          editScope={editScope}
+          occurrenceDateKey={editOccurrenceKey}
           defaultCategory={editorCategory}
           lang={prefs.lang}
           hapticsEnabled={prefs.hapticsEnabled}
@@ -1366,6 +1600,8 @@ export default function App() {
           onClose={() => {
             setEditorOpen(false);
             setEditingEvent(null);
+            setEditScope('series');
+            setEditOccurrenceKey(undefined);
           }}
         />
       )}

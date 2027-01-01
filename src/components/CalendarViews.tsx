@@ -34,7 +34,7 @@ interface CalendarViewsProps {
   maghribRollover: boolean;
   hapticsEnabled: boolean;
   onSelectDate: (date: Date) => void;
-  onEditEvent: (ev: CalendarEvent) => void;
+  onOpenEvent: (ev: CalendarEvent, occurrenceDateKey?: string) => void;
   onToggleReminder: (ev: CalendarEvent, dateKey: string) => void;
   onAddReminder: () => void;
 }
@@ -77,9 +77,10 @@ function useSwipe(onPrev: () => void, onNext: () => void) {
 
 const EventCard: React.FC<{
   ev: CalendarEvent;
-  onEdit: (ev: CalendarEvent) => void;
+  occurrenceDateKey?: string;
+  onEdit: (ev: CalendarEvent, occurrenceDateKey?: string) => void;
   index?: number;
-}> = ({ ev, onEdit, index = 0 }) => {
+}> = ({ ev, occurrenceDateKey, onEdit, index = 0 }) => {
   const meta = calendarMeta(ev.category);
   const timeLabel = ev.time
     ? ev.endTime
@@ -96,7 +97,7 @@ const EventCard: React.FC<{
         color: meta.onSolid,
         animationDelay: `${Math.min(index, 8) * 35}ms`,
       }}
-      onClick={() => onEdit(ev)}
+      onClick={() => onEdit(ev, occurrenceDateKey)}
     >
       <small>
         {timeLabel}
@@ -142,7 +143,7 @@ interface TimelineProps {
   events: CalendarEvent[];
   todayKey: string;
   selectedKey: string;
-  onEditEvent: (ev: CalendarEvent) => void;
+  onOpenEvent: (ev: CalendarEvent, occurrenceDateKey?: string) => void;
   wide?: boolean;
 }
 
@@ -151,7 +152,7 @@ const Timeline: React.FC<TimelineProps> = ({
   events,
   todayKey,
   selectedKey,
-  onEditEvent,
+  onOpenEvent,
   wide = false,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -203,7 +204,7 @@ const Timeline: React.FC<TimelineProps> = ({
                         backgroundColor: meta.solid,
                         color: meta.onSolid,
                       }}
-                      onClick={() => onEditEvent(block.event)}
+                      onClick={() => onOpenEvent(block.event, key)}
                       aria-label={`${block.event.title} ${fmtTime(block.event.time)}`}
                     >
                       <b>
@@ -255,7 +256,7 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
     maghribRollover,
     hapticsEnabled,
     onSelectDate,
-    onEditEvent,
+    onOpenEvent,
     onToggleReminder,
     onAddReminder,
   } = props;
@@ -366,7 +367,7 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
                   backgroundColor: calendarMeta(ev.category).solid,
                   color: calendarMeta(ev.category).onSolid,
                 }}
-                onClick={() => onEditEvent(ev)}
+                onClick={() => onOpenEvent(ev, key)}
               >
                 {day.getDate()} {MONTH_SHORT[day.getMonth()]} · {ev.title}
               </button>
@@ -378,7 +379,7 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
           events={events}
           todayKey={todayKey}
           selectedKey={selectedKey}
-          onEditEvent={onEditEvent}
+          onOpenEvent={onOpenEvent}
         />
       </section>
     );
@@ -408,14 +409,14 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
         </div>
         <HolidayCards dateKey={selectedKey} region={region} show={showHolidays} />
         {allDay.map((ev, i) => (
-          <EventCard key={ev.id} ev={ev} onEdit={onEditEvent} index={i} />
+          <EventCard key={ev.id} ev={ev} occurrenceDateKey={selectedKey} onEdit={onOpenEvent} index={i} />
         ))}
         <Timeline
           days={[selectedDate]}
           events={events}
           todayKey={todayKey}
           selectedKey={selectedKey}
-          onEditEvent={onEditEvent}
+          onOpenEvent={onOpenEvent}
           wide
         />
       </section>
@@ -448,7 +449,7 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
               </div>
               <HolidayCards dateKey={group.dateKey} region={region} show={showHolidays} />
               {group.events.map((ev, i) => (
-                <EventCard key={`${ev.id}-${group.dateKey}`} ev={ev} onEdit={onEditEvent} index={i} />
+                <EventCard key={`${ev.id}-${group.dateKey}`} ev={ev} occurrenceDateKey={group.dateKey} onEdit={onOpenEvent} index={i} />
               ))}
             </div>
           );
@@ -517,7 +518,7 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
                 <button
                   type="button"
                   className="t-reminder-main"
-                  onClick={() => onEditEvent(occ.event)}
+                  onClick={() => onOpenEvent(occ.event, occ.dateKey)}
                 >
                   <b>
                     {occ.event.emoji ? `${occ.event.emoji} ` : ''}
