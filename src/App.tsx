@@ -19,6 +19,7 @@ import { BottomQuickBar } from './components/BottomQuickBar';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio } from './components/SettingsView';
 import { TrashView, ManageCalendarsView } from './components/TrashManageViews';
+import { DeviceSyncView } from './components/DeviceSyncView';
 import { YearOverviewView } from './components/YearOverviewView';
 import { formatDateKey, getHolidaysForDate, type HolidayRegion } from './data/holidays';
 import { MONTH_NAMES, UI_TEXT, WEEKDAY_FULL, type LangCode } from './data/i18n';
@@ -55,6 +56,12 @@ import { triggerHaptic } from './lib/haptics';
 import { stretchProgress, useCollapseSpring, useVerticalCollapseSwipe } from './lib/collapse';
 import { addDaysLocal, toggleReminderDone } from './lib/views';
 import { runAutoUpdate, type UpdateStatus } from './lib/updater';
+import {
+  checkDeviceSyncPermission,
+  loadDeviceSyncSettings,
+  runDeviceSync,
+  saveDeviceSyncSettings,
+} from './lib/deviceSync';
 import { syncDynamicFavicon } from './lib/icons';
 import { APP_VERSION_NAME } from './lib/appVersion';
 import { pendingWhatsNew, markWhatsNewSeen, type WhatsNewEntry } from './lib/whatsnew';
@@ -75,6 +82,7 @@ type ActiveTab =
   | 'holidays'
   | 'tools'
   | 'trash'
+  | 'sync'
   | 'manage'
   | 'settings';
 
@@ -256,6 +264,12 @@ export default function App() {
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [notifStatus, setNotifStatus] = useState<NotifStatus | null>(null);
   const updateAttemptedRef = useRef(false);
+  const [deviceSyncLastAt, setDeviceSyncLastAt] = useState<string | null>(
+    () => loadDeviceSyncSettings().lastSyncAt
+  );
+  const deviceSyncAttemptedRef = useRef(false);
+  const allEventsRef = useRef(allEvents);
+  allEventsRef.current = allEvents;
 
   const t = UI_TEXT[prefs.lang];
   const selectedDateKey = formatDateKey(selectedDate);
@@ -277,6 +291,39 @@ export default function App() {
     const id = window.setTimeout(() => {
       void runAutoUpdate(setUpdateStatus);
     }, 1500);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  // Sinkron kalender perangkat otomatis (poin 2): hanya bila mode otomatis,
+  // kalender sudah dipilih, dan izin sudah diberikan sebelumnya. Tidak
+  // pernah meminta izin sendiri; gagal diam-diam, status jujur ada di
+  // layar Sinkronkan.
+  useEffect(() => {
+    if (deviceSyncAttemptedRef.current) return;
+    deviceSyncAttemptedRef.current = true;
+    const settings = loadDeviceSyncSettings();
+    if (settings.mode !== 'auto' || settings.selectedCalendarIds.length === 0) return;
+    const id = window.setTimeout(() => {
+      void (async () => {
+        if ((await checkDeviceSyncPermission()) !== 'granted') return;
+        try {
+          const result = await runDeviceSync(
+            allEventsRef.current,
+            settings,
+            loadCalendars().defaultId
+          );
+          setAllEvents(result.events);
+          saveDeviceSyncSettings({
+            ...settings,
+            lastSyncAt: result.syncedAt,
+            lastSummary: result.summary,
+          });
+          setDeviceSyncLastAt(result.syncedAt);
+        } catch {
+          // Diam: layar Sinkronkan menampilkan status sebenarnya.
+        }
+      })();
+    }, 2500);
     return () => window.clearTimeout(id);
   }, []);
 
@@ -961,16 +1008,18 @@ export default function App() {
             ? t.navTools
             : activeTab === 'trash'
               ? 'Sampah'
+              : activeTab === 'sync'
+                ? 'Sinkronkan'
               : activeTab === 'manage'
                 ? 'Kelola kalender'
                 : t.navSettings;
 
   return (
     <div className={`t-app-shell${CARD_TABS.includes(activeTab) ? ' is-card-theme' : ''}`}>
-      {activeTab !== 'trash' && activeTab !== 'manage' && (
+      {activeTab !== 'trash' && activeTab !== 'manage' && activeTab !== 'sync' && (
         <div className="t-header-fade" aria-hidden="true" />
       )}
-      {activeTab !== 'trash' && activeTab !== 'manage' && (
+      {activeTab !== 'trash' && activeTab !== 'manage' && activeTab !== 'sync' && (
       <header className="t-topbar">
         <div className="t-topbar-side">
           <button
@@ -1201,6 +1250,21 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'sync' && (
+          <DeviceSyncView
+            allEvents={allEvents}
+            defaultCalendarId={defaultCalendarId}
+            hapticsEnabled={prefs.hapticsEnabled}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onApplyAllEvents={setAllEvents}
+            onImportEvents={(incoming) =>
+              setAllEvents((prev) => mergeImportedEvents(prev, incoming))
+            }
+            onSynced={setDeviceSyncLastAt}
+            onToast={showToast}
+          />
+        )}
+
         {activeTab === 'manage' && (
           <ManageCalendarsView
             calendars={calendars}
@@ -1404,6 +1468,16 @@ export default function App() {
         activeTab={activeTab}
         calendars={calendars}
         trashCount={trashEvents.length}
+        syncSubtitle={
+          deviceSyncLastAt
+            ? `Terakhir ${new Date(deviceSyncLastAt).toLocaleString('id-ID', {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}`
+            : 'Kalender perangkat'
+        }
         visibleCategories={prefs.visibleCategories}
         showHolidays={prefs.showHolidays}
         hapticsEnabled={prefs.hapticsEnabled}
