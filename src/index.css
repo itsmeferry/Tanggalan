@@ -2241,3 +2241,35 @@ button.t-allday-chip:active { transform: scale(0.95); }
   display: flex; align-items: center; justify-content: center;
 }
 .t-drawer-row.is-disabled .t-drawer-row-icon { opacity: 0.7; }
+/* Header semua tampilan: fade lembut + menu pill tonal */
+.t-topbar {
+  height: calc(66px + env(safe-area-inset-top, 0px));
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 14px;
+  background: linear-gradient(180deg, var(--t-surface) 58%, transparent);
+  border-bottom: none;
+  pointer-events: none;
+}
+.is-card-theme .t-topbar {
+  background: linear-gradient(180deg, var(--t-card-bg) 58%, transparent);
+}
+.t-topbar > * { pointer-events: auto; }
+.t-topbar-side { gap: 10px; min-width: 108px; }
+.t-topbar-icon, .t-today-btn {
+  width: 48px; height: 48px; border: none; border-radius: 9999px;
+  background-color: var(--t-card-surface, var(--t-surface-elevated));
+  color: var(--t-card-ink, var(--t-on-surface));
+  box-shadow: 0 6px 18px rgba(31, 41, 99, 0.13);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: transform 140ms ease, box-shadow 180ms ease;
+}
+.dark .t-topbar-icon, .dark .t-today-btn { box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
+.t-topbar-icon:active, .t-today-btn:active { transform: scale(0.92); }
+.t-today-btn { font-size: 1rem; color: var(--t-card-accent); }
+.t-topbar-title {
+  padding: 10px 18px; border-radius: 9999px; flex: 0 1 auto;
+  background-color: var(--t-card-surface, var(--t-surface-elevated));
+  color: var(--t-card-ink, var(--t-on-surface));
+  box-shadow: 0 6px 18px rgba(31, 41, 99, 0.10);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dark .t-topbar-title { box-shadow: 0 6px 18px rgba(0,0,0,0.4); }
