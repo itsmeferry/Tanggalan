@@ -2,6 +2,19 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.1-beta] - 2027-01-01
+
+- **`versionName`:** `0.1.1-beta` | **`versionCode`:** `13` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Changed
+- **Penanda Bulan Normal (`TGL-020`, `TGL-022`)**: `.t-cell-dots` / `.t-marker-dot` dikembalikan ke titik kecil berwarna sejajar horizontal (`flex-direction: row`, `4.5px × 4.5px`, `gap: 2px`, `border-radius: 9999px`, maks 4 titik) dengan tinggi sel normal `52px` sehingga teks **Pasaran Jawa** (`Legi`, `Pahing`, `Pon`, `Wage`, `Kliwon`) tampil jelas di bawah angka tanggal tanpa tertindih.
+- **Tampilan & Batas Melar (`TGL-021`)**: Saat ditarik ke bawah, acara tampil sebagai pill satu baris rapi (`border-radius: 9999px`, `white-space: nowrap`, `overflow: hidden`, `text-overflow: ellipsis`, tinggi `17px`, `padding: 0 5px`, `font-size: 0.56rem`). Tinggi melar dibatasi proporsional `rowH = 52 + prog * 26` (maks `~78px` per baris).
+- **Full-Area Swipe & Hapus Handle (`TGL-023`)**: Gestur swipe vertikal dengan axis-lock halus & handoff scroll aktif di seluruh `.t-month-card` dan `.t-agenda`; elemen garis `.t-agenda-handle` dihapus.
+- **Ikon Menu (`TGL-024`) & Perapihan Header (`TGL-026`)**: Ikon hamburger diganti menjadi **Staggered Lines** (SVG `viewBox="0 0 24 24"`) di topbar utama, Sampah, dan Kelola kalender. Header menggunakan layout `grid-template-columns: 1fr auto 1fr` agar pill nama bulan pas memeluk teksnya (`fit-content`) dan tombol Cari serta Tanggal Hari Ini presisi `40×40` berbayangan Good Shadow.
+
+### Fixed
+- **Swipe Kanan Buka App Drawer (`TGL-025`)**: Listener swipe kanan di `App.tsx` menggunakan capture phase dengan zona aman diperlebar (`92px`), overlay `.t-edge-swipe` dinonaktifkan agar tidak memblokir tap/swipe, dan `CalendarGrid` / `MonthAgenda` melepas drag kanan dari tepi kiri ke `AppDrawer` tanpa `setPointerCapture` maupun `stopPropagation()`.
+
 ## [0.1.0-beta] - 2027-01-01
 
 - **`versionName`:** `0.1.0-beta` | **`versionCode`:** `12` (see [`VERSIONING.md`](./VERSIONING.md))

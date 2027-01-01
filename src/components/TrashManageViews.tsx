@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Check,
-  Menu,
   MoreVertical,
   Pencil,
   Plus,
@@ -9,6 +8,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { StaggeredMenuIcon } from './StaggeredMenuIcon';
 import {
   CALENDAR_COLOR_OPTIONS,
   calendarMeta,
@@ -129,7 +129,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
             onOpenDrawer();
           }}
         >
-          <Menu size={26} />
+          <StaggeredMenuIcon size={24} />
         </button>
         <div className="t-trash-titlewrap">
           <h1>Sampah</h1>
@@ -392,7 +392,7 @@ export const ManageCalendarsView: React.FC<ManageCalendarsViewProps> = ({
             onOpenDrawer();
           }}
         >
-          <Menu size={26} />
+          <StaggeredMenuIcon size={24} />
         </button>
         <div className="t-trash-titlewrap">
           <h1>Kelola kalender</h1>

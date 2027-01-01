@@ -5,7 +5,6 @@ import type { DaySummary } from '../lib/calendarMath';
 import { calendarMeta, eventColor, eventOnColor, type CalendarEvent } from '../lib/events';
 import {
   COLLAPSE_PX,
-  MELAR,
   rubberBandCollapse,
   settleCollapseTarget,
 } from '../lib/collapse';
@@ -65,16 +64,23 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
     counts.length > 0 ? ` · ${counts.join(', ')}` : ''
   }`;
 
-  // Drag 1:1 dengan jari: tarik atas grid menciut ke seminggu, tarik
-  // bawah cell melar elastis dan MENETAP setelah ambang (tidak auto
-  // balik). Lepas = spring momentum bersama dari lib/collapse.
+  // Full-area swipe di seluruh .t-agenda dengan axis-lock halus & tap-safe:
+  // tarik atas menciut ke 1 minggu (atau lanjut scroll jika sudah collapsed),
+  // tarik bawah melar (atau scroll balik ke atas jika halaman sedang di-scroll).
+  // Drag kanan dari tepi kiri dilepas ke AppDrawer.
   const dragRef = useRef<{
+    id: number;
+    startX: number;
     startY: number;
+    lastY: number;
     startCollapse: number;
+    inDrawerEdge: boolean;
+    mode: 'collapse' | 'scroll' | null;
     samples: { t: number; collapse: number }[];
     raf: number | null;
     pending: number | null;
   } | null>(null);
+  const movedRef = useRef(false);
   const collapseRef = useRef(collapse);
   collapseRef.current = collapse;
 
@@ -86,19 +92,54 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
   );
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    movedRef.current = false;
     dragRef.current = {
+      id: e.pointerId,
+      startX: e.clientX,
       startY: e.clientY,
+      lastY: e.clientY,
       startCollapse: collapseRef.current,
+      inDrawerEdge: e.clientX <= 92,
+      mode: null,
       samples: [{ t: performance.now(), collapse: collapseRef.current }],
       raf: null,
       pending: null,
     };
-    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
-    onCollapseChange(collapseRef.current, true);
   };
   const handlePointerMove = (e: React.PointerEvent) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.mode) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        // Yield horizontal gestures (especially rightward edge swipe for AppDrawer)
+        dragRef.current = null;
+        return;
+      }
+      if (drag.inDrawerEdge && dx > 12) {
+        dragRef.current = null;
+        return;
+      }
+      movedRef.current = true;
+      const shouldScroll =
+        (dy > 0 && window.scrollY > 2) ||
+        (dy < 0 && collapseRef.current >= 0.99);
+      drag.mode = shouldScroll ? 'scroll' : 'collapse';
+      drag.lastY = e.clientY;
+      try { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* pointer sintetis */ }
+      if (drag.mode === 'collapse') {
+        onCollapseChange(collapseRef.current, true);
+      }
+    }
+    if (drag.mode === 'scroll') {
+      const step = drag.lastY - e.clientY;
+      drag.lastY = e.clientY;
+      window.scrollBy(0, step);
+      return;
+    }
     const raw = drag.startCollapse + (drag.startY - e.clientY) / COLLAPSE_PX;
     const next = rubberBandCollapse(raw);
     drag.pending = next;
@@ -111,32 +152,44 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
       });
     }
   };
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.id) return;
     dragRef.current = null;
     if (drag.raf !== null) cancelAnimationFrame(drag.raf);
-    const now = performance.now();
-    const recent = drag.samples.filter((s) => now - s.t < 110);
-    let velocity = 0;
-    if (recent.length >= 2) {
-      const first = recent[0];
-      const lastS = recent[recent.length - 1];
-      const dt = (lastS.t - first.t) / 1000;
-      if (dt > 0.01) velocity = (lastS.collapse - first.collapse) / dt;
+    if (drag.mode === 'collapse') {
+      const now = performance.now();
+      const recent = drag.samples.filter((s) => now - s.t < 110);
+      let velocity = 0;
+      if (recent.length >= 2) {
+        const first = recent[0];
+        const lastS = recent[recent.length - 1];
+        const dt = (lastS.t - first.t) / 1000;
+        if (dt > 0.01) velocity = (lastS.collapse - first.collapse) / dt;
+      }
+      velocity = Math.max(-4, Math.min(4, velocity));
+      const current = drag.pending ?? collapseRef.current;
+      if (drag.pending !== null) onCollapseChange(drag.pending, true);
+      const target = settleCollapseTarget(current, velocity);
+      if (target !== drag.startCollapse) triggerHaptic('tick', hapticsEnabled);
+      onSpringCollapse(target, velocity);
     }
-    velocity = Math.max(-4, Math.min(4, velocity));
-    const current = drag.pending ?? collapseRef.current;
-    if (drag.pending !== null) onCollapseChange(drag.pending, true);
-    const target = settleCollapseTarget(current, velocity);
-    if (target !== drag.startCollapse) triggerHaptic('tick', hapticsEnabled);
-    onSpringCollapse(target, velocity);
+    window.setTimeout(() => {
+      movedRef.current = false;
+    }, 60);
+  };
+  const handleClickCapture = (e: React.MouseEvent) => {
+    if (movedRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   };
   const dragHandlers = {
     onPointerDown: handlePointerDown,
     onPointerMove: handlePointerMove,
     onPointerUp: handlePointerUp,
     onPointerCancel: handlePointerUp,
+    onClickCapture: handleClickCapture,
   };
 
   const renderCard = (ev: CalendarEvent) => {
@@ -174,22 +227,13 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
   };
 
   return (
-    <section className="t-agenda" aria-label="Agenda hari terpilih">
-      <div
-        className="t-agenda-handle"
-        role="slider"
-        aria-label="Tarik untuk menyusutkan atau membuka kalender"
-        aria-valuemin={-55}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(Math.max(MELAR, Math.min(1, collapse)) * 100)}
-        {...dragHandlers}
-      />
+    <section className="t-agenda" aria-label="Agenda hari terpilih" {...dragHandlers}>
       <div
         className="t-agenda-fader"
         aria-hidden="true"
         style={{ opacity: 0.25 + Math.max(0, Math.min(1, collapse)) * 0.75 }}
       />
-      <div className="t-agenda-head" {...dragHandlers}>
+      <div className="t-agenda-head">
         <div className="t-agenda-bigdate">
           <span className="t-agenda-big">{selectedDate.getDate()}</span>
           <span className="t-agenda-dayshort">{dayShort}</span>

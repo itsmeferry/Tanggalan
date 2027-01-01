@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.1-beta',
+    items: [
+      'Penanda di tampilan Bulan normal kembali menjadi titik kecil berwarna sejajar horizontal dengan label Pasaran Jawa yang tampil jelas di bawah tanggal tanpa tertindih.',
+      'Saat kalender ditarik ke bawah, acara tampil sebagai pill satu baris rapi (elipsis bila panjang) dengan tinggi melar maksimal yang proporsional (~78px per baris) sehingga ringkasan bawah tetap lega.',
+      'Gestur tarik atas/bawah kini aktif di seluruh area kartu kalender bulan dan agenda; garis penanda swipe di bawah kartu dihapus untuk tampilan lebih bersih.',
+      'Gestur geser kanan membuka menu samping diperbaiki agar mulus dan tidak bentrok dengan perpindahan bulan maupun gesture kembali sistem.',
+      'Ikon menu diperbarui ke gaya Staggered Lines dan header dirapikan agar pill nama bulan presisi serta tombol Cari dan Tanggal Hari Ini serasi.',
+    ],
+  },
+  {
     version: '0.1.0-beta',
     items: [
       'Tampilan Bulan makin rapi ala Samsung Calendar: penanda acara normal tampil sebagai bar horizontal tipis (maks 3 tumpuk), dan saat ditarik melar menjadi pill persegi panjang membulat yang tajam tanpa teks gepeng.',

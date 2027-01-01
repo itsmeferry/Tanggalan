@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronUp, Menu, Search } from 'lucide-react';
+import { ChevronUp, Search } from 'lucide-react';
+import { StaggeredMenuIcon } from './components/StaggeredMenuIcon';
 import { registerSW } from 'virtual:pwa-register';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -420,12 +421,13 @@ export default function App() {
       lastX: number; lastT: number; vel: number; claimed: boolean; raf: number;
     } | null = null;
     const headerBottom = () =>
-      66 + (window.visualViewport?.offsetTop ?? 0);
+      52 + (window.visualViewport?.offsetTop ?? 0);
     const onDown = (e: PointerEvent) => {
       const st = swipeStateRef.current;
       if (st.drawerOpen || st.editorOpen || st.searchOpen) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (e.clientX > 72 || e.clientY < headerBottom()) return;
+      // Zona aman lebih lebar (92px) agar tidak bentrok back gesture sistem Samsung
+      if (e.clientX > 92 || e.clientY < headerBottom()) return;
       track = {
         id: e.pointerId, startX: e.clientX, startY: e.clientY,
         lastX: e.clientX, lastT: performance.now(), vel: 0,
@@ -437,11 +439,11 @@ export default function App() {
       const dx = e.clientX - track.startX;
       const dy = e.clientY - track.startY;
       if (!track.claimed) {
-        if (Math.abs(dy) > 18 && Math.abs(dy) > Math.abs(dx) * 1.3) {
-          track = null; // vertikal dominan = scroll
+        if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+          track = null; // vertikal dominan = scroll / collapse
           return;
         }
-        if (dx < 12 || dx < Math.abs(dy)) return;
+        if (dx < 10 || dx <= Math.abs(dy)) return;
         track.claimed = true;
       }
       const now = performance.now();
@@ -465,7 +467,7 @@ export default function App() {
       if (track.raf) window.cancelAnimationFrame(track.raf);
       track = null;
       if (!claimed) return;
-      setDrawerOpen(dx > 40 || vel > 0.3);
+      setDrawerOpen(dx > 40 || vel > 0.28);
       setDrawerDrag(null);
     };
     const onCancel = () => {
@@ -473,15 +475,15 @@ export default function App() {
       track = null;
       setDrawerDrag(null);
     };
-    window.addEventListener('pointerdown', onDown, { passive: true });
-    window.addEventListener('pointermove', onMove, { passive: true });
-    window.addEventListener('pointerup', onUp, { passive: true });
-    window.addEventListener('pointercancel', onCancel, { passive: true });
+    window.addEventListener('pointerdown', onDown, { capture: true, passive: true });
+    window.addEventListener('pointermove', onMove, { capture: true, passive: true });
+    window.addEventListener('pointerup', onUp, { capture: true, passive: true });
+    window.addEventListener('pointercancel', onCancel, { capture: true, passive: true });
     return () => {
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('pointerdown', onDown, { capture: true });
+      window.removeEventListener('pointermove', onMove, { capture: true });
+      window.removeEventListener('pointerup', onUp, { capture: true });
+      window.removeEventListener('pointercancel', onCancel, { capture: true });
     };
   }, []);
 
@@ -808,7 +810,7 @@ export default function App() {
               setDrawerOpen(true);
             }}
           >
-            <Menu size={24} />
+            <StaggeredMenuIcon size={22} />
           </button>
         </div>
         <h1 className="t-topbar-title">{tabTitle}</h1>
@@ -822,7 +824,7 @@ export default function App() {
               setSearchOpen(true);
             }}
           >
-            <Search size={23} />
+            <Search size={19} strokeWidth={2.2} />
           </button>
           <button
             type="button"
@@ -1213,8 +1215,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      {!drawerOpen && <div className="t-edge-swipe" aria-hidden="true" />}
 
       <AppDrawer
         open={drawerOpen}
