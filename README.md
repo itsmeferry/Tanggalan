@@ -8,13 +8,13 @@
 
 ## Fitur Utama
 
-- **Drawer Navigasi + Bulan-Agenda (tahap 1 pola kalender modern)**: bar atas hamburger + judul bulan singkatan di tengah + cari + tombol hari ini; grid borderless dengan bar acara berwarna, agenda hari terpilih, pill tambah cepat + tombol `+` lingkaran; drawer berisi daftar tampilan, filter kalender lokal per kategori, dan menu Tanggalan:
+- **Gaya Kartu Bulan-Agenda + Drawer**: latar lavender, kartu bulan putih dengan judul bulan penuh di tengah, tanggal terpilih lingkaran biru, titik warna penanda acara, agenda kartu solid berwarna yang bisa ditarik ke atas (grid menyusut jadi seminggu) dan turun lagi, FAB `+` lingkaran biru; drawer berisi daftar tampilan, filter kalender lokal per kategori, dan menu Tanggalan:
   1. **Calendar (`S01`)**: Kalender bulanan 3-month pager + agenda + kartu **Catatan Penting Hari Islam** (4 Bulan Haram, Sidang Isbat, Ayyamul Bidh, puasa Senin–Kamis, Arafah, Asyura, Syawal, larangan Hari Tasyrik).
   2. **Year (`S02`)**: Ikhtisar 12 bulan dengan mini-grid, aksen palet bulanan, dan penanda libur.
   3. **Holidays (`S04`)**: Daftar libur & *Long Weekend* dengan region switcher **`ID`**, **`MY`**, **`SG`** (`ID`: 18 Libur Nasional + 8 Cuti Bersama SKB 3 Menteri 2027).
   4. **Tools (`S06`)**: Selisih tanggal, tambah/kurang hari, hari kerja, **kalkulator usia**, **cek weton & kecocokan neptu**, dan **kalkulator selamatan (3–1000 hari)**.
   5. **Settings (`S08` + `S07`)**: Bahasa bebas bendera (`Basa Jawa`, `Bahasa Indonesia`, `English`), wilayah libur, metode Hijriah (`Kemenag RI`, `KHGT`, `Urfi`, `Aboge`, `Asapon`, koreksi `-2..+2`, `Maghrib +1`), notifikasi ringkasan pagi, backup `.ics`, dan **Theme & 14-Icon Studio (`S07`)**.
-- **Event Editor (`S05`)**: Create & Edit acara lokal, validasi judul wajib isi, aksen emoji, pengulangan **`Selapan (35 hari)`**, drag-and-drop pindah jadwal, dan modal konfirmasi hapus (`confirmDelete`).
+- **Event Editor (`S05`)**: gaya kartu dengan strip seminggu, baris Seharian/Mulai/Selesai/Ulangi, titik warna kategori, lokasi, pengingat, catatan, tambah cepat alami, aksen emoji, pengulangan **`Selapan (35 hari)`**, dan drag-and-drop pindah jadwal.
 - **Offline Typography & Glass Discipline**: Font `Plus Jakarta Sans` dan `DM Sans` dibundel lokal di `public/fonts/` (tanpa CDN). `backdrop-filter: blur(18px)` hanya diterapkan pada kelas `.floating-blur` (modal dan sheet).
 - **Export**: Canvas PNG (**Light & Dark**) siap kirim WhatsApp dan ekspor/impor `.ics`.
 - **Android 17 Native Companion (`android-native/`)**: Skema Room/SQLite, `WorkManager`/`AlarmManager` (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`), widget **Jetpack Glance** Home & Lock Screen, 14 `<activity-alias>` ikon launcher dinamis, serta konfigurasi R8 aman (`android.enableR8.fullMode=false`, `isShrinkResources=false`).

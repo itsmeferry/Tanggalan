@@ -9,22 +9,26 @@ export interface CalendarEvent {
   id: string;
   title: string;
   date: string; // YYYY-MM-DD start date
-  time?: string; // HH:mm
+  time?: string; // HH:mm start time; absent = all-day
+  endTime?: string; // HH:mm end time on the same date (optional)
   category: EventCategory;
   repeat: EventRepeat;
   emoji?: string;
+  location?: string;
+  /** Minutes before start to remind; stored preference, delivery is a later stage. */
+  reminderMinutes?: number;
   notes?: string;
 }
 
 export const EVENT_CATEGORY_META: Record<
   EventCategory,
-  { label: string; color: string; bg: string }
+  { label: string; color: string; bg: string; solid: string; onSolid: string }
 > = {
-  personal: { label: 'Pribadi', color: '#0F766E', bg: '#CCFBF1' },
-  work: { label: 'Kerja', color: '#1E40AF', bg: '#DBEAFE' },
-  family: { label: 'Keluarga', color: '#B45309', bg: '#FEF3C7' },
-  tradition: { label: 'Tradisi', color: '#78350F', bg: '#FDE68A' },
-  reminder: { label: 'Pengingat', color: '#9F1239', bg: '#FFE4E6' },
+  personal: { label: 'Pribadi', color: '#3D55C4', bg: '#E1E7FE', solid: '#4F6DF5', onSolid: '#FFFFFF' },
+  work: { label: 'Kerja', color: '#9A6B12', bg: '#FEF3C7', solid: '#F2B63C', onSolid: '#3A2A05' },
+  family: { label: 'Keluarga', color: '#C22A63', bg: '#FDE3EE', solid: '#F0568C', onSolid: '#FFFFFF' },
+  tradition: { label: 'Tradisi', color: '#177A52', bg: '#D9F5E7', solid: '#39C98E', onSolid: '#06301E' },
+  reminder: { label: 'Pengingat', color: '#14749C', bg: '#DFF3FC', solid: '#35B6E8', onSolid: '#04303F' },
 };
 
 const STORAGE_KEY = 'tanggalan_events_v1';
@@ -231,9 +235,13 @@ export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan
     if (ev.time) {
       const tm = ev.time.replace(':', '') + '00';
       lines.push(`DTSTART:${dt}T${tm}`);
+      if (ev.endTime) {
+        lines.push(`DTEND:${dt}T${ev.endTime.replace(':', '')}00`);
+      }
     } else {
       lines.push(`DTSTART;VALUE=DATE:${dt}`);
     }
+    if (ev.location) lines.push(`LOCATION:${ev.location.replace(/,/g, '\\,')}`);
     if (ev.repeat === 'weekly') lines.push('RRULE:FREQ=WEEKLY');
     if (ev.repeat === 'monthly') lines.push('RRULE:FREQ=MONTHLY');
     if (ev.repeat === 'yearly') lines.push('RRULE:FREQ=YEARLY');
@@ -266,6 +274,8 @@ export function parseIcsEvents(icsText: string): CalendarEvent[] {
     const dtStartMatch = body.match(/DTSTART[^:]*:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/i);
     if (!summaryMatch || !dtStartMatch) continue;
     const descMatch = body.match(/DESCRIPTION[^:]*:([^\r\n]+)/i);
+    const locMatch = body.match(/LOCATION[^:]*:([^\r\n]+)/i);
+    const dtEndMatch = body.match(/DTEND[^:]*:\d{8}T(\d{2})(\d{2})/i);
     const rruleMatch = body.match(/RRULE:([^\r\n]+)/i);
     let repeat: EventRepeat = 'none';
     if (rruleMatch) {
@@ -280,6 +290,8 @@ export function parseIcsEvents(icsText: string): CalendarEvent[] {
       title: summaryMatch[1].replace(/\\,/g, ',').trim(),
       date: `${dtStartMatch[1]}-${dtStartMatch[2]}-${dtStartMatch[3]}`,
       time: dtStartMatch[4] && dtStartMatch[5] ? `${dtStartMatch[4]}:${dtStartMatch[5]}` : undefined,
+      endTime: dtEndMatch ? `${dtEndMatch[1]}:${dtEndMatch[2]}` : undefined,
+      location: locMatch ? locMatch[1].replace(/\\,/g, ',').trim() : undefined,
       category: 'personal',
       repeat,
       notes: descMatch ? descMatch[1].replace(/\\n/g, '\n').trim() : undefined,

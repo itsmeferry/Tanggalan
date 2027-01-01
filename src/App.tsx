@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Search } from 'lucide-react';
+import { Menu, Plus, Search } from 'lucide-react';
 import { registerSW } from 'virtual:pwa-register';
 import { CalendarGrid, type DisplayLayers } from './components/CalendarGrid';
 import { CalculatorsView } from './components/CalculatorsView';
@@ -25,7 +25,6 @@ import { getDaySummary, type HijriMethod } from './lib/calendarMath';
 import {
   getEventsForDate,
   loadEvents,
-  parseNaturalLanguageEvent,
   saveEventsDebounced,
   type CalendarEvent,
   type EventCategory,
@@ -121,6 +120,8 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [collapse, setCollapse] = useState(0);
+  const [collapseDragging, setCollapseDragging] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const updateAttemptedRef = useRef(false);
 
@@ -337,31 +338,6 @@ export default function App() {
     [prefs.showHolidays, selectedDateKey, prefs.region]
   );
 
-  const handleQuickAdd = useCallback(
-    (text: string) => {
-      const parsed = parseNaturalLanguageEvent(text, selectedDate);
-      if (!parsed.title.trim()) {
-        showToast('Judul acara belum terisi');
-        return;
-      }
-      const ev: CalendarEvent = {
-        id: `ev-${Date.now()}`,
-        title: parsed.title.trim(),
-        date: parsed.date,
-        time: parsed.time,
-        category: parsed.category,
-        repeat: parsed.repeat,
-      };
-      setEvents((prev) => [...prev, ev]);
-      const [y, m, d] = parsed.date.split('-').map(Number);
-      setViewYear(y);
-      setViewMonth(m - 1);
-      setSelectedDate(new Date(y, m - 1, d));
-      showToast(t.savedToast);
-    },
-    [selectedDate, showToast, t.savedToast]
-  );
-
   const currentMonthHolidays = useMemo(() => {
     const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`;
     const list: { date: string; name: string; type: 'national' | 'cuti' }[] = [];
@@ -375,17 +351,10 @@ export default function App() {
   }, [viewYear, viewMonth, prefs.region]);
 
   const monthName = MONTH_NAMES[prefs.lang][viewMonth];
-  const monthShortTitle = (
-    prefs.lang === 'en'
-      ? monthName.slice(0, 3)
-      : ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][
-          viewMonth
-        ]
-  ).toUpperCase();
 
   const tabTitle =
     activeTab === 'calendar'
-      ? monthShortTitle
+      ? monthName
       : activeTab === 'year'
         ? String(viewYear)
         : activeTab === 'holidays'
@@ -395,7 +364,7 @@ export default function App() {
             : t.navSettings;
 
   return (
-    <div className="t-app-shell">
+    <div className={`t-app-shell${activeTab === 'calendar' ? ' is-card-theme' : ''}`}>
       <header className="t-topbar">
         <div className="t-topbar-side">
           <button
@@ -453,6 +422,8 @@ export default function App() {
                 showHolidays={prefs.showHolidays}
                 layers={prefs.layers}
                 hapticsEnabled={prefs.hapticsEnabled}
+                collapse={collapse}
+                collapseDragging={collapseDragging}
                 onSelectDate={handleSelectDate}
                 onChangeMonth={handleChangeMonth}
                 onRescheduleEvent={handleRescheduleEvent}
@@ -465,9 +436,13 @@ export default function App() {
                 holidays={selectedHolidays}
                 lang={prefs.lang}
                 hapticsEnabled={prefs.hapticsEnabled}
+                isToday={selectedDateKey === todayKey}
+                collapse={collapse}
+                onCollapseChange={(value, dragging) => {
+                  setCollapse(value);
+                  setCollapseDragging(dragging);
+                }}
                 onEditEvent={handleOpenEdit}
-                onQuickAdd={handleQuickAdd}
-                onOpenEditor={handleOpenCreate}
               />
 
               {/* Month Holidays & Cuti Bersama Strip */}
@@ -648,6 +623,17 @@ export default function App() {
         )}
       </main>
 
+      {activeTab === 'calendar' && (
+        <button
+          type="button"
+          className="t-card-fab"
+          aria-label="Tambah acara"
+          onClick={handleOpenCreate}
+        >
+          <Plus size={27} strokeWidth={2.4} />
+        </button>
+      )}
+
       <AppDrawer
         open={drawerOpen}
         activeTab={activeTab}
@@ -691,6 +677,7 @@ export default function App() {
           editingEvent={editingEvent}
           lang={prefs.lang}
           hapticsEnabled={prefs.hapticsEnabled}
+          events={visibleEvents}
           onSave={handleSaveEvent}
           onClose={() => {
             setEditorOpen(false);
