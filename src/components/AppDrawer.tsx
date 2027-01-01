@@ -12,7 +12,7 @@ import {
   Palette,
   RefreshCw,
   Settings,
-  Sparkles,
+  Flag,
   Trash2,
 } from 'lucide-react';
 import { EVENT_CATEGORY_META, type EventCategory } from '../lib/events';
@@ -66,6 +66,16 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onToggleCategory,
   onToggleHolidays,
 }) => {
+  const [categoriesOpen, setCategoriesOpen] = React.useState<boolean>(() => {
+    try { return window.localStorage.getItem('tanggalan_drawer_categories_open') !== '0'; }
+    catch { return true; }
+  });
+  const toggleCategories = () => {
+    setCategoriesOpen((prev) => {
+      try { window.localStorage.setItem('tanggalan_drawer_categories_open', prev ? '0' : '1'); } catch { /* abaikan */ }
+      return !prev;
+    });
+  };
   const swipeRef = React.useRef<{ startX: number; startY: number; startProgress: number; lastX: number; lastT: number; vel: number; captured: boolean } | null>(null);
   if (!open && dragProgress === null) return null;
   const progress = dragProgress ?? 1;
@@ -204,12 +214,29 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
 
         <div className="t-drawer-sep" aria-hidden="true" />
 
-        <div className="t-drawer-group-head">
+        <button
+          type="button"
+          className="t-drawer-group-head t-drawer-group-toggle"
+          aria-expanded={categoriesOpen}
+          aria-controls="t-drawer-categories"
+          onClick={toggleCategories}
+        >
           <span>Ponsel saya</span>
-          <ChevronUp size={18} aria-hidden="true" />
-        </div>
+          <span
+            className="t-drawer-chevron"
+            style={{ transform: categoriesOpen ? 'rotate(0deg)' : 'rotate(180deg)' }}
+            aria-hidden="true"
+          >
+            <ChevronUp size={20} />
+          </span>
+        </button>
 
-        <div role="group" aria-label="Kalender lokal">
+        <div
+          id="t-drawer-categories"
+          className={`t-drawer-collapse${categoriesOpen ? ' is-open' : ''}`}
+          aria-hidden={!categoriesOpen}
+        >
+        <div className="t-drawer-collapse-inner" role="group" aria-label="Kalender lokal">
           {CATEGORIES.map((category) => {
             const meta = EVENT_CATEGORY_META[category];
             const visible = visibleCategories[category];
@@ -266,11 +293,12 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
             <span className="t-drawer-row-grow">Libur</span>
           </button>
         </div>
+        </div>
 
         <div className="t-drawer-sep" aria-hidden="true" />
 
         <div role="group" aria-label="Menu Tanggalan">
-          {menuRow('Libur & Long Weekend', 'ID · MY · SG', <Sparkles size={21} />, 'holidays')}
+          {menuRow('Libur & Long Weekend', 'ID · MY · SG', <Flag size={21} />, 'holidays')}
           {menuRow('Tools', 'Weton, selamatan, selisih tanggal', <Calculator size={21} />, 'tools')}
           {menuRow('Tema & Ikon', 'Di dalam Pengaturan', <Palette size={21} />, 'settings', false)}
           {menuRow('Pengaturan', 'Bahasa, Hijriah, notifikasi', <Settings size={21} />, 'settings')}
