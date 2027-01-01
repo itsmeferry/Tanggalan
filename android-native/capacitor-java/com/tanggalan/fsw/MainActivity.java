@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(TanggalanUpdatePlugin.class);
+        registerPlugin(TanggalanCalendarPlugin.class);
         super.onCreate(savedInstanceState);
         // Default tema terang: ikon status bar gelap agar terbaca.
         // Tema gelap mengubahnya lewat TanggalanUpdate.setStatusBarStyle.
