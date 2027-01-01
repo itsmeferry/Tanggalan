@@ -102,11 +102,16 @@ jobs:
           tree = ET.parse(manifest_path)
           root = tree.getroot()
 
-          # Ensure RECEIVE_BOOT_COMPLETED permission exists
+          # Ensure RECEIVE_BOOT_COMPLETED + REQUEST_INSTALL_PACKAGES permissions exist
+          # (REQUEST_INSTALL_PACKAGES: pembaruan otomatis membuka installer Android)
           perms = {p.get(f"{ns}name") for p in root.findall("uses-permission")}
-          if "android.permission.RECEIVE_BOOT_COMPLETED" not in perms:
-              perm = ET.Element("uses-permission", {f"{ns}name": "android.permission.RECEIVE_BOOT_COMPLETED"})
-              root.insert(0, perm)
+          for perm_name in [
+              "android.permission.RECEIVE_BOOT_COMPLETED",
+              "android.permission.REQUEST_INSTALL_PACKAGES",
+          ]:
+              if perm_name not in perms:
+                  perm = ET.Element("uses-permission", {f"{ns}name": perm_name})
+                  root.insert(0, perm)
 
           app = root.find("application")
           assert app is not None, "Missing <application> element"
@@ -202,7 +207,7 @@ jobs:
           print("AndroidManifest.xml, 31 daily icon aliases, and ALL legacy mipmap PNGs validated.")
           PY
 
-      - name: Prepare signing keystore (secret or installable fallback)
+      - name: Prepare signing keystore (permanent release keystore required)
         id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -210,25 +215,15 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
-            echo "mode=release" >> "$GITHUB_OUTPUT"
-            echo "Using repository release signing keystore."
-          else
-            rm -f android/app/fallback-debug.jks
-            keytool -genkeypair \
-              -keystore android/app/fallback-debug.jks \
-              -storetype PKCS12 \
-              -alias tanggalan \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass android \
-              -keypass android \
-              -dname "CN=Tanggalan, OU=Mobile, O=FSW, L=Jakarta, C=ID"
-            echo "mode=fallback" >> "$GITHUB_OUTPUT"
-            echo "KEYSTORE_BASE64 not set; generated installable PKCS12 fallback keystore for v1+v2+v3 signing."
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Secret signing belum lengkap (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD)."
+            echo "APK TIDAK dibangun: keystore sekali pakai membuat tanda tangan berubah tiap rilis dan Android menolak update di atas versi lama."
+            echo "Buat keystore rilis tetap sekali, simpan sebagai GitHub Secrets, lalu jalankan lagi. Lihat VERSIONING.md bagian Signing Stability."
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+          echo "mode=release" >> "$GITHUB_OUTPUT"
+          echo "Using permanent repository release signing keystore."
 
       - name: Build Android APK release
         working-directory: android
@@ -256,31 +251,18 @@ jobs:
 
           "$BUILD_TOOLS/zipalign" -p -f 4 "$APK_IN" aligned.apk
 
-          if [ "$KEYSTORE_MODE" = "release" ]; then
-            "$BUILD_TOOLS/apksigner" sign \
-              --v1-signing-enabled true \
-              --v2-signing-enabled true \
-              --v3-signing-enabled true \
-              --ks android/app/release.keystore \
-              --ks-pass "pass:$KEYSTORE_PASSWORD" \
-              --ks-key-alias "$KEY_ALIAS" \
-              --key-pass "pass:$KEY_PASSWORD" \
-              --out Tanggalan-0.0.2-alpha.apk \
-              aligned.apk
-          else
-            "$BUILD_TOOLS/apksigner" sign \
-              --v1-signing-enabled true \
-              --v2-signing-enabled true \
-              --v3-signing-enabled true \
-              --ks android/app/fallback-debug.jks \
-              --ks-pass pass:android \
-              --ks-key-alias tanggalan \
-              --key-pass pass:android \
-              --out Tanggalan-0.0.2-alpha.apk \
-              aligned.apk
-          fi
+          "$BUILD_TOOLS/apksigner" sign \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --ks android/app/release.keystore \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --out Tanggalan-0.0.2-alpha.apk \
+            aligned.apk
 
-          rm -f aligned.apk android/app/fallback-debug.jks android/app/release.keystore
+          rm -f aligned.apk android/app/release.keystore
 
           echo "=== Verifying APK signature (v1 + v2 + v3) ==="
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs Tanggalan-0.0.2-alpha.apk

@@ -4,16 +4,15 @@ import { HOLIDAY_REGIONS, type HolidayRegion } from '../data/holidays';
 import { LANGUAGE_OPTIONS, UI_TEXT, type LangCode } from '../data/i18n';
 import type { GlobalThemeId, PaletteDefinition } from '../data/palettes';
 import { HIJRI_METHODS, type HijriMethod } from '../lib/calendarMath';
+import { APP_VERSION_NAME } from '../lib/appVersion';
 import { exportEventsToIcs, parseIcsEvents, type CalendarEvent } from '../lib/events';
+import type { UpdateStatus } from '../lib/updater';
 import { triggerHaptic } from '../lib/haptics';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { DisplayLayers } from './CalendarGrid';
 import { ThemesAndIconsView } from './ThemesAndIconsView';
 
 export type SplitRatio = '70-30' | '50-50' | '90-10';
-
-// Version displayed strictly as versionName (versionCode is intentionally hidden in UI)
-const APP_VERSION_NAME = '0.0.2-alpha';
 
 interface SettingsViewProps {
   lang: LangCode;
@@ -31,6 +30,7 @@ interface SettingsViewProps {
   hapticsEnabled: boolean;
   dailySummaryEnabled: boolean;
   events: CalendarEvent[];
+  updateStatus: UpdateStatus | null;
   onChangeLang: (lang: LangCode) => void;
   onChangeRegion: (region: HolidayRegion) => void;
   onSelectTheme: (id: GlobalThemeId) => void;
@@ -64,6 +64,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   hapticsEnabled,
   dailySummaryEnabled,
   events,
+  updateStatus,
   onChangeLang,
   onChangeRegion,
   onSelectTheme,
@@ -367,6 +368,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </p>
             <p className="text-xs mt-2 opacity-80" style={{ color: 'var(--t-on-surface-muted)' }}>
               Tanggalan v{APP_VERSION_NAME} · com.tanggalan.fsw · 100% offline-first
+            </p>
+            {/* Status pembaruan otomatis (tanpa tombol download/install:
+                cek + unduh + installer berjalan sendiri saat aplikasi dibuka) */}
+            <p className="text-xs mt-2 leading-relaxed" style={{ color: 'var(--t-on-surface-muted)' }}>
+              Pembaruan otomatis:{' '}
+              {updateStatus === null
+                ? 'aktif di aplikasi Android, dicek setiap aplikasi dibuka.'
+                : updateStatus.phase === 'up-to-date'
+                  ? `sudah versi terbaru (v${updateStatus.currentVersion}).`
+                  : updateStatus.message ??
+                    `versi terbaru v${updateStatus.latestVersion ?? updateStatus.currentVersion}.`}
+              {updateStatus?.lastCheckedAt
+                ? ` Terakhir dicek ${new Date(updateStatus.lastCheckedAt).toLocaleString('id-ID')}.`
+                : ''}
             </p>
           </div>
         </section>

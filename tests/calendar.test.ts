@@ -159,7 +159,9 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(gradle.includes('versionCode = 4'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
-  assert.ok(settingsSrc.includes("const APP_VERSION_NAME = '0.0.2-alpha'"));
+  const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.0.2-alpha'"));
+  assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
 
@@ -198,4 +200,63 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
     'utf8'
   );
   assert.equal((manifest.match(/<activity-alias/g) || []).length, 31);
+});
+
+import { compareVersions, isNewerVersion, parseVersion, pickLatestRelease } from '../src/lib/updater';
+
+test('Updater version comparison (alpha/beta/rc/stable scheme)', () => {
+  assert.ok(compareVersions('0.0.2-alpha', '0.0.3-alpha') < 0);
+  assert.ok(isNewerVersion('0.0.3-alpha', '0.0.2-alpha'));
+  assert.ok(!isNewerVersion('0.0.2-alpha', '0.0.2-alpha'));
+  assert.ok(!isNewerVersion('v0.0.2-alpha', '0.0.2-alpha'));
+  // Channel transitions follow numeric progression of VERSIONING.md
+  assert.ok(compareVersions('0.0.9-alpha', '0.1.0-beta') < 0);
+  assert.ok(compareVersions('0.9.0-beta', '1.0.1-rc') < 0);
+  assert.ok(compareVersions('1.0.9-rc', '1.1.0') < 0);
+  // Suffix transitions at the same numeric version: alpha < beta < rc < stable
+  assert.ok(compareVersions('1.1.0-alpha', '1.1.0-beta') < 0);
+  assert.ok(compareVersions('1.1.0-beta', '1.1.0-rc') < 0);
+  assert.ok(compareVersions('1.1.0-rc', '1.1.0') < 0);
+  assert.equal(compareVersions('1.1.0-stable', '1.1.0'), 0);
+  assert.ok(compareVersions('1.1.10', '1.2.0') < 0);
+  // Unknown versions never trigger an update
+  assert.equal(parseVersion('bukan-versi'), null);
+  assert.ok(!isNewerVersion('bukan-versi', '0.0.2-alpha'));
+});
+
+test('Updater picks highest release with APK asset, ignoring drafts', () => {
+  const picked = pickLatestRelease([
+    {
+      tag_name: 'v0.0.2-alpha',
+      draft: false,
+      body: 'lama',
+      html_url: 'https://example.invalid/2',
+      assets: [
+        { name: 'Tanggalan-0.0.2-alpha.apk', browser_download_url: 'https://example.invalid/a.apk', size: 10 },
+        { name: 'Tanggalan-0.0.2-alpha.apk.sha256', browser_download_url: 'https://example.invalid/a.sha256', size: 1 },
+      ],
+    },
+    {
+      tag_name: 'v0.0.4-alpha',
+      draft: true,
+      body: 'draft',
+      html_url: 'https://example.invalid/4',
+      assets: [
+        { name: 'Tanggalan-0.0.4-alpha.apk', browser_download_url: 'https://example.invalid/d.apk', size: 10 },
+      ],
+    },
+    {
+      tag_name: 'v0.0.3-alpha',
+      draft: false,
+      body: 'baru',
+      html_url: 'https://example.invalid/3',
+      assets: [
+        { name: 'Tanggalan-0.0.3-alpha.apk', browser_download_url: 'https://example.invalid/b.apk', size: 20 },
+        { name: 'Tanggalan-0.0.3-alpha.apk.sha256', browser_download_url: 'https://example.invalid/b.sha256', size: 1 },
+      ],
+    },
+  ]);
+  assert.equal(picked?.version, '0.0.3-alpha');
+  assert.equal(picked?.apkSize, 20);
+  assert.equal(picked?.sha256Url, 'https://example.invalid/b.sha256');
 });

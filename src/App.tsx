@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, Search } from 'lucide-react';
 import { registerSW } from 'virtual:pwa-register';
 import { CalendarGrid, type DisplayLayers } from './components/CalendarGrid';
@@ -31,6 +31,7 @@ import {
   type EventCategory,
 } from './lib/events';
 import { triggerHaptic } from './lib/haptics';
+import { runAutoUpdate, type UpdateStatus } from './lib/updater';
 import { syncDynamicFavicon } from './lib/icons';
 
 type ActiveTab = 'calendar' | 'year' | 'holidays' | 'tools' | 'settings';
@@ -120,6 +121,8 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const updateAttemptedRef = useRef(false);
 
   const t = UI_TEXT[prefs.lang];
   const selectedDateKey = formatDateKey(selectedDate);
@@ -130,6 +133,18 @@ export default function App() {
     } catch {
       // Ignore in non-SW environments
     }
+  }, []);
+
+  // Pembaruan otomatis: sekali per pembukaan aplikasi, tanpa tombol
+  // download/install. Bila installer ditolak/ditunda, percobaan berikutnya
+  // baru pada pembukaan aplikasi berikutnya (guard ref per sesi ini).
+  useEffect(() => {
+    if (updateAttemptedRef.current) return;
+    updateAttemptedRef.current = true;
+    const id = window.setTimeout(() => {
+      void runAutoUpdate(setUpdateStatus);
+    }, 1500);
+    return () => window.clearTimeout(id);
   }, []);
 
   useEffect(() => {
@@ -581,6 +596,7 @@ export default function App() {
             hapticsEnabled={prefs.hapticsEnabled}
             dailySummaryEnabled={prefs.dailySummaryEnabled}
             events={events}
+            updateStatus={updateStatus}
             onChangeLang={(lang) => {
               setPrefs((p) => ({ ...p, lang }));
               showToast(
@@ -688,6 +704,25 @@ export default function App() {
           Mode Offline — Data tersimpan lokal
         </div>
       )}
+
+      {updateStatus &&
+        (updateStatus.phase === 'downloading' ||
+          updateStatus.phase === 'verifying' ||
+          updateStatus.phase === 'installer-opened' ||
+          updateStatus.phase === 'permission-needed' ||
+          updateStatus.phase === 'signature-mismatch') && (
+          <div className="t-update-banner" role="status" aria-live="polite">
+            <span>{updateStatus.message}</span>
+            {(updateStatus.phase === 'downloading' || updateStatus.phase === 'verifying') && (
+              <span className="t-update-progress" aria-hidden="true">
+                <span
+                  className="t-update-progress-fill"
+                  style={{ width: `${updateStatus.progress ?? 0}%` }}
+                />
+              </span>
+            )}
+          </div>
+        )}
 
       {toastMsg && (
         <div className="t-toast" role="status" aria-live="polite">
