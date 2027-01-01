@@ -140,7 +140,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div style={{ borderTop: '1px solid var(--t-divider)', paddingTop: 14 }}>
+          <div style={{ paddingTop: 18, marginTop: 6 }}>
             <h2 className="font-display font-bold text-base mb-2">{t.region}</h2>
             <div className="flex flex-wrap gap-2">
               {HOLIDAY_REGIONS.map((r) => (
@@ -312,7 +312,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div style={{ borderTop: '1px solid var(--t-divider)', paddingTop: 14 }}>
+          <div style={{ paddingTop: 18, marginTop: 6 }}>
             <h2 className="font-display font-bold text-base mb-2">Backup &amp; Sinkronisasi .ics</h2>
             <div className="flex flex-wrap gap-2">
               <button
@@ -345,7 +345,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {!isInstalled && (isInstallable || isIOS) && (
-            <div style={{ borderTop: '1px solid var(--t-divider)', paddingTop: 14 }}>
+            <div style={{ paddingTop: 18, marginTop: 6 }}>
               <button
                 type="button"
                 className="t-btn-primary w-full"
@@ -361,7 +361,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
 
-          <div style={{ borderTop: '1px solid var(--t-divider)', paddingTop: 14 }}>
+          <div style={{ paddingTop: 18, marginTop: 6 }}>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--t-on-surface-muted)' }}>
               Pintasan papan ketik: Panah kiri/kanan (pindah bulan), T (hari ini), N (tambah acara),
               Y (ikhtisar tahun), H (libur), C (alat hitung), S (setelan), D (mode gelap).

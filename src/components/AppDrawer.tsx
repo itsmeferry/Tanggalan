@@ -134,12 +134,12 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
     );
   };
 
-  const menuRow = (label: string, note: string, icon: React.ReactNode, tab: DrawerTab) => (
+  const menuRow = (label: string, note: string, icon: React.ReactNode, tab: DrawerTab, highlight = true) => (
     <button
       key={label}
       type="button"
-      className={`t-drawer-row${activeTab === tab ? ' is-active' : ''}`}
-      aria-current={activeTab === tab ? 'page' : undefined}
+      className={`t-drawer-row${highlight && activeTab === tab ? ' is-active' : ''}`}
+      aria-current={highlight && activeTab === tab ? 'page' : undefined}
       onClick={() => go(tab)}
     >
       <span className="t-drawer-row-icon" aria-hidden="true">
@@ -272,7 +272,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
         <div role="group" aria-label="Menu Tanggalan">
           {menuRow('Libur & Long Weekend', 'ID · MY · SG', <Sparkles size={21} />, 'holidays')}
           {menuRow('Tools', 'Weton, selamatan, selisih tanggal', <Calculator size={21} />, 'tools')}
-          {menuRow('Tema & Ikon', 'Di dalam Pengaturan', <Palette size={21} />, 'settings')}
+          {menuRow('Tema & Ikon', 'Di dalam Pengaturan', <Palette size={21} />, 'settings', false)}
           {menuRow('Pengaturan', 'Bahasa, Hijriah, notifikasi', <Settings size={21} />, 'settings')}
         </div>
 

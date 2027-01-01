@@ -34,6 +34,8 @@ import { triggerHaptic } from './lib/haptics';
 import { addDaysLocal, toggleReminderDone } from './lib/views';
 import { runAutoUpdate, type UpdateStatus } from './lib/updater';
 import { syncDynamicFavicon } from './lib/icons';
+import { APP_VERSION_NAME } from './lib/appVersion';
+import { pendingWhatsNew, markWhatsNewSeen, type WhatsNewEntry } from './lib/whatsnew';
 
 type ActiveTab =
   | 'calendar'
@@ -126,6 +128,14 @@ export default function App() {
   const [viewMonth, setViewMonth] = useState<number>(today.getMonth());
   const [selectedDate, setSelectedDate] = useState<Date>(today);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [whatsNew, setWhatsNew] = useState<WhatsNewEntry | null>(() => {
+    try {
+      const returning = window.localStorage.getItem(PREFS_KEY) !== null;
+      return pendingWhatsNew(APP_VERSION_NAME, returning);
+    } catch {
+      return null;
+    }
+  });
   const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
   const navHistoryRef = useRef<ActiveTab[]>([]);
   const edgeSwipeRef = useRef<{ startX: number; lastX: number; lastT: number; vel: number } | null>(null);
@@ -199,6 +209,17 @@ export default function App() {
       root.style.setProperty(k, v);
     }
     syncDynamicFavicon(iconPalette);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && vars['--t-surface']) meta.setAttribute('content', vars['--t-surface']);
+    root.style.colorScheme = prefs.isDark ? 'dark' : 'light';
+    const cap = (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor;
+    const statusBar = cap?.Plugins?.StatusBar as
+      | { setStyle?: (o: { style: string }) => Promise<void>; setBackgroundColor?: (o: { color: string }) => Promise<void> }
+      | undefined;
+    void statusBar?.setStyle?.({ style: prefs.isDark ? 'DARK' : 'LIGHT' }).catch(() => undefined);
+    if (vars['--t-surface']) {
+      void statusBar?.setBackgroundColor?.({ color: vars['--t-surface'] }).catch(() => undefined);
+    }
   }, [activePalette, iconPalette, prefs.isDark]);
 
   const showToast = useCallback((msg: string) => {
@@ -662,12 +683,14 @@ export default function App() {
         )}
 
         {activeTab === 'tools' && (
+          <div className="t-tools">
           <CalculatorsView
             lang={prefs.lang}
             region={prefs.region}
             hijriMethod={prefs.hijriMethod}
             onJumpToDate={handleJumpToDate}
           />
+          </div>
         )}
 
         {activeTab === 'settings' && (
@@ -748,6 +771,41 @@ export default function App() {
         >
           <Plus size={27} strokeWidth={2.4} />
         </button>
+      )}
+
+      {whatsNew && (
+        <div
+          className="t-whatsnew-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Apa yang Baru"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              markWhatsNewSeen(whatsNew.version);
+              setWhatsNew(null);
+            }
+          }}
+        >
+          <div className="t-whatsnew-card">
+            <p className="t-whatsnew-eyebrow">Tanggalan v{whatsNew.version}</p>
+            <h2 className="t-whatsnew-title">Apa yang Baru</h2>
+            <ul className="t-whatsnew-list">
+              {whatsNew.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="t-whatsnew-close"
+              onClick={() => {
+                markWhatsNewSeen(whatsNew.version);
+                setWhatsNew(null);
+              }}
+            >
+              Mengerti
+            </button>
+          </div>
+        </div>
       )}
 
       {!drawerOpen && (

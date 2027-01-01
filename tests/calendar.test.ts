@@ -203,6 +203,7 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
 });
 
 import { compareVersions, isNewerVersion, parseVersion, pickLatestRelease } from '../src/lib/updater';
+import { pendingWhatsNew, markWhatsNewSeen } from '../src/lib/whatsnew';
 
 test('Updater version comparison (alpha/beta/rc/stable scheme)', () => {
   assert.ok(compareVersions('0.0.2-alpha', '0.0.3-alpha') < 0);
@@ -310,4 +311,26 @@ test('Jadwal kelompok per hari dan Pengingat bucket + selesai persisten per kemu
   assert.deepEqual(toggleReminderDone(toggled, '2027-01-01').completedDates, []);
   // Data lama tanpa completedDates tetap terbaca.
   assert.equal(groupReminders([events[3]], '2027-01-01').today[0].done, false);
+});
+
+test('Apa yang Baru: sekali per versi, install pertama tenang', () => {
+  const fakeStorage = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+    };
+  };
+  {
+    const st = fakeStorage();
+    const first = pendingWhatsNew('0.0.5-alpha', true, st);
+    assert.ok(first && first.items.length > 0);
+    markWhatsNewSeen('0.0.5-alpha', st);
+    assert.equal(pendingWhatsNew('0.0.5-alpha', true, st), null);
+  }
+  {
+    const st = fakeStorage();
+    assert.equal(pendingWhatsNew('0.0.5-alpha', false, st), null);
+    assert.equal(pendingWhatsNew('0.0.5-alpha', true, st), null);
+  }
 });
