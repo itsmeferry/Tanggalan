@@ -1,23 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Calculator,
-  Calendar as CalendarIcon,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Search,
-  Settings,
-  Sparkles,
-} from 'lucide-react';
+import { Menu, Search } from 'lucide-react';
 import { registerSW } from 'virtual:pwa-register';
 import { CalendarGrid, type DisplayLayers } from './components/CalendarGrid';
 import { CalculatorsView } from './components/CalculatorsView';
 import { DayDetailPanel } from './components/DayDetailPanel';
 import { HolidaysView } from './components/HolidaysView';
 import { IslamicNotesCard } from './components/IslamicNotesCard';
+import { AppDrawer } from './components/AppDrawer';
+import { MonthAgenda } from './components/MonthAgenda';
 import { QuickAddModal } from './components/QuickAddModal';
-import { RegionalMotif } from './components/RegionalMotif';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio } from './components/SettingsView';
 import { YearOverviewView } from './components/YearOverviewView';
@@ -34,8 +25,10 @@ import { getDaySummary, type HijriMethod } from './lib/calendarMath';
 import {
   getEventsForDate,
   loadEvents,
+  parseNaturalLanguageEvent,
   saveEventsDebounced,
   type CalendarEvent,
+  type EventCategory,
 } from './lib/events';
 import { triggerHaptic } from './lib/haptics';
 import { syncDynamicFavicon } from './lib/icons';
@@ -58,6 +51,8 @@ interface SavedPrefs {
   dailySummaryEnabled: boolean;
   splitRatio: SplitRatio;
   layers: DisplayLayers;
+  visibleCategories: Record<EventCategory, boolean>;
+  showHolidays: boolean;
 }
 
 const DEFAULT_PREFS: SavedPrefs = {
@@ -79,6 +74,14 @@ const DEFAULT_PREFS: SavedPrefs = {
     showHolidayLabels: true,
     highlightFullDayEvents: false,
   },
+  visibleCategories: {
+    personal: true,
+    work: true,
+    family: true,
+    tradition: true,
+    reminder: true,
+  },
+  showHolidays: true,
 };
 
 function loadPrefs(): SavedPrefs {
@@ -91,6 +94,10 @@ function loadPrefs(): SavedPrefs {
       ...DEFAULT_PREFS,
       ...parsed,
       layers: { ...DEFAULT_PREFS.layers, ...(parsed.layers ?? {}) },
+      visibleCategories: {
+        ...DEFAULT_PREFS.visibleCategories,
+        ...(parsed.visibleCategories ?? {}),
+      },
     };
   } catch {
     return DEFAULT_PREFS;
@@ -108,7 +115,7 @@ export default function App() {
   const [viewYear, setViewYear] = useState<number>(today.getFullYear());
   const [viewMonth, setViewMonth] = useState<number>(today.getMonth());
   const [selectedDate, setSelectedDate] = useState<Date>(today);
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
@@ -212,9 +219,6 @@ export default function App() {
         setViewYear(date.getFullYear());
         setViewMonth(date.getMonth());
       }
-      if (window.innerWidth < 1024) {
-        setMobileDetailOpen(true);
-      }
     },
     [viewMonth, viewYear]
   );
@@ -227,7 +231,6 @@ export default function App() {
 
   const handleOpenEdit = useCallback((ev: CalendarEvent) => {
     setEditingEvent(ev);
-    setMobileDetailOpen(false);
     setEditorOpen(true);
   }, []);
 
@@ -269,7 +272,7 @@ export default function App() {
         target?.isContentEditable;
       if (e.key === 'Escape') {
         setEditorOpen(false);
-        setMobileDetailOpen(false);
+        setDrawerOpen(false);
         setSearchOpen(false);
         return;
       }
@@ -304,6 +307,46 @@ export default function App() {
     [events, selectedDateKey]
   );
 
+  const visibleEvents = useMemo(
+    () => events.filter((ev) => prefs.visibleCategories[ev.category]),
+    [events, prefs.visibleCategories]
+  );
+
+  const selectedVisibleEvents = useMemo(
+    () => getEventsForDate(visibleEvents, selectedDateKey),
+    [visibleEvents, selectedDateKey]
+  );
+
+  const selectedHolidays = useMemo(
+    () => (prefs.showHolidays ? getHolidaysForDate(selectedDateKey, prefs.region) : []),
+    [prefs.showHolidays, selectedDateKey, prefs.region]
+  );
+
+  const handleQuickAdd = useCallback(
+    (text: string) => {
+      const parsed = parseNaturalLanguageEvent(text, selectedDate);
+      if (!parsed.title.trim()) {
+        showToast('Judul acara belum terisi');
+        return;
+      }
+      const ev: CalendarEvent = {
+        id: `ev-${Date.now()}`,
+        title: parsed.title.trim(),
+        date: parsed.date,
+        time: parsed.time,
+        category: parsed.category,
+        repeat: parsed.repeat,
+      };
+      setEvents((prev) => [...prev, ev]);
+      const [y, m, d] = parsed.date.split('-').map(Number);
+      setViewYear(y);
+      setViewMonth(m - 1);
+      setSelectedDate(new Date(y, m - 1, d));
+      showToast(t.savedToast);
+    },
+    [selectedDate, showToast, t.savedToast]
+  );
+
   const currentMonthHolidays = useMemo(() => {
     const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`;
     const list: { date: string; name: string; type: 'national' | 'cuti' }[] = [];
@@ -317,193 +360,69 @@ export default function App() {
   }, [viewYear, viewMonth, prefs.region]);
 
   const monthName = MONTH_NAMES[prefs.lang][viewMonth];
-  const monthNumeral = String(viewMonth + 1).padStart(2, '0');
-  const midMonthSummary = useMemo(
-    () =>
-      getDaySummary(
-        new Date(viewYear, viewMonth, 15),
-        prefs.hijriMethod,
-        prefs.hijriOffset,
-        prefs.maghribRollover
-      ),
-    [viewYear, viewMonth, prefs.hijriMethod, prefs.hijriOffset, prefs.maghribRollover]
-  );
+  const monthShortTitle = (
+    prefs.lang === 'en'
+      ? monthName.slice(0, 3)
+      : ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][
+          viewMonth
+        ]
+  ).toUpperCase();
 
-  // 5 Destinations for Dynamic Expanding Pill Bottom Navbar
-  const navItems: {
-    id: ActiveTab;
-    label: string;
-    renderIcon: (active: boolean) => React.ReactNode;
-  }[] = [
-    {
-      id: 'calendar',
-      label: t.navCalendar,
-      renderIcon: (active) => (
-        <CalendarIcon size={20} strokeWidth={active ? 2.4 : 1.9} />
-      ),
-    },
-    {
-      id: 'year',
-      label: t.navYear,
-      renderIcon: (active) => (
-        <CalendarDays size={20} strokeWidth={active ? 2.4 : 1.9} />
-      ),
-    },
-    {
-      id: 'holidays',
-      label: t.navHolidays,
-      renderIcon: (active) => (
-        <Sparkles size={20} strokeWidth={active ? 2.4 : 1.9} fill={active ? 'currentColor' : 'none'} />
-      ),
-    },
-    {
-      id: 'tools',
-      label: t.navTools,
-      renderIcon: (active) => (
-        <Calculator size={20} strokeWidth={active ? 2.4 : 1.9} />
-      ),
-    },
-    {
-      id: 'settings',
-      label: t.navSettings,
-      renderIcon: (active) => (
-        <Settings size={20} strokeWidth={active ? 2.4 : 1.9} />
-      ),
-    },
-  ];
+  const tabTitle =
+    activeTab === 'calendar'
+      ? monthShortTitle
+      : activeTab === 'year'
+        ? String(viewYear)
+        : activeTab === 'holidays'
+          ? t.navHolidays
+          : activeTab === 'tools'
+            ? t.navTools
+            : t.navSettings;
 
   return (
     <div className="t-app-shell">
-      {/* Strict 3-Zone Sticky Header using shared .floating-blur */}
-      <header className="t-topbar floating-blur">
-        <a
-          href="#top"
-          className="font-display font-extrabold text-lg tracking-tight whitespace-nowrap shrink-0"
-          style={{ color: 'var(--t-primary)', textDecoration: 'none' }}
-          onClick={(e) => {
-            e.preventDefault();
-            setActiveTab('calendar');
-          }}
-        >
-          Tanggalan
-        </a>
-
-        <nav className="hidden lg:flex items-center gap-6" aria-label="Navigasi utama">
-          {navItems.map((item) => {
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className="border-0 bg-transparent cursor-pointer font-display text-sm whitespace-nowrap shrink-0 py-1.5 transition-colors"
-                style={{
-                  color: active ? 'var(--t-primary)' : 'var(--t-on-surface-muted)',
-                  fontWeight: active ? 700 : 500,
-                }}
-                onClick={() => {
-                  triggerHaptic('tick', prefs.hapticsEnabled);
-                  setActiveTab(item.id);
-                }}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <button
-          type="button"
-          className="t-btn-primary"
-          style={{ minHeight: 38, padding: '6px 16px', fontSize: '0.82rem' }}
-          onClick={handleJumpToday}
-        >
-          {t.today}
-        </button>
+      <header className="t-topbar">
+        <div className="t-topbar-side">
+          <button
+            type="button"
+            className="t-topbar-icon"
+            aria-label="Buka menu"
+            onClick={() => {
+              triggerHaptic('tick', prefs.hapticsEnabled);
+              setDrawerOpen(true);
+            }}
+          >
+            <Menu size={24} />
+          </button>
+        </div>
+        <h1 className="t-topbar-title">{tabTitle}</h1>
+        <div className="t-topbar-side is-right">
+          <button
+            type="button"
+            className="t-topbar-icon"
+            aria-label={t.searchTitle}
+            onClick={() => {
+              triggerHaptic('tick', prefs.hapticsEnabled);
+              setSearchOpen(true);
+            }}
+          >
+            <Search size={23} />
+          </button>
+          <button
+            type="button"
+            className="t-today-btn"
+            aria-label={t.today}
+            onClick={handleJumpToday}
+          >
+            {today.getDate()}
+          </button>
+        </div>
       </header>
 
       <main className="t-main-container">
         {activeTab === 'calendar' && (
           <div className={`t-split-grid ratio-${prefs.splitRatio}`}>
             <div className="min-w-0 flex flex-col">
-              {/* Expressive Month Hero Header */}
-              <section className="t-month-hero flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <span className="t-month-numeral">{monthNumeral}</span>
-                    <div className="flex flex-col gap-1.5">
-                      <span className="t-month-pill">{monthName}</span>
-                      <span
-                        className="text-xs font-medium tabular-nums px-1"
-                        style={{ color: 'var(--t-on-surface-muted)' }}
-                      >
-                        {viewYear} · {midMonthSummary.hijri.monthName} {midMonthSummary.hijri.year} H ·{' '}
-                        {midMonthSummary.javanese.sasiName} {midMonthSummary.javanese.year}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="t-accent-bar" aria-hidden="true">
-                    <span className="t-accent-seg-primary" />
-                    <span className="t-accent-seg-container" />
-                    <span className="t-accent-seg-tertiary" />
-                  </div>
-
-                  <div className="flex items-center gap-2 mt-4 flex-wrap">
-                    <button
-                      type="button"
-                      className="t-icon-btn"
-                      aria-label="Bulan sebelumnya"
-                      onClick={() => {
-                        triggerHaptic('swipe', prefs.hapticsEnabled);
-                        handleChangeMonth(-1);
-                      }}
-                    >
-                      <ChevronLeft size={18} />
-                    </button>
-                    <button
-                      type="button"
-                      className="t-option-pill is-active-tonal"
-                      style={{ minHeight: 40, padding: '6px 16px', fontSize: '0.82rem' }}
-                      onClick={handleJumpToday}
-                    >
-                      {t.today}
-                    </button>
-                    <button
-                      type="button"
-                      className="t-icon-btn"
-                      aria-label="Bulan berikutnya"
-                      onClick={() => {
-                        triggerHaptic('swipe', prefs.hapticsEnabled);
-                        handleChangeMonth(1);
-                      }}
-                    >
-                      <ChevronRight size={18} />
-                    </button>
-                    <button
-                      type="button"
-                      className="t-icon-btn"
-                      aria-label={t.searchTitle}
-                      onClick={() => {
-                        triggerHaptic('tick', prefs.hapticsEnabled);
-                        setSearchOpen(true);
-                      }}
-                    >
-                      <Search size={18} />
-                    </button>
-                    <span
-                      className="text-xs font-medium ml-1 hidden sm:inline"
-                      style={{ color: 'var(--t-on-surface-muted)' }}
-                    >
-                      {activePalette.region} · {prefs.region}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="hidden sm:block">
-                  <RegionalMotif palette={activePalette} size={96} />
-                </div>
-              </section>
-
               {/* 3-Month Virtualized Swipeable Calendar Grid */}
               <CalendarGrid
                 year={viewYear}
@@ -515,7 +434,8 @@ export default function App() {
                 hijriMethod={prefs.hijriMethod}
                 hijriOffset={prefs.hijriOffset}
                 maghribRollover={prefs.maghribRollover}
-                events={events}
+                events={visibleEvents}
+                showHolidays={prefs.showHolidays}
                 layers={prefs.layers}
                 hapticsEnabled={prefs.hapticsEnabled}
                 onSelectDate={handleSelectDate}
@@ -523,8 +443,20 @@ export default function App() {
                 onRescheduleEvent={handleRescheduleEvent}
               />
 
+              <MonthAgenda
+                selectedDate={selectedDate}
+                summary={selectedSummary}
+                events={selectedVisibleEvents}
+                holidays={selectedHolidays}
+                lang={prefs.lang}
+                hapticsEnabled={prefs.hapticsEnabled}
+                onEditEvent={handleOpenEdit}
+                onQuickAdd={handleQuickAdd}
+                onOpenEditor={handleOpenCreate}
+              />
+
               {/* Month Holidays & Cuti Bersama Strip */}
-              {currentMonthHolidays.length > 0 && (
+              {prefs.showHolidays && currentMonthHolidays.length > 0 && (
                 <section className="t-card mt-4">
                   <h2 className="font-display font-bold text-sm mb-3">
                     {monthName} {viewYear} · Libur &amp; Cuti Bersama ({prefs.region})
@@ -700,74 +632,25 @@ export default function App() {
         )}
       </main>
 
-      {/* Dynamic Expanding Pill Bottom Navbar (5 items, dark pill container, shared .floating-blur) */}
-      <nav className="t-pill-dock floating-blur" aria-label="Navigasi utama mengambang">
-        {navItems.map((item) => {
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`t-pill-tab ${active ? 'is-active' : ''}`}
-              aria-current={active ? 'page' : undefined}
-              aria-label={item.label}
-              onClick={() => {
-                triggerHaptic('tick', prefs.hapticsEnabled);
-                setActiveTab(item.id);
-              }}
-            >
-              {item.renderIcon(active)}
-              <span className="t-pill-label">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Detached Floating '+' Action Button (FAB) */}
-      <button
-        type="button"
-        className="t-detached-fab floating-blur"
-        aria-label={t.addEvent}
-        onClick={handleOpenCreate}
-      >
-        <Plus size={26} strokeWidth={2.5} />
-      </button>
-
-      {/* Mobile Day Detail Bottom Sheet */}
-      {mobileDetailOpen && (
-        <div
-          className="t-sheet-backdrop floating-blur lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setMobileDetailOpen(false);
-          }}
-        >
-          <div className="t-sheet-panel">
-            <div
-              className="mx-auto mb-3 rounded-full"
-              style={{ width: 40, height: 5, backgroundColor: 'var(--t-surface-muted)' }}
-              aria-hidden="true"
-            />
-            <DayDetailPanel
-              summary={selectedSummary}
-              palette={activePalette}
-              lang={prefs.lang}
-              region={prefs.region}
-              events={selectedEvents}
-              hapticsEnabled={prefs.hapticsEnabled}
-              onAddEvent={() => {
-                setMobileDetailOpen(false);
-                handleOpenCreate();
-              }}
-              onEditEvent={handleOpenEdit}
-              onDeleteEvent={handleDeleteEvent}
-              onClose={() => setMobileDetailOpen(false)}
-              onToast={showToast}
-            />
-          </div>
-        </div>
-      )}
+      <AppDrawer
+        open={drawerOpen}
+        activeTab={activeTab}
+        visibleCategories={prefs.visibleCategories}
+        showHolidays={prefs.showHolidays}
+        hapticsEnabled={prefs.hapticsEnabled}
+        onClose={() => setDrawerOpen(false)}
+        onNavigate={setActiveTab}
+        onToggleCategory={(category) =>
+          setPrefs((p) => ({
+            ...p,
+            visibleCategories: {
+              ...p.visibleCategories,
+              [category]: !p.visibleCategories[category],
+            },
+          }))
+        }
+        onToggleHolidays={() => setPrefs((p) => ({ ...p, showHolidays: !p.showHolidays }))}
+      />
 
       {/* Search Modal with "Key events" pill row */}
       {searchOpen && (
