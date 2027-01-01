@@ -252,7 +252,7 @@ jobs:
             echo "Buat keystore rilis tetap sekali, simpan sebagai GitHub Secrets, lalu jalankan lagi. Lihat VERSIONING.md bagian Signing Stability."
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release.keystore
           echo "mode=release" >> "$GITHUB_OUTPUT"
           echo "Using permanent repository release signing keystore."
 
