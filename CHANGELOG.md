@@ -2,6 +2,23 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.0.7-alpha] - 2027-01-01
+
+- **`versionName`:** `0.0.7-alpha` | **`versionCode`:** `9` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Notifikasi pengingat benar-benar bunyi** (plugin resmi Capacitor LocalNotifications): editor pilihan tepat waktu/5/10/15/30 menit/1 jam/1 hari/khusus, bisa lebih dari satu; izin Notifikasi + Alarm tepat waktu dengan status terlihat dan tombol pengaturan; notifikasi sistem judul/jam/lokasi dengan aksi Selesai/Tunda 10 mnt/Buka; setelan bunyi/getar/ringkasan pagi 06.00/pengingat bawaan; berulang per kejadian 90 hari, edit/hapus membatalkan jadwal lama, terpasang ulang setelah restart, offline tetap bunyi.
+- **Changelog versi di Setelan** dari data Apa yang Baru, versi terinstall ditandai.
+- **Setelan gaya referensi**: judul besar + back, pratinjau kalender mini + tombol pill ubah gaya, label seksi di luar kartu, kartu grup membulat berisi baris lega judul+subjudul aksen/toggle — tanpa garis pembatas, tanpa border. Bahasa visual yang sama diterapkan serasih ke semua menu.
+
+### Fixed
+- **Swipe kanan buka drawer**: zona tangkap diperlebar (36px, di bawah header), ambang buka diturunkan (52px atau kecepatan), ikuti jari dengan rAF-throttle, gerakan vertikal tetap scroll.
+- **Back satu tahap**: paket `@capacitor/app` kini terpasang sehingga listener `backButton` benar-benar terdaftar (sebelumnya kosong, Back langsung keluar); editor/pencarian/drawer tutup, agenda expand, tampilan balik sebelumnya/Bulan, hanya basis Bulan keluar.
+- **Auto-download updater**: cache cek 6 jam dihapus, aplikasi mengecek rilis baru setiap dibuka dan mengunduh sendiri tanpa tombol; status terlihat di Setelan.
+- **Skala global diperkecil proporsional** (target sentuh tetap >=48px), judul header utuh tidak terpotong, ikon status bar kontras mengikuti tema.
+- **Fader footer tidak bocor di drawer**: panel drawer solid penuh, mask bawah dihapus, fader hanya permukaan utama.
+- Global rapih/smooth/feel touch/no lag: animasi transform/opacity, tanpa blur berat saat scroll, satu bahasa visual borderless Good Shadow terang/gelap.
+
 ## [0.0.6-alpha] - 2027-01-01
 
 - **`versionName`:** `0.0.6-alpha` | **`versionCode`:** `8` (see [`VERSIONING.md`](./VERSIONING.md))

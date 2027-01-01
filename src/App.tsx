@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, Plus, Search } from 'lucide-react';
 import { registerSW } from 'virtual:pwa-register';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { CalendarGrid, type DisplayLayers } from './components/CalendarGrid';
 import { CalculatorsView } from './components/CalculatorsView';
 import { DayDetailPanel } from './components/DayDetailPanel';
@@ -36,6 +38,15 @@ import { runAutoUpdate, type UpdateStatus } from './lib/updater';
 import { syncDynamicFavicon } from './lib/icons';
 import { APP_VERSION_NAME } from './lib/appVersion';
 import { pendingWhatsNew, markWhatsNewSeen, type WhatsNewEntry } from './lib/whatsnew';
+import {
+  getNotifStatus,
+  listenReminderActions,
+  openExactAlarmSettings,
+  requestNotifPermission,
+  snoozeReminder,
+  syncReminders,
+  type NotifStatus,
+} from './lib/notifications';
 
 type ActiveTab =
   | 'calendar'
@@ -61,6 +72,9 @@ interface SavedPrefs {
   isDark: boolean;
   hapticsEnabled: boolean;
   dailySummaryEnabled: boolean;
+  notifSound: boolean;
+  notifVibrate: boolean;
+  defaultReminderMinutes: number | null;
   splitRatio: SplitRatio;
   layers: DisplayLayers;
   visibleCategories: Record<EventCategory, boolean>;
@@ -79,6 +93,9 @@ const DEFAULT_PREFS: SavedPrefs = {
   isDark: false,
   hapticsEnabled: true,
   dailySummaryEnabled: true,
+  notifSound: true,
+  notifVibrate: true,
+  defaultReminderMinutes: 15,
   splitRatio: '70-30',
   layers: {
     showHijriPasaran: true,
@@ -138,7 +155,7 @@ export default function App() {
   });
   const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
   const navHistoryRef = useRef<ActiveTab[]>([]);
-  const edgeSwipeRef = useRef<{ startX: number; lastX: number; lastT: number; vel: number } | null>(null);
+  const edgeSwipeRef = useRef<{ startX: number; startY: number; lastX: number; lastT: number; vel: number; raf: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
@@ -147,6 +164,7 @@ export default function App() {
   const [collapse, setCollapse] = useState(0);
   const [collapseDragging, setCollapseDragging] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const [notifStatus, setNotifStatus] = useState<NotifStatus | null>(null);
   const updateAttemptedRef = useRef(false);
 
   const t = UI_TEXT[prefs.lang];
@@ -187,6 +205,58 @@ export default function App() {
     saveEventsDebounced(events);
   }, [events]);
 
+  // Pasang ulang pengingat sistem setiap data/setelan berubah (debounce).
+  // Edit/hapus acara membatalkan jadwal lama karena sinkronisasi memasang
+  // ulang dari data terbaru; restart HP ditangani receiver plugin.
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void syncReminders(events, {
+        sound: prefs.notifSound,
+        vibrate: prefs.notifVibrate,
+        morningSummary: prefs.dailySummaryEnabled,
+      }).then(setNotifStatus);
+    }, 600);
+    return () => window.clearTimeout(id);
+  }, [events, prefs.notifSound, prefs.notifVibrate, prefs.dailySummaryEnabled]);
+
+  // Aksi Selesai / Tunda 10 mnt / Buka dari notifikasi sistem.
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  useEffect(() => {
+    let cleanup: (() => void) | null = null;
+    void listenReminderActions((action) => {
+      if (!action.eventId || !action.dateKey) return;
+      const ev = eventsRef.current.find((item) => item.id === action.eventId);
+      if (!ev) return;
+      if (action.actionId === 'done') {
+        setEvents((prev) =>
+          prev.map((item) =>
+            item.id === ev.id && !item.completedDates?.includes(action.dateKey!)
+              ? { ...item, completedDates: [...(item.completedDates ?? []), action.dateKey!] }
+              : item
+          )
+        );
+        showToast('Pengingat ditandai selesai');
+      } else if (action.actionId === 'snooze') {
+        void snoozeReminder(ev, action.dateKey, action.minutes ?? 0, {
+          sound: prefsRef.current.notifSound,
+          vibrate: prefsRef.current.notifVibrate,
+          morningSummary: prefsRef.current.dailySummaryEnabled,
+        });
+        showToast('Pengingat ditunda 10 menit');
+      } else {
+        const [y, m, d] = action.dateKey.split('-').map(Number);
+        handleJumpToDate(new Date(y, m - 1, d));
+      }
+    }).then((fn) => {
+      cleanup = fn;
+    });
+    return () => cleanup?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const activePalette = useMemo(
     () => getActivePalette(prefs.globalTheme, viewMonth),
     [prefs.globalTheme, viewMonth]
@@ -212,14 +282,14 @@ export default function App() {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta && vars['--t-surface']) meta.setAttribute('content', vars['--t-surface']);
     root.style.colorScheme = prefs.isDark ? 'dark' : 'light';
+    // Plugin StatusBar tidak terpasang; gaya ikon status bar diatur lewat
+    // plugin native Tanggalan yang memang ikut APK. Terang = ikon gelap
+    // (terbaca), gelap = ikon terang.
     const cap = (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor;
-    const statusBar = cap?.Plugins?.StatusBar as
-      | { setStyle?: (o: { style: string }) => Promise<void>; setBackgroundColor?: (o: { color: string }) => Promise<void> }
+    const nativePlugin = cap?.Plugins?.TanggalanUpdate as
+      | { setStatusBarStyle?: (o: { darkIcons: boolean }) => Promise<void> }
       | undefined;
-    void statusBar?.setStyle?.({ style: prefs.isDark ? 'DARK' : 'LIGHT' }).catch(() => undefined);
-    if (vars['--t-surface']) {
-      void statusBar?.setBackgroundColor?.({ color: vars['--t-surface'] }).catch(() => undefined);
-    }
+    void nativePlugin?.setStatusBarStyle?.({ darkIcons: !prefs.isDark }).catch(() => undefined);
   }, [activePalette, iconPalette, prefs.isDark]);
 
   const showToast = useCallback((msg: string) => {
@@ -259,25 +329,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Capacitor App plugin (native, tanpa dependensi JS tambahan).
-    const cap = (window as unknown as {
-      Capacitor?: { Plugins?: Record<string, unknown> };
-    }).Capacitor;
-    const appPlugin = cap?.Plugins?.App as
-      | {
-          addListener: (
-            event: 'backButton',
-            cb: () => void
-          ) => Promise<{ remove: () => Promise<void> }>;
-          exitApp?: () => void;
-        }
-      | undefined;
+    // Back satu tahap di Android lewat plugin resmi @capacitor/app.
+    // Akar bug v0.0.6: paket @capacitor/app tidak terpasang, jadi
+    // Capacitor.Plugins.App kosong dan listener backButton tidak pernah
+    // terdaftar — tombol/gesture Back langsung keluar aplikasi.
     let handle: { remove: () => Promise<void> } | null = null;
-    if (appPlugin?.addListener) {
-      void appPlugin
-        .addListener('backButton', () => {
-          if (!handleBack()) appPlugin.exitApp?.();
-        })
+    if (Capacitor.isNativePlatform()) {
+      void CapApp.addListener('backButton', () => {
+        if (!handleBack()) void CapApp.exitApp();
+      })
         .then((h) => { handle = h; })
         .catch(() => undefined);
     }
@@ -711,6 +771,33 @@ export default function App() {
             dailySummaryEnabled={prefs.dailySummaryEnabled}
             events={events}
             updateStatus={updateStatus}
+            notifStatus={notifStatus}
+            notifSound={prefs.notifSound}
+            notifVibrate={prefs.notifVibrate}
+            defaultReminderMinutes={prefs.defaultReminderMinutes}
+            onBack={() => handleBack()}
+            onToggleNotifSound={() => setPrefs((p) => ({ ...p, notifSound: !p.notifSound }))}
+            onToggleNotifVibrate={() => setPrefs((p) => ({ ...p, notifVibrate: !p.notifVibrate }))}
+            onChangeDefaultReminder={(defaultReminderMinutes) =>
+              setPrefs((p) => ({ ...p, defaultReminderMinutes }))
+            }
+            onRequestNotifPermission={() => {
+              void requestNotifPermission().then((status) => {
+                setNotifStatus(status);
+                if (status.permission === 'granted') {
+                  void syncReminders(events, {
+                    sound: prefs.notifSound,
+                    vibrate: prefs.notifVibrate,
+                    morningSummary: prefs.dailySummaryEnabled,
+                  }).then(setNotifStatus);
+                }
+              });
+            }}
+            onOpenExactAlarmSettings={() => {
+              void openExactAlarmSettings().then(() =>
+                window.setTimeout(() => void getNotifStatus().then(setNotifStatus), 800)
+              );
+            }}
             onChangeLang={(lang) => {
               setPrefs((p) => ({ ...p, lang }));
               showToast(
@@ -750,7 +837,7 @@ export default function App() {
                 const next = !p.dailySummaryEnabled;
                 showToast(
                   next
-                    ? 'Ringkasan harian pagi (06:30) aktif'
+                    ? 'Ringkasan pagi jam 06.00 aktif'
                     : 'Ringkasan harian pagi dimatikan'
                 );
                 return { ...p, dailySummaryEnabled: next };
@@ -813,23 +900,41 @@ export default function App() {
           className="t-edge-swipe"
           aria-hidden="true"
           onPointerDown={(e) => {
-            edgeSwipeRef.current = { startX: e.clientX, lastX: e.clientX, lastT: performance.now(), vel: 0 };
+            edgeSwipeRef.current = { startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastT: performance.now(), vel: 0, raf: 0 };
             (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
           }}
           onPointerMove={(e) => {
             const sw = edgeSwipeRef.current;
             if (!sw) return;
+            const dx = e.clientX - sw.startX;
+            const dy = e.clientY - sw.startY;
+            // Gerakan vertikal dominan = scroll, bukan buka drawer.
+            if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx) * 1.4) {
+              edgeSwipeRef.current = null;
+              setDrawerDrag(null);
+              return;
+            }
             const now = performance.now();
             if (now > sw.lastT) sw.vel = (e.clientX - sw.lastX) / (now - sw.lastT);
             sw.lastX = e.clientX; sw.lastT = now;
             const width = Math.min(window.innerWidth * 0.86, 340);
-            setDrawerDrag(Math.max(0, Math.min(1, (e.clientX - sw.startX) / width)));
+            const progress = Math.max(0, Math.min(1, dx / width));
+            // rAF-throttle: maksimal satu render per frame saat drag.
+            if (!sw.raf) {
+              sw.raf = window.requestAnimationFrame(() => {
+                if (edgeSwipeRef.current) edgeSwipeRef.current.raf = 0;
+                setDrawerDrag(progress);
+              });
+            }
           }}
-          onPointerUp={() => {
+          onPointerUp={(e) => {
             const sw = edgeSwipeRef.current;
             edgeSwipeRef.current = null;
-            const projected = (drawerDrag ?? 0) + (sw?.vel ?? 0) * 0.18;
-            setDrawerOpen(projected > 0.35);
+            if (sw?.raf) window.cancelAnimationFrame(sw.raf);
+            const dx = sw ? e.clientX - sw.startX : 0;
+            // Buka bila geseran cukup jauh ATAU cukup cepat; ambang lama
+            // (~119px) membuat swipe terasa tidak berfungsi di HP.
+            setDrawerOpen(dx > 52 || (sw?.vel ?? 0) > 0.35);
             setDrawerDrag(null);
           }}
           onPointerCancel={() => { edgeSwipeRef.current = null; setDrawerDrag(null); }}
@@ -883,6 +988,7 @@ export default function App() {
           defaultCategory={editorCategory}
           lang={prefs.lang}
           hapticsEnabled={prefs.hapticsEnabled}
+          defaultReminderMinutes={prefs.defaultReminderMinutes}
           events={visibleEvents}
           onSave={handleSaveEvent}
           onClose={() => {

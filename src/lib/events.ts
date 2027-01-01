@@ -15,8 +15,10 @@ export interface CalendarEvent {
   repeat: EventRepeat;
   emoji?: string;
   location?: string;
-  /** Minutes before start to remind; stored preference, delivery is a later stage. */
+  /** Legacy single reminder (minutes before start), kept in sync with remindersMinutes[0]. */
   reminderMinutes?: number;
+  /** Minutes before start to remind; can hold more than one reminder. */
+  remindersMinutes?: number[];
   notes?: string;
   /** Occurrence date keys (YYYY-MM-DD) ticked done in Pengingat. */
   completedDates?: string[];

@@ -11,6 +11,7 @@ import {
   type EventRepeat,
 } from '../lib/events';
 import { triggerHaptic } from '../lib/haptics';
+import { REMINDER_CUSTOM_OPTIONS, REMINDER_OPTIONS, eventReminders } from '../lib/notifications';
 
 interface QuickAddModalProps {
   defaultDate: Date;
@@ -18,6 +19,8 @@ interface QuickAddModalProps {
   defaultCategory?: EventCategory;
   lang: LangCode;
   hapticsEnabled: boolean;
+  /** Pengingat bawaan dari Setelan untuk acara baru (menit, null = tidak ada). */
+  defaultReminderMinutes?: number | null;
   /** Visible events, for the dots on the week strip. */
   events?: CalendarEvent[];
   onSave: (ev: CalendarEvent, isEdit: boolean) => void;
@@ -30,13 +33,6 @@ const REPEAT_OPTIONS: { id: EventRepeat; label: string }[] = [
   { id: 'monthly', label: 'Bulanan' },
   { id: 'selapan', label: 'Selapan (35 hari)' },
   { id: 'yearly', label: 'Tahunan' },
-];
-
-const REMINDER_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'Tidak ada' },
-  { value: '15', label: '15 menit sebelum' },
-  { value: '60', label: '1 jam sebelum' },
-  { value: '1440', label: '1 hari sebelum' },
 ];
 
 const EMOJI_ACCENTS = ['', '📌', '🎉', '🌙', '🕌', '💼', '👨‍👩‍👧', '🎂', '🌿'];
@@ -52,6 +48,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   defaultCategory,
   lang,
   hapticsEnabled,
+  defaultReminderMinutes = null,
   events = [],
   onSave,
   onClose,
@@ -67,9 +64,24 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const [repeat, setRepeat] = useState<EventRepeat>(editingEvent?.repeat ?? 'none');
   const [emoji, setEmoji] = useState<string>(editingEvent?.emoji ?? '');
   const [location, setLocation] = useState(editingEvent?.location ?? '');
-  const [reminder, setReminder] = useState<string>(
-    editingEvent?.reminderMinutes != null ? String(editingEvent.reminderMinutes) : ''
+  const [reminders, setReminders] = useState<number[]>(() =>
+    editingEvent
+      ? eventReminders(editingEvent)
+      : defaultReminderMinutes != null
+        ? [defaultReminderMinutes]
+        : []
   );
+  const [showCustomReminders, setShowCustomReminders] = useState<boolean>(() =>
+    (editingEvent ? eventReminders(editingEvent) : []).some(
+      (m) => !REMINDER_OPTIONS.some((o) => o.minutes === m)
+    )
+  );
+  const toggleReminder = (minutes: number) => {
+    triggerHaptic('tick', hapticsEnabled);
+    setReminders((prev) =>
+      prev.includes(minutes) ? prev.filter((m) => m !== minutes) : [...prev, minutes].sort((a, b) => a - b)
+    );
+  };
   const [notes, setNotes] = useState(editingEvent?.notes ?? '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -143,7 +155,8 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         repeat,
         emoji: emoji || undefined,
         location: location.trim() || undefined,
-        reminderMinutes: reminder ? Number(reminder) : undefined,
+        reminderMinutes: reminders.length > 0 ? reminders[0] : undefined,
+        remindersMinutes: reminders.length > 0 ? reminders : undefined,
         notes: notes.trim() || undefined,
         completedDates: editingEvent?.completedDates,
       },
@@ -359,22 +372,52 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
           />
         </div>
 
-        <div className="t-editor-row">
-          <label className="t-editor-label" htmlFor="ev-reminder">
+        <div className="t-editor-reminders">
+          <span className="t-editor-label">
             <Bell size={16} aria-hidden="true" /> Pengingat
-          </label>
-          <select
-            id="ev-reminder"
-            className="t-editor-select"
-            value={reminder}
-            onChange={(e) => setReminder(e.target.value)}
-          >
+          </span>
+          <p className="t-editor-hint">
+            {reminders.length === 0
+              ? 'Belum ada pengingat. Ketuk pilihan di bawah, bisa lebih dari satu.'
+              : `${reminders.length} pengingat aktif, bunyi sebelum acara dimulai.`}
+            {allDay ? ' Acara seharian diingatkan dari jam 08.00.' : ''}
+          </p>
+          <div className="t-reminder-chips" role="group" aria-label="Pilihan pengingat">
             {REMINDER_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
+              <button
+                key={opt.minutes}
+                type="button"
+                className={`t-reminder-chip${reminders.includes(opt.minutes) ? ' is-active' : ''}`}
+                aria-pressed={reminders.includes(opt.minutes)}
+                onClick={() => toggleReminder(opt.minutes)}
+              >
                 {opt.label}
-              </option>
+              </button>
             ))}
-          </select>
+            <button
+              type="button"
+              className={`t-reminder-chip${showCustomReminders ? ' is-active' : ''}`}
+              aria-pressed={showCustomReminders}
+              onClick={() => setShowCustomReminders((v) => !v)}
+            >
+              Khusus…
+            </button>
+          </div>
+          {showCustomReminders && (
+            <div className="t-reminder-chips" role="group" aria-label="Pengingat khusus">
+              {REMINDER_CUSTOM_OPTIONS.map((opt) => (
+                <button
+                  key={opt.minutes}
+                  type="button"
+                  className={`t-reminder-chip${reminders.includes(opt.minutes) ? ' is-active' : ''}`}
+                  aria-pressed={reminders.includes(opt.minutes)}
+                  onClick={() => toggleReminder(opt.minutes)}
+                >
+                  {opt.label} sebelum
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="t-editor-row">
