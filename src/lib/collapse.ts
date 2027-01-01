@@ -96,3 +96,168 @@ export function useCollapseSpring(
     [setCollapse, setDragging]
   );
 }
+
+/**
+ * Unified vertical swipe handler for the lower area of Month View
+ * (agenda, holidays, Islamic notes). Transitions seamlessly between
+ * page scrolling and calendar collapse/normal/stretch when scrollY === 0.
+ */
+export function useVerticalCollapseSwipe(
+  collapse: number,
+  onCollapseChange: (collapse: number, dragging: boolean) => void,
+  onSpringCollapse: (target: number, velocityPerSec?: number) => void,
+  onHaptic?: () => void
+) {
+  const dragRef = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    lastY: number;
+    startCollapse: number;
+    inDrawerEdge: boolean;
+    mode: 'collapse' | 'scroll' | null;
+    samples: { t: number; collapse: number }[];
+    raf: number | null;
+    pending: number | null;
+  } | null>(null);
+  const movedRef = useRef(false);
+  const collapseRef = useRef(collapse);
+  collapseRef.current = collapse;
+
+  useEffect(
+    () => () => {
+      if (dragRef.current?.raf) cancelAnimationFrame(dragRef.current.raf);
+    },
+    []
+  );
+
+  const onPointerDown = useCallback((e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    movedRef.current = false;
+    dragRef.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastY: e.clientY,
+      startCollapse: collapseRef.current,
+      inDrawerEdge: e.clientX <= 92,
+      mode: null,
+      samples: [{ t: performance.now(), collapse: collapseRef.current }],
+      raf: null,
+      pending: null,
+    };
+  }, []);
+
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.mode) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          dragRef.current = null;
+          return;
+        }
+        if (drag.inDrawerEdge && dx > 12) {
+          dragRef.current = null;
+          return;
+        }
+        movedRef.current = true;
+        const shouldScroll =
+          (dy > 0 && window.scrollY > 1) ||
+          (dy < 0 && collapseRef.current >= 0.99);
+        drag.mode = shouldScroll ? 'scroll' : 'collapse';
+        drag.lastY = e.clientY;
+        try { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* pointer sintetis */ }
+        if (drag.mode === 'collapse') {
+          onCollapseChange(collapseRef.current, true);
+        }
+      }
+      if (drag.mode === 'scroll') {
+        const step = drag.lastY - e.clientY;
+        drag.lastY = e.clientY;
+        // Pulling down past scrollTop === 0 flows directly into expanding/stretching calendar
+        if (step < 0 && window.scrollY <= 1) {
+          drag.mode = 'collapse';
+          drag.startY = e.clientY;
+          drag.startCollapse = collapseRef.current;
+          drag.samples = [{ t: performance.now(), collapse: collapseRef.current }];
+          onCollapseChange(collapseRef.current, true);
+          return;
+        }
+        // Pulling up continues scrolling smoothly
+        window.scrollBy(0, step);
+        return;
+      }
+      const step = drag.lastY - e.clientY;
+      drag.lastY = e.clientY;
+      // Once collapsed fully to 1 week, continuing to pull up flows smoothly into scrolling
+      if (step > 0 && collapseRef.current >= 0.99 && (drag.pending ?? collapseRef.current) >= 0.99) {
+        drag.mode = 'scroll';
+        onSpringCollapse(1, 0);
+        window.scrollBy(0, step);
+        return;
+      }
+      const raw = drag.startCollapse + (drag.startY - e.clientY) / COLLAPSE_PX;
+      const next = rubberBandCollapse(raw);
+      drag.pending = next;
+      drag.samples.push({ t: performance.now(), collapse: next });
+      if (drag.samples.length > 6) drag.samples.shift();
+      if (drag.raf === null) {
+        drag.raf = requestAnimationFrame(() => {
+          drag.raf = null;
+          if (drag.pending !== null) onCollapseChange(drag.pending, true);
+        });
+      }
+    },
+    [onCollapseChange, onSpringCollapse]
+  );
+
+  const onPointerUp = useCallback(
+    (e: React.PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || e.pointerId !== drag.id) return;
+      dragRef.current = null;
+      if (drag.raf !== null) cancelAnimationFrame(drag.raf);
+      if (drag.mode === 'collapse') {
+        const now = performance.now();
+        const recent = drag.samples.filter((s) => now - s.t < 110);
+        let velocity = 0;
+        if (recent.length >= 2) {
+          const first = recent[0];
+          const lastS = recent[recent.length - 1];
+          const dt = (lastS.t - first.t) / 1000;
+          if (dt > 0.01) velocity = (lastS.collapse - first.collapse) / dt;
+        }
+        velocity = Math.max(-4, Math.min(4, velocity));
+        const current = drag.pending ?? collapseRef.current;
+        if (drag.pending !== null) onCollapseChange(drag.pending, true);
+        const target = settleCollapseTarget(current, velocity);
+        if (target !== drag.startCollapse) onHaptic?.();
+        onSpringCollapse(target, velocity);
+      }
+      window.setTimeout(() => {
+        movedRef.current = false;
+      }, 60);
+    },
+    [onCollapseChange, onSpringCollapse, onHaptic]
+  );
+
+  const onClickCapture = useCallback((e: React.MouseEvent) => {
+    if (movedRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, []);
+
+  return {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel: onPointerUp,
+    onClickCapture,
+  };
+}
+

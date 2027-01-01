@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatDateKey, getHolidaysForDate, type HolidayRegion } from '../data/holidays';
 import { WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { getDaySummary, type HijriMethod } from '../lib/calendarMath';
@@ -90,9 +90,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   onChangeMonth,
   onRescheduleEvent,
 }) => {
-  const [dragOffsetPx, setDragOffsetPx] = useState(0);
-  const [isSwiping, setIsSwiping] = useState(false);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const dragXRef = useRef(0);
+  const swipeRafRef = useRef<number | null>(null);
+  const pendingSnapFromRef = useRef<number | null>(null);
   const pointerMovedRef = useRef(false);
   const lastWheelRef = useRef<number>(0);
   const collapseRef = useRef(collapse);
@@ -108,6 +110,24 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     raf: number | null;
     pending: number | null;
   } | null>(null);
+
+  useEffect(() => () => {
+    if (swipeRafRef.current !== null) cancelAnimationFrame(swipeRafRef.current);
+  }, []);
+
+  // Animate new center month gently into place after a completed horizontal swipe
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    if (!track || pendingSnapFromRef.current === null) return;
+    const startPx = pendingSnapFromRef.current;
+    pendingSnapFromRef.current = null;
+    track.style.transition = 'none';
+    track.style.transform = `translate3d(calc(-33.333333% + ${startPx}px), 0, 0)`;
+    // Force style flush so the browser transitions smoothly to 0px
+    void track.offsetWidth;
+    track.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+    track.style.transform = 'translate3d(-33.333333%, 0, 0)';
+  }, [year, month]);
 
   const threeMonths = useMemo(() => {
     const prev = new Date(year, month - 1, 1);
@@ -168,7 +188,9 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
         g.mode = 'x';
         pointerMovedRef.current = true;
         try { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* pointer sintetis */ }
-        setIsSwiping(true);
+        if (trackRef.current) {
+          trackRef.current.style.transition = 'none';
+        }
       } else {
         g.mode = 'y';
         pointerMovedRef.current = true;
@@ -177,7 +199,15 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       }
     }
     if (g.mode === 'x') {
-      setDragOffsetPx(dx * 0.65);
+      dragXRef.current = dx * 0.68;
+      if (swipeRafRef.current === null) {
+        swipeRafRef.current = requestAnimationFrame(() => {
+          swipeRafRef.current = null;
+          if (trackRef.current) {
+            trackRef.current.style.transform = `translate3d(calc(-33.333333% + ${dragXRef.current}px), 0, 0)`;
+          }
+        });
+      }
       return;
     }
     const raw = g.startCollapse - dy / COLLAPSE_PX;
@@ -198,17 +228,25 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     if (!g || e.pointerId !== g.id) return;
     gestureRef.current = null;
     if (g.raf !== null) cancelAnimationFrame(g.raf);
+    if (swipeRafRef.current !== null) {
+      cancelAnimationFrame(swipeRafRef.current);
+      swipeRafRef.current = null;
+    }
     if (g.mode === 'x') {
       const dx = e.clientX - g.startX;
-      if (dx < -60) {
+      dragXRef.current = 0;
+      if (dx < -56) {
+        pendingSnapFromRef.current = 72;
         triggerHaptic('swipe', hapticsEnabled);
         onChangeMonth(1);
-      } else if (dx > 60) {
+      } else if (dx > 56) {
+        pendingSnapFromRef.current = -72;
         triggerHaptic('swipe', hapticsEnabled);
         onChangeMonth(-1);
+      } else if (trackRef.current) {
+        trackRef.current.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+        trackRef.current.style.transform = 'translate3d(-33.333333%, 0, 0)';
       }
-      setIsSwiping(false);
-      setDragOffsetPx(0);
     } else if (g.mode === 'y') {
       const now = performance.now();
       const recent = g.samples.filter((s) => now - s.t < 110);
@@ -276,10 +314,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
         }}
       >
         <div
+          ref={trackRef}
           className="t-pager-track"
           style={{
-            transform: `translate3d(calc(-33.333333% + ${dragOffsetPx}px), 0, 0)`,
-            transition: isSwiping ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transform: 'translate3d(-33.333333%, 0, 0)',
+            transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
           {threeMonths.map((m) => (

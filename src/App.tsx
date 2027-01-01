@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronUp, Search } from 'lucide-react';
+import { ChevronUp } from 'lucide-react';
 import { StaggeredMenuIcon } from './components/StaggeredMenuIcon';
+import { SearchHeaderIcon } from './components/SearchHeaderIcon';
 import { registerSW } from 'virtual:pwa-register';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -42,7 +43,7 @@ import {
   type LocalCalendar,
 } from './lib/events';
 import { triggerHaptic } from './lib/haptics';
-import { stretchProgress, useCollapseSpring } from './lib/collapse';
+import { stretchProgress, useCollapseSpring, useVerticalCollapseSwipe } from './lib/collapse';
 import { addDaysLocal, toggleReminderDone } from './lib/views';
 import { runAutoUpdate, type UpdateStatus } from './lib/updater';
 import { syncDynamicFavicon } from './lib/icons';
@@ -203,6 +204,15 @@ export default function App() {
     setCollapse(value);
     setCollapseDragging(dragging);
   }, []);
+  const handleCollapseHaptic = useCallback(() => {
+    triggerHaptic('tick', prefs.hapticsEnabled);
+  }, [prefs.hapticsEnabled]);
+  const agendaSwipeHandlers = useVerticalCollapseSwipe(
+    collapse,
+    handleCollapseChange,
+    springCollapse,
+    handleCollapseHaptic
+  );
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [notifStatus, setNotifStatus] = useState<NotifStatus | null>(null);
   const updateAttemptedRef = useRef(false);
@@ -824,7 +834,7 @@ export default function App() {
               setSearchOpen(true);
             }}
           >
-            <Search size={19} strokeWidth={2.2} />
+            <SearchHeaderIcon size={19} />
           </button>
           <button
             type="button"
@@ -866,21 +876,19 @@ export default function App() {
                 onRescheduleEvent={handleRescheduleEvent}
               />
 
-              <MonthAgenda
-                selectedDate={selectedDate}
-                summary={selectedSummary}
-                events={selectedVisibleEvents}
-                holidays={selectedHolidays}
-                lang={prefs.lang}
-                hapticsEnabled={prefs.hapticsEnabled}
-                isToday={selectedDateKey === todayKey}
-                collapse={collapse}
-                onCollapseChange={handleCollapseChange}
-                onSpringCollapse={springCollapse}
-                onEditEvent={handleOpenEdit}
-              />
+              <div className="t-agenda-zone" {...agendaSwipeHandlers}>
+                <MonthAgenda
+                  selectedDate={selectedDate}
+                  summary={selectedSummary}
+                  events={selectedVisibleEvents}
+                  holidays={selectedHolidays}
+                  lang={prefs.lang}
+                  isToday={selectedDateKey === todayKey}
+                  collapse={collapse}
+                  onEditEvent={handleOpenEdit}
+                />
 
-              {/* Month Holidays & Cuti Bersama Strip */}
+                {/* Month Holidays & Cuti Bersama Strip */}
               {prefs.showHolidays && currentMonthHolidays.length > 0 && (
                 <section className="t-card mt-4">
                   <h2 className="font-display font-bold text-sm mb-3">
@@ -931,6 +939,7 @@ export default function App() {
                 maghribRollover={prefs.maghribRollover}
                 onSelectDate={handleSelectDate}
               />
+              </div>
             </div>
 
             {/* Adaptive Desktop Right Column: Live Day Detail Inspector */}

@@ -3395,3 +3395,160 @@ button.t-editor-row:active { background-color: var(--t-card-soft); }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   v0.1.2-beta: Sesi #6 (TGL-027 s/d TGL-032)
+   No border, Good Shadow, Material Android 17 Expressive, smooth/anti-lag.
+   ========================================================================== */
+
+/* Full-area swipe zone (agenda + libur + catatan Islam) (TGL-027) */
+.t-agenda-zone {
+  touch-action: none;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+.t-agenda {
+  touch-action: auto;
+}
+
+/* Optimasi smooth anti-lag pager 3 bulan (TGL-030) */
+.t-month-card {
+  contain: layout paint;
+}
+.t-pager-track,
+.t-pager-slide {
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Pill Hari Ini tonal lembut TANPA border & Tanggal Terpilih Good Shadow (TGL-028) */
+.t-month-card .t-cell-greg {
+  border: none;
+  transition:
+    transform 200ms var(--t-ease-expressive),
+    background-color 200ms ease,
+    color 180ms ease,
+    box-shadow 200ms ease;
+}
+.t-month-card .t-date-cell.is-today:not(.is-selected) .t-cell-greg {
+  background-color: color-mix(in srgb, var(--t-card-accent) 16%, transparent);
+  color: var(--t-card-accent);
+  box-shadow: none;
+  border: none;
+  font-weight: 800;
+}
+.dark .t-month-card .t-date-cell.is-today:not(.is-selected) .t-cell-greg {
+  background-color: color-mix(in srgb, var(--t-card-accent) 24%, transparent);
+  color: var(--t-card-accent);
+  box-shadow: none;
+  border: none;
+}
+.t-month-card .t-date-cell.is-selected .t-cell-greg {
+  background-color: var(--t-card-accent);
+  color: var(--t-card-accent-ink) !important;
+  border: none;
+  font-weight: 800;
+  transform: scale(1.04);
+  box-shadow:
+    0 3px 10px color-mix(in srgb, var(--t-card-accent) 34%, transparent),
+    0 1px 3px color-mix(in srgb, var(--t-card-accent) 20%, transparent);
+}
+.t-week-day.is-today:not(.is-selected) .t-week-num {
+  background-color: color-mix(in srgb, var(--t-card-accent) 16%, transparent);
+  color: var(--t-card-accent);
+  box-shadow: none;
+  border: none;
+  font-weight: 800;
+}
+.dark .t-week-day.is-today:not(.is-selected) .t-week-num {
+  background-color: color-mix(in srgb, var(--t-card-accent) 24%, transparent);
+  box-shadow: none;
+}
+.t-week-day.is-selected .t-week-num {
+  border: none;
+  box-shadow:
+    0 3px 10px color-mix(in srgb, var(--t-card-accent) 34%, transparent),
+    0 1px 3px color-mix(in srgb, var(--t-card-accent) 20%, transparent);
+}
+
+/* Popup "Apa yang Baru" ringkas & proporsional, tombol Mengerti selalu terlihat (TGL-029) */
+.t-whatsnew-card {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 400px);
+  max-height: 58vh;
+  overflow: hidden;
+  border: none;
+  border-radius: 24px;
+  padding: 18px 16px 16px;
+  box-shadow: var(--t-shadow-modal);
+}
+.t-whatsnew-eyebrow {
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+.t-whatsnew-title {
+  margin: 2px 0 0;
+  font-size: 1.2rem;
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+.t-whatsnew-list {
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background-color: var(--t-view-tonal, var(--t-surface-tonal));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.t-whatsnew-list li {
+  position: relative;
+  padding: 0 0 0 14px;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.84rem;
+  line-height: 1.38;
+}
+.t-whatsnew-list li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: var(--t-card-accent);
+}
+.t-whatsnew-close {
+  flex-shrink: 0;
+  min-height: 44px;
+  font-size: 0.92rem;
+  box-shadow: var(--t-shadow-pill);
+}
+
+/* Batas bawah konten tidak tertutup bar "Tambah acara" & FAB (TGL-032) */
+.t-main-container {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  overflow-x: clip;
+  overflow-y: visible;
+}
+@media (min-width: 1024px) {
+  .t-main-container {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-month-card .t-cell-greg {
+    transition-duration: 0.01ms !important;
+  }
+}
+

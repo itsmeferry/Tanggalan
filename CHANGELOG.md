@@ -2,6 +2,18 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.2-beta] - 2027-01-01
+
+- **`versionName`:** `0.1.2-beta` | **`versionCode`:** `14` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Changed
+- **Swipe Vertikal Menyeluruh (`TGL-027`)**: Hook `useVerticalCollapseSwipe` diterapkan pada `.t-agenda-zone` (membungkus `MonthAgenda`, daftar libur, dan `IslamicNotesCard`) sehingga menarik ke atas/bawah di area tengah maupun bawah langsung mengalirkan transisi *collapse* ↔ *normal* ↔ *stretch* dan scroll saat `scrollY === 0` tanpa putus.
+- **Anti-Lag Swipe Antar Bulan (`TGL-030`)**: Drag horizontal track 3-bulan di `CalendarGrid` dipindah dari React state ke `useRef` + `requestAnimationFrame` + direct DOM `translate3d(...)` tanpa re-render 126 sel per frame, ditambah `will-change: transform` dan `contain: layout paint`, serta snap `cubic-bezier(0.22, 1, 0.36, 1)`.
+- **Pill Tanggal Hari Ini & Terpilih Tanpa Border (`TGL-028`)**: Outline tegas pada `.is-today:not(.is-selected)` diganti pill tonal lembut tanpa border (`color-mix` 16% / 24% aksen). `.is-selected` memakai aksen solid dengan Good Shadow lembut dan transisi halus.
+- **Popup "Apa yang Baru" Ringkas (`TGL-029`)**: Modal dibatasi `max-height: 58vh`, `padding: 18px 16px`, `border-radius: 24px`, semua poin tampil ringkas 1 baris dalam satu wadah tonal lembut, dan tombol **`Mengerti`** selalu terlihat tanpa scroll.
+- **Ikon Search Header (`TGL-031`)**: Mengganti ikon Search bawaan dengan SVG ramping `SearchHeaderIcon` (`strokeWidth="2.1"`, `strokeLinecap="round"`) serasi dengan **Staggered Lines**.
+- **Padding Bawah Anti-Tertutup (`TGL-032`)**: Menambahkan `padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px))` pada `.t-main-container` dengan `overflow-y: visible` agar batas bawah kartu terakhir tampil penuh di atas bar `Tambah acara`.
+
 ## [0.1.1-beta] - 2027-01-01
 
 - **`versionName`:** `0.1.1-beta` | **`versionCode`:** `13` (see [`VERSIONING.md`](./VERSIONING.md))
