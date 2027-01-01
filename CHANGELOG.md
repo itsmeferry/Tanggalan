@@ -2,10 +2,12 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
-## [Unreleased]
+## [0.0.2-alpha] - 2027-01-01
+
+- **`versionName`:** `0.0.2-alpha` | **`versionCode`:** `4` (see [`VERSIONING.md`](./VERSIONING.md))
 
 ### Changed
-- **Bulan + agenda + drawer (tahap 1)**: pill navbar 5 destinasi dan FAB lama diganti drawer kiri (daftar tampilan Tahun/Bulan, Minggu/Hari/Jadwal/Pengingat berlabel tahap berikutnya, filter kalender lokal per kategori + Libur yang benar-benar memfilter grid/agenda, menu Libur/Tools/Tema & Ikon/Pengaturan), bar atas hamburger + judul bulan singkatan kapital di tengah + cari + tombol hari ini, grid borderless dengan bar acara berwarna bertumpuk (bukan titik), badge hari ini + outline sel terpilih, agenda hari terpilih dengan kartu seharian tint dan baris berjam, pill tambah cepat + tombol `+` lingkaran terpisah, dan latar gelap hitam pekat dengan palet sebagai aksen. Tanpa bump versi.
+- **Bulan + agenda + drawer (tahap 1)**: pill navbar 5 destinasi dan FAB lama diganti drawer kiri (daftar tampilan Tahun/Bulan, Minggu/Hari/Jadwal/Pengingat berlabel tahap berikutnya, filter kalender lokal per kategori + Libur yang benar-benar memfilter grid/agenda, menu Libur/Tools/Tema & Ikon/Pengaturan), bar atas hamburger + judul bulan singkatan kapital di tengah + cari + tombol hari ini, grid borderless dengan bar acara berwarna bertumpuk (bukan titik), badge hari ini + outline sel terpilih, agenda hari terpilih dengan kartu seharian tint dan baris berjam, pill tambah cepat + tombol `+` lingkaran terpisah, dan latar gelap hitam pekat dengan palet sebagai aksen.
 
 ## [0.0.1-alpha] - 2026-12-31
 

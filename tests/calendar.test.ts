@@ -152,14 +152,14 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.0.1-alpha');
+  assert.equal(pkg.version, '0.0.2-alpha');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.0.1-alpha"'));
-  assert.ok(gradle.includes('versionCode = 3'));
+  assert.ok(gradle.includes('versionName = "0.0.2-alpha"'));
+  assert.ok(gradle.includes('versionCode = 4'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
-  assert.ok(settingsSrc.includes("const APP_VERSION_NAME = '0.0.1-alpha'"));
+  assert.ok(settingsSrc.includes("const APP_VERSION_NAME = '0.0.2-alpha'"));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
 
