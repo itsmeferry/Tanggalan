@@ -47,7 +47,10 @@ export interface UpdateStatus {
 }
 
 const CACHE_KEY = 'tanggalan_update_check_v1';
-const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // cek jaringan maks. 1x / 6 jam
+// Dulu cek jaringan dibatasi 1x/6 jam; itu membuat rilis baru yang terbit
+// setelah cek terakhir tidak terlihat berjam-jam (auto-download terasa mati).
+// Sekarang setiap aplikasi dibuka selalu cek jaringan; cache hanya cadangan
+// offline dan jalan pintas bila sudah diketahui ada update.
 const RELEASES_API = 'https://api.github.com/repos/itsmeferry/Tanggalan/releases?per_page=10';
 
 const CHANNEL_RANK: Record<string, number> = {
@@ -232,22 +235,22 @@ export async function runAutoUpdate(
   onStatus(base);
 
   let latest: ReleaseInfo | null = cache?.latest ?? null;
-  const cacheFresh = cache !== null && Date.now() - cache.checkedAt < CHECK_INTERVAL_MS;
-  // Cache segar tanpa update: tidak perlu jaringan. Cache berisi update:
-  // langsung lanjut unduh/install (pengingat pembukaan berikutnya) tanpa
-  // menunggu cek jaringan.
   const cachedHasUpdate = latest !== null && isNewerVersion(latest.version, currentVersion);
-  if (!cacheFresh && !cachedHasUpdate) {
+  if (!cachedHasUpdate) {
+    // Selalu cek jaringan tiap aplikasi dibuka agar rilis baru langsung
+    // terunduh otomatis. Gagal jaringan: pakai cache terakhir bila ada.
     try {
       latest = await fetchLatestRelease();
       saveUpdateCache({ checkedAt: Date.now(), latest });
     } catch {
-      onStatus({
-        ...base,
-        phase: 'error',
-        message: 'Gagal mengecek update (offline?). Akan dicoba lagi saat aplikasi dibuka berikutnya.',
-      });
-      return;
+      if (!latest) {
+        onStatus({
+          ...base,
+          phase: 'error',
+          message: 'Gagal mengecek update (offline?). Akan dicoba lagi saat aplikasi dibuka berikutnya.',
+        });
+        return;
+      }
     }
   }
 

@@ -9,6 +9,8 @@ import android.os.Build;
 import android.provider.Settings;
 
 import androidx.core.content.FileProvider;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -56,6 +58,23 @@ public class TanggalanUpdatePlugin extends Plugin {
         }
         result.put("canInstall", canInstallPackages());
         call.resolve(result);
+    }
+
+    /**
+     * Kontras ikon status bar mengikuti tema web: tema terang memakai ikon
+     * gelap agar terbaca, tema gelap memakai ikon terang. Plugin StatusBar
+     * Capacitor tidak terpasang, jadi diatur dari plugin ini.
+     */
+    @PluginMethod
+    public void setStatusBarStyle(PluginCall call) {
+        boolean darkIcons = Boolean.TRUE.equals(call.getBoolean("darkIcons", true));
+        getActivity().runOnUiThread(() -> {
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
+                    getActivity().getWindow(), getActivity().getWindow().getDecorView());
+            controller.setAppearanceLightStatusBars(darkIcons);
+            controller.setAppearanceLightNavigationBars(darkIcons);
+        });
+        call.resolve();
     }
 
     @PluginMethod

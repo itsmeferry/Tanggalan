@@ -9,6 +9,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.0.7-alpha',
+    items: [
+      'Pengingat sekarang benar-benar bunyi: pilih tepat waktu, 5/10/15/30 menit, 1 jam, 1 hari, atau khusus — bisa lebih dari satu dalam satu acara.',
+      'Notifikasi pengingat punya tombol Selesai, Tunda 10 mnt, dan Buka, tetap bekerja saat aplikasi tertutup dan tanpa internet.',
+      'Setelan baru: izin notifikasi & alarm tepat waktu dengan status jelas, bunyi, getar, ringkasan pagi jam 06.00, dan pengingat bawaan acara baru.',
+      'Setelan dirapikan total: pratinjau kalender mini, kartu grup membulat tanpa garis pembatas dan tanpa border.',
+      'Geser dari tepi kiri membuka menu samping sekarang jauh lebih mudah dan mengikuti jari.',
+      'Pembaruan otomatis diperbaiki: aplikasi mengecek rilis baru setiap dibuka dan mengunduhnya sendiri, tanpa tombol.',
+      'Ukuran elemen diperkecil proporsional agar tidak kelihatan besar-besar, judul tidak terpotong, dan ikon status bar terbaca jelas.',
+      'Fader bawah tidak lagi bocor menembus menu samping; semua tampilan lebih rapih, smooth, dan tanpa lag.',
+      'Riwayat perubahan tiap versi sekarang bisa dibaca di Setelan.',
+    ],
+  },
+  {
     version: '0.0.6-alpha',
     items: [
       'Bayangan kartu, tombol, dan menu sekarang Good Shadow: dua lapis lembut berwarna mengikuti tema, tampilan terasa lebih hidup dan menarik di mode terang maupun gelap.',
@@ -24,6 +38,14 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Geser dari tepi kiri layar untuk membuka menu samping mengikuti jari.',
       'Setelan dan menu samping dirapikan: tanpa garis-garis, terang/gelap mengikuti tema.',
       'Semua tampilan baru smooth, tanpa border, dan enak disentuh.',
+    ],
+  },
+  {
+    version: '0.0.4-alpha',
+    items: [
+      'Gaya kartu baru: kalender putih membulat di latar lavender, agenda bisa ditarik ke atas sampai kalender menyusut jadi satu minggu.',
+      'Editor acara baru dengan strip minggu, jam mulai/selesai, lokasi, pengingat, dan catatan.',
+      'Tanda tangan aplikasi permanen dan pembaruan otomatis tanpa tombol mulai versi ini.',
     ],
   },
 ];
