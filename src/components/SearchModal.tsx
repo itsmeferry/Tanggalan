@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Calendar, Search, X } from 'lucide-react';
 import { getHolidaysForYear, type HolidayRegion } from '../data/holidays';
 import { MONTH_NAMES, UI_TEXT, type LangCode } from '../data/i18n';
-import { EVENT_CATEGORY_META, type CalendarEvent, type EventCategory } from '../lib/events';
+import { calendarMeta,
+  EVENT_CATEGORY_META, type CalendarEvent, type EventCategory } from '../lib/events';
 import { getDaySummary, type HijriMethod } from '../lib/calendarMath';
 import { triggerHaptic } from '../lib/haptics';
 
@@ -71,7 +72,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         if (categoryFilter !== 'all' && ev.category !== categoryFilter) continue;
         const [y, m, d] = ev.date.split('-').map(Number);
         const dt = new Date(y, m - 1, d);
-        const meta = EVENT_CATEGORY_META[ev.category];
+        const meta = calendarMeta(ev.category);
         const haystack = `${ev.title} ${ev.notes ?? ''} ${meta.label}`.toLowerCase();
         if (q && !haystack.includes(q)) continue;
         items.push({

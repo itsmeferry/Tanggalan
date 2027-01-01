@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { formatDateKey, getHolidaysForDate, type HolidayRegion } from '../data/holidays';
 import { WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { getDaySummary, type HijriMethod } from '../lib/calendarMath';
-import { EVENT_CATEGORY_META, getEventsForDate, type CalendarEvent } from '../lib/events';
+import { calendarMeta, getEventsForDate, type CalendarEvent } from '../lib/events';
 import { triggerHaptic } from '../lib/haptics';
 
 export interface DisplayLayers {
@@ -280,7 +280,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                         <span
                           key={ev.id}
                           className="t-marker-dot"
-                          style={{ backgroundColor: EVENT_CATEGORY_META[ev.category].solid }}
+                          style={{ backgroundColor: calendarMeta(ev.category).solid }}
                         />
                       ))}
                     </div>

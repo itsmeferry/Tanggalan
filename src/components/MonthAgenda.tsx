@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { WEEKDAY_FULL, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import type { HolidayItem } from '../data/holidays';
 import type { DaySummary } from '../lib/calendarMath';
-import { EVENT_CATEGORY_META, type CalendarEvent } from '../lib/events';
+import { calendarMeta, type CalendarEvent } from '../lib/events';
 import { triggerHaptic } from '../lib/haptics';
 
 interface MonthAgendaProps {
@@ -169,7 +169,7 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
   };
 
   const renderCard = (ev: CalendarEvent) => {
-    const meta = EVENT_CATEGORY_META[ev.category];
+    const meta = calendarMeta(ev.category);
     const timeLabel = ev.time
       ? ev.endTime
         ? `${fmtTime(ev.time)} – ${fmtTime(ev.endTime)}`
@@ -261,7 +261,7 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
         >
           <span
             className="t-task-ring"
-            style={{ borderColor: EVENT_CATEGORY_META[ev.category].solid }}
+            style={{ borderColor: calendarMeta(ev.category).solid }}
             aria-hidden="true"
           />
           <span className="t-task-main">

@@ -6,7 +6,7 @@ import type { GlobalThemeId, PaletteDefinition } from '../data/palettes';
 import { HIJRI_METHODS, type HijriMethod } from '../lib/calendarMath';
 import { APP_VERSION_NAME } from '../lib/appVersion';
 import {
-  EVENT_CATEGORY_META,
+  calendarMeta,
   exportEventsToIcs,
   getEventsForDate,
   parseIcsEvents,
@@ -241,8 +241,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     key={ev.id}
                     className="t-set-preview-bar"
                     style={{
-                      backgroundColor: EVENT_CATEGORY_META[ev.category].solid,
-                      color: EVENT_CATEGORY_META[ev.category].onSolid,
+                      backgroundColor: calendarMeta(ev.category).solid,
+                      color: calendarMeta(ev.category).onSolid,
                     }}
                   >
                     {ev.title}

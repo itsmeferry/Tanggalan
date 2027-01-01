@@ -2,6 +2,17 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.0.8-alpha] - 2027-01-01
+
+- **`versionName`:** `0.0.8-alpha` | **`versionCode`:** `10` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Sampah nyata** mengikuti pola referensi Ferry: header hamburger + judul Sampah + subjudul jumlah peristiwa + Edit + overflow, catatan hapus permanen 30 hari, kelompok "N hari lagi dihapus" di luar kartu, kartu besar membulat berisi baris jam + bar vertikal warna kalender + judul + subjudul tanggal/jam/lokasi. Disesuaikan tema terang/gelap Tanggalan, borderless Good Shadow, tanpa garis pembatas/border. Hapus acara masuk Sampah, pulihkan ke tanggal semula (pengingat terjadwal lagi), hapus permanen dengan konfirmasi (pengingat batal), kosongkan sampah, retensi 30 hari hapus otomatis, mode Edit pilih banyak pulihkan/hapus, keadaan kosong.
+- **Kelola kalender nyata**: 5 kalender bawaan + buat baru (nama/warna), ubah nama/warna, toggle tampil sinkron drawer dan semua tampilan, hapus kalender dengan pilihan acara pindah ke Pribadi / ikut masuk Sampah (Pribadi tidak bisa dihapus), kalender bawaan acara baru. Nama/warna kalender sinkron di grid, agenda, editor, pencarian, dan drawer lewat registri kalender dinamis.
+
+### Fixed
+- **Swipe kanan buka drawer di HP**: akar bug zona tangkap 36px menempel tepi ekstrem kalah gesture sistem Samsung dan mudah tertutup elemen lain. Kini pendengar pointer level jendela selebar 72px di bawah header, niat horizontal ditentukan setelah 12px (vertikal tetap scroll, swipe bulan tidak konflik), drawer mengikuti jari, ambang lepas 40px atau kecepatan.
+
 ## [0.0.7-alpha] - 2027-01-01
 
 - **`versionName`:** `0.0.7-alpha` | **`versionCode`:** `9` (see [`VERSIONING.md`](./VERSIONING.md))

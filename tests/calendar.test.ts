@@ -10,7 +10,16 @@ import {
   diffDays,
   getDaySummary,
 } from '../src/lib/calendarMath';
-import { getEventsForDate, parseNaturalLanguageEvent } from '../src/lib/events';
+import {
+  calendarMeta,
+  getEventsForDate,
+  groupTrashByDaysRemaining,
+  parseNaturalLanguageEvent,
+  purgeExpiredTrash,
+  setCalendarRegistry,
+  trashDaysRemaining,
+  DEFAULT_CALENDARS,
+} from '../src/lib/events';
 import { buildLauncherIconSvgString, buildMonochromeIconSvgString } from '../src/lib/icons';
 
 function luminance(hex: string): number {
@@ -152,15 +161,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.0.7-alpha');
+  assert.equal(pkg.version, '0.0.8-alpha');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.0.7-alpha"'));
-  assert.ok(gradle.includes('versionCode = 9'));
+  assert.ok(gradle.includes('versionName = "0.0.8-alpha"'));
+  assert.ok(gradle.includes('versionCode = 10'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.0.7-alpha'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.0.8-alpha'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -333,4 +342,39 @@ test('Apa yang Baru: sekali per versi, install pertama tenang', () => {
     assert.equal(pendingWhatsNew('0.0.5-alpha', false, st), null);
     assert.equal(pendingWhatsNew('0.0.5-alpha', true, st), null);
   }
+});
+
+test('Sampah: retensi 30 hari, kelompok sisa hari, purge kedaluwarsa', () => {
+  const now = new Date('2027-01-31T12:00:00');
+  assert.equal(trashDaysRemaining('2027-01-31T12:00:00', now), 30);
+  assert.equal(trashDaysRemaining('2027-01-30T12:00:00', now), 29);
+  assert.equal(trashDaysRemaining('2027-01-01T12:00:00', now), 0);
+  const mk = (id: string, deletedAt?: string): CalendarEvent => ({
+    id, title: id, date: '2027-01-10', category: 'personal', repeat: 'none', deletedAt,
+  });
+  const events = [
+    mk('aktif'),
+    mk('baru', '2027-01-31T08:00:00'),
+    mk('kemarin', '2027-01-30T08:00:00'),
+    mk('kedaluwarsa', '2026-12-31T08:00:00'),
+  ];
+  const kept = purgeExpiredTrash(events, now).map((e) => e.id);
+  assert.deepEqual(kept, ['aktif', 'baru', 'kemarin']);
+  const groups = groupTrashByDaysRemaining(events.filter((e) => e.deletedAt), now);
+  assert.deepEqual(groups.map((g) => g.daysRemaining), [30, 29, 0]);
+});
+
+test('Kelola kalender: registri dinamis nama/warna + fallback aman', () => {
+  setCalendarRegistry([
+    ...DEFAULT_CALENDARS.map((c) =>
+      c.id === 'work' ? { ...c, label: 'Kantor', color: '#9B6DF5' } : c
+    ),
+    { id: 'cal-arisan', label: 'Arisan', color: '#F5824F' },
+  ]);
+  assert.equal(calendarMeta('work').label, 'Kantor');
+  assert.equal(calendarMeta('work').solid, '#9B6DF5');
+  assert.equal(calendarMeta('cal-arisan').label, 'Arisan');
+  assert.equal(calendarMeta('tidak-ada').label, 'Pribadi');
+  setCalendarRegistry(DEFAULT_CALENDARS);
+  assert.equal(calendarMeta('work').label, 'Kerja');
 });
