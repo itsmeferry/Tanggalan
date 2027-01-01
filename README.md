@@ -4,7 +4,7 @@
 
 - **Play Store Title:** `Tanggalan: Multi-Calendar`
 - **Short Description:** `Dynamic Material 3 calendar with monthly themes, Hijri, Javanese & holidays.`
-- **Version:** `0.0.2-alpha` (offline-first, zero login, zero ads, zero tracking SDKs, zero external API keys)
+- **Version:** `0.0.3-alpha` (offline-first, zero login, zero ads, zero tracking SDKs, zero external API keys)
 
 ## Fitur Utama
 

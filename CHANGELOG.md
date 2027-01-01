@@ -4,6 +4,10 @@ All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in
 
 ## [Unreleased]
 
+## [0.0.3-alpha] - 2027-01-01
+
+- **`versionName`:** `0.0.3-alpha` | **`versionCode`:** `5` (see [`VERSIONING.md`](./VERSIONING.md))
+
 ### Fixed
 - **Bentrok tanda tangan saat update**: workflow CI sebelumnya membuat keystore fallback baru di setiap run bila secret signing belum ada, sehingga APK antar-rilis beda tanda tangan dan Android menolak memasang di atas versi lama ("paket bentrok dengan paket yang sudah ada"). Workflow kini wajib memakai keystore rilis tetap dari GitHub Secrets dan gagal terang-terangan bila secret belum ada (tidak ada lagi keystore sekali pakai).
 
