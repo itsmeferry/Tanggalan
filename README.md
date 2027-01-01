@@ -4,7 +4,7 @@
 
 - **Play Store Title:** `Tanggalan: Multi-Calendar`
 - **Short Description:** `Dynamic Material 3 calendar with monthly themes, Hijri, Javanese & holidays.`
-- **Version:** `0.1.4-beta` (offline-first, zero login, zero ads, zero tracking SDKs, zero external API keys)
+- **Version:** `0.1.4-beta` (offline-first, zero login, zero ads, zero tracking SDKs, zero external API keys; cuaca opsional opt-in)
 
 ## Fitur Utama
 
@@ -17,6 +17,8 @@
   5. **Settings (`S08` + `S07`)**: Bahasa bebas bendera (`Basa Jawa`, `Bahasa Indonesia`, `English`), wilayah libur, metode Hijriah (`Kemenag RI`, `KHGT`, `Urfi`, `Aboge`, `Asapon`, koreksi `-2..+2`, `Maghrib +1`), notifikasi ringkasan pagi, backup `.ics`, dan **Theme & 14-Icon Studio (`S07`)**.
 - **Event Editor (`S05`)**: gaya kartu dengan strip seminggu, baris Seharian/Mulai/Selesai/Ulangi, titik warna kategori, lokasi, pengingat, catatan, tambah cepat alami, aksen emoji, pengulangan **`Selapan (35 hari)`**, dan drag-and-drop pindah jadwal.
 - **Offline Typography & Glass Discipline**: Font `Plus Jakarta Sans` dan `DM Sans` dibundel lokal di `public/fonts/` (tanpa CDN). `backdrop-filter: blur(18px)` hanya diterapkan pada kelas `.floating-blur` (modal dan sheet).
+- **Penyimpanan SQLite (Android)**: acara + multi-kalender dimigrasi satu kali dari localStorage ke SQLite (`@capacitor-community/sqlite`) dengan backup mentah, verifikasi baca-balik, dan rollback otomatis bila gagal; localStorage tetap ditulis sebagai salinan cadangan. Di web data tetap di peramban.
+- **Cuaca opsional (opt-in)**: mati secara bawaan dan tanpa permintaan jaringan sebelum dinyalakan + kota dipilih sendiri di Pengaturan (tanpa GPS/akun/API key). Prakiraan Open-Meteo terakhir di-cache untuk offline. Data cuaca [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
 - **Export**: Canvas PNG (**Light & Dark**) siap kirim WhatsApp dan ekspor/impor `.ics`.
 - **Android 17 Native Companion (`android-native/`)**: Skema Room/SQLite, `WorkManager`/`AlarmManager` (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`), widget **Jetpack Glance** Home & Lock Screen, 14 `<activity-alias>` ikon launcher dinamis, serta konfigurasi R8 aman (`android.enableR8.fullMode=false`, `isShrinkResources=false`).
 

@@ -31,6 +31,22 @@ import {
 } from '../src/lib/events';
 import { MELAR, rubberBandCollapse, settleCollapseTarget, stretchProgress } from '../src/lib/collapse';
 import { buildLauncherIconSvgString, buildMonochromeIconSvgString } from '../src/lib/icons';
+import {
+  SQLITE_SCHEMA,
+  ensureCalendarsForEvents,
+  normalizeSnapshot,
+  snapshotChecksum,
+  verifySnapshot,
+} from '../src/lib/sqliteStore';
+import {
+  buildForecastUrl,
+  buildGeocodingUrl,
+  isCacheFresh,
+  parseForecast,
+  parseGeocodingResults,
+  weatherCodeLabel,
+  weatherIconKind,
+} from '../src/lib/weather';
 
 function luminance(hex: string): number {
   const c = hex.replace('#', '');
@@ -819,4 +835,104 @@ test('sinkron perangkat: seharian, selapan, RRULE bolak-balik', () => {
   assert.equal(buildDeviceRrule(weekly), 'FREQ=WEEKLY;COUNT=4');
   // BYDAY di luar pola: diimpor terdekat + ditandai tidak didukung penuh.
   assert.equal(parseDeviceRrule('FREQ=WEEKLY;BYDAY=MO,WE').unsupported, true);
+});
+
+test('SQLite: skema multi-kalender, normalisasi + verifikasi baca-balik, rollback terdeteksi', () => {
+  const schema = SQLITE_SCHEMA.join('\n');
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS calendars/);
+  assert.match(schema, /calendar_id TEXT NOT NULL REFERENCES calendars\(id\)/);
+  assert.match(schema, /idx_events_calendar_date/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS meta/);
+
+  const snapshot = normalizeSnapshot({
+    events: [
+      {
+        id: 'ev-1', title: 'Rapat', date: '2027-01-05', category: 'work', repeat: 'none',
+        // field asing harus utuh lewat payload
+        ...({ customField: 'tetap' } as Record<string, unknown>),
+      } as never,
+      { id: 'ev-2', title: 'Acara kalender hilang', date: '2027-01-06', category: 'hilang', repeat: 'none' },
+      { id: 'ev-3', title: 'Di sampah', date: '2027-01-07', category: 'personal', repeat: 'none', deletedAt: '2027-01-08T00:00:00.000Z' },
+    ],
+    calendars: DEFAULT_CALENDARS,
+    defaultCalendarId: 'work',
+  });
+  // Kalender yang hilang dipulihkan, bukan acara dibuang (multi-kalender utuh).
+  assert.ok(snapshot.calendars.some((c) => c.id === 'hilang'));
+  assert.equal(snapshot.events.length, 3);
+  assert.ok(snapshot.events.every((e) => e.uid));
+  assert.equal((snapshot.events[0] as unknown as Record<string, unknown>).customField, 'tetap');
+
+  // Simulasi baca-balik payload SQLite: JSON round-trip harus lolos verifikasi.
+  const readBack = normalizeSnapshot(JSON.parse(JSON.stringify(snapshot)));
+  assert.deepEqual(verifySnapshot(snapshot, readBack), { ok: true, reason: '' });
+  assert.equal(snapshotChecksum(snapshot), snapshotChecksum(readBack));
+
+  // Korupsi / kehilangan baris harus gagal verifikasi (= rollback, bukan commit).
+  const missing = { ...readBack, events: readBack.events.slice(1) };
+  assert.equal(verifySnapshot(snapshot, missing).ok, false);
+  const tampered = JSON.parse(JSON.stringify(readBack));
+  tampered.events[0].title = 'Diubah diam-diam';
+  assert.equal(verifySnapshot(snapshot, normalizeSnapshot(tampered)).ok, false);
+
+  const ensured = ensureCalendarsForEvents({
+    events: [], calendars: DEFAULT_CALENDARS, defaultCalendarId: 'tidak-ada',
+  });
+  assert.equal(ensured.defaultCalendarId, 'personal');
+});
+
+test('Cuaca Open-Meteo: URL tanpa key, parse prakiraan/geocoding, label WMO, cache segar', () => {
+  const place = { name: 'Malang', admin1: 'Jawa Timur', country: 'Indonesia', latitude: -7.98, longitude: 112.63, timezone: 'Asia/Jakarta' };
+  const forecastUrl = buildForecastUrl(place);
+  assert.match(forecastUrl, /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?/);
+  assert.match(forecastUrl, /current=temperature_2m/);
+  assert.match(forecastUrl, /daily=weather_code/);
+  assert.doesNotMatch(forecastUrl, /apikey|api_key|key=/i);
+  assert.match(buildGeocodingUrl('Malang', 'id'), /geocoding-api\.open-meteo\.com/);
+
+  const parsed = parseForecast({
+    current: {
+      time: '2027-01-02T10:00', temperature_2m: 29.4, apparent_temperature: 33.1,
+      relative_humidity_2m: 70, weather_code: 61, wind_speed_10m: 9.2, is_day: 1,
+    },
+    daily: {
+      time: ['2027-01-02', '2027-01-03'],
+      weather_code: [61, 0],
+      temperature_2m_max: [31, 32],
+      temperature_2m_min: [23, 22],
+      precipitation_probability_max: [80, null],
+    },
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.currentTemp, 29.4);
+  assert.equal(parsed.daily.length, 2);
+  assert.equal(parsed.daily[0].precipProbMax, 80);
+  assert.equal(parsed.daily[1].precipProbMax, null);
+  assert.equal(parseForecast({ current: {} }), null);
+  assert.equal(parseForecast(null), null);
+
+  const places = parseGeocodingResults({
+    results: [
+      { name: 'Malang', admin1: 'Jawa Timur', country: 'Indonesia', latitude: -7.98, longitude: 112.63, timezone: 'Asia/Jakarta' },
+      { name: 'Rusak' },
+    ],
+  });
+  assert.equal(places.length, 1);
+  assert.equal(places[0].name, 'Malang');
+  assert.deepEqual(parseGeocodingResults({}), []);
+
+  assert.equal(weatherCodeLabel(0, 'id'), 'Cerah');
+  assert.equal(weatherCodeLabel(95, 'id'), 'Badai petir');
+  assert.equal(weatherCodeLabel(999, 'id'), 'Tidak diketahui');
+  assert.equal(weatherIconKind(0, true), 'sun');
+  assert.equal(weatherIconKind(0, false), 'moon');
+  assert.equal(weatherIconKind(63, true), 'rain');
+  assert.equal(weatherIconKind(95, true), 'storm');
+
+  const now = new Date('2027-01-02T10:00:00.000Z');
+  const fresh = { placeKey: 'x', fetchedAt: '2027-01-02T09:30:00.000Z', data: parsed };
+  const stale = { placeKey: 'x', fetchedAt: '2027-01-02T07:00:00.000Z', data: parsed };
+  assert.equal(isCacheFresh(fresh, now), true);
+  assert.equal(isCacheFresh(stale, now), false);
+  assert.equal(isCacheFresh(null, now), false);
 });

@@ -17,6 +17,13 @@ import { QuickAddModal } from './components/QuickAddModal';
 import { BottomQuickBar } from './components/BottomQuickBar';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio } from './components/SettingsView';
+import { WeatherCard } from './components/WeatherCard';
+import { clearWeatherCache, type WeatherPlace } from './lib/weather';
+import {
+  initSqliteStore,
+  saveSqliteSnapshot,
+  type StorageStatus,
+} from './lib/sqliteStore';
 import { TrashView, ManageCalendarsView } from './components/TrashManageViews';
 import { DeviceSyncView } from './components/DeviceSyncView';
 import { YearOverviewView } from './components/YearOverviewView';
@@ -102,6 +109,9 @@ interface SavedPrefs {
   layers: DisplayLayers;
   visibleCategories: Record<string, boolean>;
   showHolidays: boolean;
+  /** Cuaca Open-Meteo: opt-in, mati secara bawaan, tanpa jaringan sebelum dinyalakan. */
+  weatherEnabled: boolean;
+  weatherPlace: WeatherPlace | null;
 }
 
 const DEFAULT_PREFS: SavedPrefs = {
@@ -134,6 +144,8 @@ const DEFAULT_PREFS: SavedPrefs = {
     reminder: true,
   },
   showHolidays: true,
+  weatherEnabled: false,
+  weatherPlace: null,
 };
 
 function loadPrefs(): SavedPrefs {
@@ -142,9 +154,16 @@ function loadPrefs(): SavedPrefs {
     const raw = window.localStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw);
+    const wp = parsed.weatherPlace;
+    const weatherPlace: WeatherPlace | null =
+      wp && typeof wp.name === 'string' && Number.isFinite(wp.latitude) && Number.isFinite(wp.longitude)
+        ? wp
+        : null;
     return {
       ...DEFAULT_PREFS,
       ...parsed,
+      weatherPlace,
+      weatherEnabled: parsed.weatherEnabled === true,
       layers: { ...DEFAULT_PREFS.layers, ...(parsed.layers ?? {}) },
       visibleCategories: {
         ...DEFAULT_PREFS.visibleCategories,
@@ -225,6 +244,11 @@ export default function App() {
   );
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [notifStatus, setNotifStatus] = useState<NotifStatus | null>(null);
+  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
+  const sqliteReadyRef = useRef(false);
+  const dataDirtyRef = useRef(false);
+  const dataSnapshotRef = useRef({ allEvents, calendars, defaultCalendarId });
+  dataSnapshotRef.current = { allEvents, calendars, defaultCalendarId };
   const updateAttemptedRef = useRef(false);
   const [deviceSyncLastAt, setDeviceSyncLastAt] = useState<string | null>(
     () => loadDeviceSyncSettings().lastSyncAt
@@ -304,6 +328,79 @@ export default function App() {
     saveEventsDebounced(allEvents);
   }, [allEvents]);
 
+  // SQLite (native): inisialisasi + migrasi satu kali dari localStorage.
+  // Data localStorage tampil duluan; hasil SQLite hanya menggantikan state
+  // bila pengguna belum mengubah data selama inisialisasi berjalan.
+  useEffect(() => {
+    let cancelled = false;
+    const initial = dataSnapshotRef.current;
+    void initSqliteStore(
+      {
+        events: initial.allEvents,
+        calendars: initial.calendars,
+        defaultCalendarId: initial.defaultCalendarId,
+      },
+      APP_VERSION_NAME
+    ).then((result) => {
+      if (cancelled) return;
+      setStorageStatus(result.status);
+      if (result.status.mode === 'sqlite' && result.snapshot) {
+        sqliteReadyRef.current = true;
+        if (!dataDirtyRef.current) {
+          setAllEvents(purgeExpiredTrash(result.snapshot.events));
+          setCalendarState({
+            calendars: result.snapshot.calendars,
+            defaultId: result.snapshot.defaultCalendarId,
+          });
+        } else {
+          // Pengguna sudah mengubah data: simpan versi pengguna, jangan timpa.
+          const cur = dataSnapshotRef.current;
+          void saveSqliteSnapshot({
+            events: cur.allEvents,
+            calendars: cur.calendars,
+            defaultCalendarId: cur.defaultCalendarId,
+          });
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Setiap perubahan acara/kalender: cermin localStorage (efek di atas)
+  // + SQLite terverifikasi bila sudah termigrasi. Kegagalan SQLite tidak
+  // menghapus apa pun; statusnya tampil jujur di Pengaturan.
+  const firstDataEffectRef = useRef(true);
+  useEffect(() => {
+    if (firstDataEffectRef.current) {
+      firstDataEffectRef.current = false;
+      return;
+    }
+    dataDirtyRef.current = true;
+    if (!sqliteReadyRef.current) return;
+    const id = window.setTimeout(() => {
+      void saveSqliteSnapshot({ events: allEvents, calendars, defaultCalendarId }).then((res) => {
+        setStorageStatus((prev) =>
+          prev
+            ? {
+                ...prev,
+                mode: res.ok ? 'sqlite' : prev.mode,
+                eventCount: allEvents.length,
+                calendarCount: calendars.length,
+                lastSavedAt: res.savedAt ?? prev.lastSavedAt,
+                message: res.ok
+                  ? ''
+                  : `Penyimpanan SQLite gagal (${res.message}); salinan cadangan lokal tetap aman.`,
+              }
+            : prev
+        );
+      });
+    }, 350);
+    return () => window.clearTimeout(id);
+  }, [allEvents, calendars, defaultCalendarId]);
+
   // Registri kalender + simpan daftar kalender setiap berubah.
   useEffect(() => {
     setCalendarRegistry(calendars);
@@ -312,7 +409,10 @@ export default function App() {
 
   // Retensi Sampah 30 hari: bersihkan yang kedaluwarsa saat aplikasi dibuka.
   useEffect(() => {
-    setAllEvents((prev) => purgeExpiredTrash(prev));
+    setAllEvents((prev) => {
+      const next = purgeExpiredTrash(prev);
+      return next.length === prev.length ? prev : next;
+    });
   }, []);
 
   // Pasang ulang pengingat sistem setiap data/setelan berubah (debounce).
@@ -996,6 +1096,15 @@ export default function App() {
                 maghribRollover={prefs.maghribRollover}
                 onSelectDate={handleSelectDate}
               />
+
+              {prefs.weatherEnabled && prefs.weatherPlace && (
+                <WeatherCard
+                  place={prefs.weatherPlace}
+                  lang={prefs.lang}
+                  isOnline={isOnline}
+                  selectedDateKey={selectedDateKey}
+                />
+              )}
               </div>
             </div>
 
@@ -1229,6 +1338,17 @@ export default function App() {
               setAllEvents((prev) => mergeImportedEvents(prev, incoming))
             }
             onToast={showToast}
+            weatherEnabled={prefs.weatherEnabled}
+            weatherPlace={prefs.weatherPlace}
+            onToggleWeather={() => {
+              setPrefs((p) => ({ ...p, weatherEnabled: !p.weatherEnabled }));
+              showToast(prefs.weatherEnabled ? 'Cuaca dimatikan' : 'Cuaca dinyalakan — pilih kota');
+            }}
+            onSelectWeatherPlace={(weatherPlace) => {
+              if (!weatherPlace) clearWeatherCache();
+              setPrefs((p) => ({ ...p, weatherPlace }));
+            }}
+            storageStatus={storageStatus}
           />
         )}
       </main>
