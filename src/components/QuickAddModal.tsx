@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
-import { UI_TEXT, type LangCode } from '../data/i18n';
+import React, { useMemo, useState } from 'react';
+import { Bell, Check, Clock, MapPin, Menu, NotebookPen, Repeat, X } from 'lucide-react';
+import { MONTH_NAMES, UI_TEXT, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { formatDateKey } from '../data/holidays';
 import {
   EVENT_CATEGORY_META,
+  getEventsForDate,
   parseNaturalLanguageEvent,
   type CalendarEvent,
   type EventCategory,
@@ -16,25 +17,40 @@ interface QuickAddModalProps {
   editingEvent?: CalendarEvent | null;
   lang: LangCode;
   hapticsEnabled: boolean;
+  /** Visible events, for the dots on the week strip. */
+  events?: CalendarEvent[];
   onSave: (ev: CalendarEvent, isEdit: boolean) => void;
   onClose: () => void;
 }
 
 const REPEAT_OPTIONS: { id: EventRepeat; label: string }[] = [
-  { id: 'none', label: 'Sekali' },
+  { id: 'none', label: 'Tidak pernah' },
   { id: 'weekly', label: 'Mingguan' },
   { id: 'monthly', label: 'Bulanan' },
   { id: 'selapan', label: 'Selapan (35 hari)' },
   { id: 'yearly', label: 'Tahunan' },
 ];
 
+const REMINDER_OPTIONS: { value: string; label: string }[] = [
+  { value: '', label: 'Tidak ada' },
+  { value: '15', label: '15 menit sebelum' },
+  { value: '60', label: '1 jam sebelum' },
+  { value: '1440', label: '1 hari sebelum' },
+];
+
 const EMOJI_ACCENTS = ['', '📌', '🎉', '🌙', '🕌', '💼', '👨‍👩‍👧', '🎂', '🌿'];
+
+const MONTH_SHORT_ID = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+];
 
 export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   defaultDate,
   editingEvent,
   lang,
   hapticsEnabled,
+  events = [],
   onSave,
   onClose,
 }) => {
@@ -44,11 +60,44 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const [title, setTitle] = useState(editingEvent?.title ?? '');
   const [date, setDate] = useState(editingEvent?.date ?? formatDateKey(defaultDate));
   const [time, setTime] = useState(editingEvent?.time ?? '');
+  const [endTime, setEndTime] = useState(editingEvent?.endTime ?? '');
   const [category, setCategory] = useState<EventCategory>(editingEvent?.category ?? 'personal');
   const [repeat, setRepeat] = useState<EventRepeat>(editingEvent?.repeat ?? 'none');
   const [emoji, setEmoji] = useState<string>(editingEvent?.emoji ?? '');
+  const [location, setLocation] = useState(editingEvent?.location ?? '');
+  const [reminder, setReminder] = useState<string>(
+    editingEvent?.reminderMinutes != null ? String(editingEvent.reminderMinutes) : ''
+  );
   const [notes, setNotes] = useState(editingEvent?.notes ?? '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const allDay = time === '';
+
+  const selectedDateObj = useMemo(() => {
+    const [y, m, d] = date.split('-').map(Number);
+    return new Date(y, (m ?? 1) - 1, d ?? 1);
+  }, [date]);
+
+  // Monday-first week strip around the chosen date.
+  const weekDays = useMemo(() => {
+    const mondayOffset = (selectedDateObj.getDay() + 6) % 7;
+    const monday = new Date(
+      selectedDateObj.getFullYear(),
+      selectedDateObj.getMonth(),
+      selectedDateObj.getDate() - mondayOffset
+    );
+    return Array.from({ length: 7 }, (_, i) => {
+      const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      return { date: dt, key: formatDateKey(dt) };
+    });
+  }, [selectedDateObj]);
+
+  const monthTitle = MONTH_NAMES[lang][selectedDateObj.getMonth()];
+  const startLabel = `${WEEKDAY_SHORT[lang][selectedDateObj.getDay()]}, ${selectedDateObj.getDate()} ${
+    lang === 'en'
+      ? MONTH_NAMES.en[selectedDateObj.getMonth()].slice(0, 3)
+      : MONTH_SHORT_ID[selectedDateObj.getMonth()]
+  }`;
 
   const handleQuickParse = (value: string) => {
     setQuickInput(value);
@@ -60,6 +109,17 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     setTime(parsed.time ?? '');
     setCategory(parsed.category);
     setRepeat(parsed.repeat);
+  };
+
+  const toggleAllDay = () => {
+    triggerHaptic('tick', hapticsEnabled);
+    if (allDay) {
+      setTime('19:00');
+      setEndTime('21:00');
+    } else {
+      setTime('');
+      setEndTime('');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -76,9 +136,12 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         title: finalTitle,
         date,
         time: time || undefined,
+        endTime: time && endTime ? endTime : undefined,
         category,
         repeat,
         emoji: emoji || undefined,
+        location: location.trim() || undefined,
+        reminderMinutes: reminder ? Number(reminder) : undefined,
         notes: notes.trim() || undefined,
       },
       isEdit
@@ -96,191 +159,255 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <form className="t-sheet-panel flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
-        <div className="flex items-center justify-between">
-          <h2 className="font-display font-bold text-lg">
-            {isEdit ? t.editEvent : t.addEvent}
-          </h2>
-          <button type="button" className="t-icon-btn" aria-label={t.cancel} onClick={onClose}>
-            <X size={18} />
+      <form className="t-sheet-panel t-editor-panel" onSubmit={handleSubmit} noValidate>
+        <div className="t-editor-top">
+          <span className="t-editor-burger" aria-hidden="true">
+            <Menu size={20} />
+          </span>
+          <h2>{monthTitle}</h2>
+          <button type="button" className="t-editor-close" aria-label={t.cancel} onClick={onClose}>
+            <X size={19} />
           </button>
         </div>
 
-        {!isEdit && (
-          <div>
-            <label
-              htmlFor="nl-quick-add"
-              className="block text-xs font-semibold mb-1.5"
-              style={{ color: 'var(--t-on-surface-muted)' }}
-            >
-              Tambah Cepat Alami (Offline)
-            </label>
-            <input
-              id="nl-quick-add"
-              type="text"
-              autoFocus
-              className="t-input"
-              placeholder={t.quickAddPlaceholder}
-              value={quickInput}
-              onChange={(e) => handleQuickParse(e.target.value)}
-            />
+        <div className="t-editor-weekcard">
+          <div className="t-weekday-row" aria-hidden="true">
+            {[1, 2, 3, 4, 5, 6, 0].map((dow, idx) => (
+              <div key={idx} className={idx === 6 ? 'is-sunday' : undefined}>
+                {WEEKDAY_SHORT[lang][dow].charAt(0)}
+              </div>
+            ))}
           </div>
+          <div className="t-editor-week">
+            {weekDays.map(({ date: dt, key }) => {
+              const dayEvents = getEventsForDate(events, key);
+              const isSel = key === date;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`t-editor-day${isSel ? ' is-selected' : ''}${
+                    dt.getMonth() !== selectedDateObj.getMonth() ? ' is-outside' : ''
+                  }`}
+                  aria-label={`${dt.getDate()} ${MONTH_NAMES[lang][dt.getMonth()]}`}
+                  aria-pressed={isSel}
+                  onClick={() => {
+                    triggerHaptic('tick', hapticsEnabled);
+                    setDate(key);
+                  }}
+                >
+                  <span className="t-editor-daynum">{dt.getDate()}</span>
+                  <span className="t-cell-dots" aria-hidden="true">
+                    {dayEvents.slice(0, 3).map((ev) => (
+                      <span
+                        key={ev.id}
+                        className="t-marker-dot"
+                        style={{ backgroundColor: EVENT_CATEGORY_META[ev.category].solid }}
+                      />
+                    ))}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {!isEdit && (
+          <input
+            id="nl-quick-add"
+            type="text"
+            className="t-editor-quick"
+            placeholder={t.quickAddPlaceholder}
+            aria-label="Tambah cepat alami"
+            value={quickInput}
+            onChange={(e) => handleQuickParse(e.target.value)}
+          />
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="ev-title"
-              className="block text-xs font-semibold mb-1"
-              style={{ color: 'var(--t-on-surface-muted)' }}
-            >
-              Judul Acara
-            </label>
-            <input
-              id="ev-title"
-              type="text"
-              className="t-input"
-              placeholder="Contoh: Rapat perencanaan"
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                if (errorMsg) setErrorMsg(null);
-              }}
-            />
-            {errorMsg && (
-              <p className="text-xs font-semibold mt-1" style={{ color: 'var(--t-holiday-ink)' }}>
-                {errorMsg}
-              </p>
-            )}
-          </div>
+        <input
+          id="ev-title"
+          type="text"
+          className="t-editor-title"
+          placeholder="Judul Acara"
+          aria-label="Judul Acara"
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            if (errorMsg) setErrorMsg(null);
+          }}
+        />
+        {errorMsg && <p className="t-editor-error">{errorMsg}</p>}
 
-          <div>
-            <label
-              htmlFor="ev-date"
-              className="block text-xs font-semibold mb-1"
-              style={{ color: 'var(--t-on-surface-muted)' }}
-            >
-              Tanggal
-            </label>
+        <div className="t-editor-row">
+          <span className="t-editor-label">
+            <Clock size={17} aria-hidden="true" /> Seharian
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={allDay}
+            aria-label="Seharian"
+            className={`t-switch${allDay ? ' is-on' : ''}`}
+            onClick={toggleAllDay}
+          >
+            <span className="t-switch-thumb" />
+          </button>
+        </div>
+
+        <div className="t-editor-row">
+          <label className="t-editor-label" htmlFor="ev-date">
+            Mulai
+          </label>
+          <span className="t-editor-value">
+            <span className="t-editor-datelabel">{startLabel}</span>
             <input
               id="ev-date"
               type="date"
               required
-              className="t-input tabular-nums"
+              className="t-editor-dateinput"
+              aria-label="Tanggal mulai"
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
-          </div>
+            {!allDay && (
+              <input
+                id="ev-time"
+                type="time"
+                className="t-editor-timeinput"
+                aria-label="Jam mulai"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            )}
+          </span>
+        </div>
 
-          <div>
-            <label
-              htmlFor="ev-time"
-              className="block text-xs font-semibold mb-1"
-              style={{ color: 'var(--t-on-surface-muted)' }}
-            >
-              Jam (opsional)
+        {!allDay && (
+          <div className="t-editor-row">
+            <label className="t-editor-label" htmlFor="ev-end-time">
+              Selesai
             </label>
             <input
-              id="ev-time"
+              id="ev-end-time"
               type="time"
-              className="t-input tabular-nums"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
+              className="t-editor-timeinput"
+              aria-label="Jam selesai"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
             />
           </div>
-        </div>
+        )}
 
-        {/* Emoji / Accent chips */}
-        <div>
-          <span
-            className="block text-xs font-semibold mb-2"
-            style={{ color: 'var(--t-on-surface-muted)' }}
+        <div className="t-editor-row">
+          <label className="t-editor-label" htmlFor="ev-repeat">
+            <Repeat size={16} aria-hidden="true" /> Ulangi
+          </label>
+          <select
+            id="ev-repeat"
+            className="t-editor-select"
+            value={repeat}
+            onChange={(e) => setRepeat(e.target.value as EventRepeat)}
           >
-            Aksen Emoji
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {EMOJI_ACCENTS.map((em) => (
-              <button
-                key={em || 'none'}
-                type="button"
-                className={`t-option-pill ${emoji === em ? 'is-active-tonal' : ''}`}
-                style={{ minHeight: 38, minWidth: 42, padding: '4px 10px', fontSize: '0.9rem' }}
-                onClick={() => setEmoji(em)}
-              >
-                {em || '—'}
-              </button>
+            {REPEAT_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
             ))}
-          </div>
+          </select>
         </div>
 
-        <div>
-          <span
-            className="block text-xs font-semibold mb-2"
-            style={{ color: 'var(--t-on-surface-muted)' }}
-          >
-            Kategori
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {(Object.keys(EVENT_CATEGORY_META) as EventCategory[]).map((cat) => (
+        <div className="t-editor-colors" role="radiogroup" aria-label="Kategori">
+          {(Object.keys(EVENT_CATEGORY_META) as EventCategory[]).map((cat) => {
+            const meta = EVENT_CATEGORY_META[cat];
+            const active = category === cat;
+            return (
               <button
                 key={cat}
                 type="button"
-                className={`t-option-pill ${category === cat ? 'is-active' : ''}`}
-                style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.8rem' }}
-                onClick={() => setCategory(cat)}
+                role="radio"
+                aria-checked={active}
+                aria-label={meta.label}
+                title={meta.label}
+                className={`t-editor-colordot${active ? ' is-active' : ''}`}
+                style={{ backgroundColor: meta.solid, color: meta.onSolid }}
+                onClick={() => {
+                  triggerHaptic('tick', hapticsEnabled);
+                  setCategory(cat);
+                }}
               >
-                {EVENT_CATEGORY_META[cat].label}
+                {active && <Check size={14} strokeWidth={3} aria-hidden="true" />}
               </button>
-            ))}
-          </div>
+            );
+          })}
+          <span className="t-editor-catlabel">{EVENT_CATEGORY_META[category].label}</span>
         </div>
 
-        <div>
-          <span
-            className="block text-xs font-semibold mb-2"
-            style={{ color: 'var(--t-on-surface-muted)' }}
+        <div className="t-editor-row">
+          <label className="t-editor-label" htmlFor="ev-location">
+            <MapPin size={16} aria-hidden="true" /> Lokasi
+          </label>
+          <input
+            id="ev-location"
+            type="text"
+            className="t-editor-textinput"
+            placeholder="Tambah lokasi"
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+          />
+        </div>
+
+        <div className="t-editor-row">
+          <label className="t-editor-label" htmlFor="ev-reminder">
+            <Bell size={16} aria-hidden="true" /> Pengingat
+          </label>
+          <select
+            id="ev-reminder"
+            className="t-editor-select"
+            value={reminder}
+            onChange={(e) => setReminder(e.target.value)}
           >
-            Pengulangan
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {REPEAT_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={`t-option-pill ${repeat === opt.id ? 'is-active-tonal' : ''}`}
-                style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.8rem' }}
-                onClick={() => setRepeat(opt.id)}
-              >
+            {REMINDER_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
                 {opt.label}
-              </button>
+              </option>
             ))}
-          </div>
+          </select>
         </div>
 
-        <div>
-          <label
-            htmlFor="ev-notes"
-            className="block text-xs font-semibold mb-1"
-            style={{ color: 'var(--t-on-surface-muted)' }}
-          >
-            Catatan (opsional)
+        <div className="t-editor-row">
+          <label className="t-editor-label" htmlFor="ev-notes">
+            <NotebookPen size={16} aria-hidden="true" /> Catatan
           </label>
           <input
             id="ev-notes"
             type="text"
-            className="t-input"
-            placeholder="Lokasi atau pengingat tambahan"
+            className="t-editor-textinput"
+            placeholder="Tambah catatan"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" className="t-option-pill" onClick={onClose}>
+        <div className="t-editor-emoji" aria-label="Aksen emoji">
+          {EMOJI_ACCENTS.map((em) => (
+            <button
+              key={em || 'none'}
+              type="button"
+              className={`t-editor-emojibtn${emoji === em ? ' is-active' : ''}`}
+              aria-pressed={emoji === em}
+              onClick={() => setEmoji(em)}
+            >
+              {em || '—'}
+            </button>
+          ))}
+        </div>
+
+        <div className="t-editor-actions">
+          <button type="button" className="t-editor-cancel" onClick={onClose}>
             {t.cancel}
           </button>
-          <button type="submit" className="t-btn-primary">
-            {t.save}
+          <button type="submit" className="t-editor-save">
+            <Check size={17} strokeWidth={3} aria-hidden="true" /> Simpan
           </button>
         </div>
       </form>

@@ -26,6 +26,9 @@ interface CalendarGridProps {
   showHolidays?: boolean;
   layers: DisplayLayers;
   hapticsEnabled: boolean;
+  /** 0 = full month, 1 = collapsed to the selected week (agenda dragged up). */
+  collapse?: number;
+  collapseDragging?: boolean;
   onSelectDate: (date: Date) => void;
   onChangeMonth: (delta: number) => void;
   onRescheduleEvent: (eventId: string, newDateKey: string) => void;
@@ -40,7 +43,8 @@ interface CellItem {
 
 function buildMonthCells(year: number, month: number): CellItem[] {
   const first = new Date(year, month, 1);
-  const startDow = first.getDay();
+  // Monday-first grid (S S R K J S M), matching the approved card style.
+  const startDow = (first.getDay() + 6) % 7;
   const cells: CellItem[] = [];
   const cursor = new Date(year, month, 1 - startDow);
   for (let i = 0; i < 42; i++) {
@@ -70,6 +74,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   showHolidays = true,
   layers,
   hapticsEnabled,
+  collapse = 0,
+  collapseDragging = false,
   onSelectDate,
   onChangeMonth,
   onRescheduleEvent,
@@ -92,7 +98,19 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     }));
   }, [year, month]);
 
-  const weekdays = WEEKDAY_SHORT[lang];
+  // One-letter weekday header, Monday first.
+  const weekdays = [1, 2, 3, 4, 5, 6, 0].map((dow) => WEEKDAY_SHORT[lang][dow].charAt(0));
+
+  // Row of the selected date inside the viewed month (for the collapse).
+  const selectedRow = useMemo(() => {
+    const cells = threeMonths[1].cells;
+    let idx = cells.findIndex((c) => c.dateKey === selectedDateKey);
+    if (idx < 0) {
+      const dayNum = Number(selectedDateKey.split('-')[2]);
+      idx = cells.findIndex((c) => c.isCurrentMonth && c.date.getDate() === dayNum);
+    }
+    return idx < 0 ? 0 : Math.floor(idx / 7);
+  }, [threeMonths, selectedDateKey]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
@@ -140,38 +158,51 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     onChangeMonth(e.deltaX > 0 ? 1 : -1);
   };
 
+  const ROW_PITCH = 50; // 46px cell + 4px gap
+  const gridHeight = ROW_PITCH * 6 - 4 - ROW_PITCH * 5 * collapse;
+
   return (
-    <div
-      className="t-pager-viewport"
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      onWheel={handleWheel}
-    >
+    <div className="t-month-card">
+      <div className="t-weekday-row" aria-hidden="true">
+        {weekdays.map((wd, idx) => (
+          <div key={idx} className={idx === 6 ? 'is-sunday' : undefined}>
+            {wd}
+          </div>
+        ))}
+      </div>
       <div
-        className="t-pager-track"
+        className="t-pager-viewport"
+        data-collapse={collapse.toFixed(2)}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onWheel={handleWheel}
         style={{
-          transform: `translate3d(calc(-33.333333% + ${dragOffsetPx}px), 0, 0)`,
-          transition: isSwiping ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+          height: gridHeight,
+          transition: collapseDragging
+            ? 'none'
+            : 'height 450ms cubic-bezier(0.3, 0.9, 0.3, 1)',
         }}
       >
-        {threeMonths.map((m) => (
-          <div key={m.key} className="t-pager-slide">
-            <div className="t-weekday-row" aria-hidden="true">
-              {weekdays.map((wd, idx) => (
-                <div
-                  key={wd}
-                  className="text-center text-xs font-semibold py-1"
-                  style={{
-                    color: idx === 0 ? 'var(--t-holiday-ink)' : 'var(--t-on-surface-muted)',
-                  }}
-                >
-                  {wd}
-                </div>
-              ))}
-            </div>
-
-            <div className="t-calendar-grid" role="grid">
+        <div
+          className="t-pager-track"
+          style={{
+            transform: `translate3d(calc(-33.333333% + ${dragOffsetPx}px), 0, 0)`,
+            transition: isSwiping ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          {threeMonths.map((m) => (
+            <div key={m.key} className="t-pager-slide">
+              <div
+                className="t-calendar-grid"
+                role="grid"
+                style={{
+                  transform: `translateY(${-selectedRow * ROW_PITCH * collapse}px)`,
+                  transition: collapseDragging
+                    ? 'none'
+                    : 'transform 450ms cubic-bezier(0.3, 0.9, 0.3, 1)',
+                }}
+              >
               {m.cells.map((cell) => {
                 const summary = getDaySummary(
                   cell.date,
@@ -235,27 +266,31 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                       <span className="t-cell-sub">{summary.compactCellLabel}</span>
                     )}
 
-                    <div className="t-cell-bars" aria-hidden="true">
+                    <div className="t-cell-dots" aria-hidden="true">
                       {hasNational && layers.showHolidayLabels && (
-                        <span className="t-marker-bar" style={{ backgroundColor: 'var(--t-holiday-ink)' }} />
+                        <span className="t-marker-dot" style={{ backgroundColor: '#E05252' }} />
                       )}
                       {hasCuti && layers.showHolidayLabels && (
-                        <span className="t-marker-bar" style={{ backgroundColor: 'var(--t-cuti-ink)' }} />
+                        <span className="t-marker-dot" style={{ backgroundColor: '#F2B63C' }} />
+                      )}
+                      {layers.showFastingDots && summary.hijri.fastingTags.length > 0 && (
+                        <span className="t-marker-dot" style={{ backgroundColor: '#39C98E' }} />
                       )}
                       {dayEvents.slice(0, 3).map((ev) => (
                         <span
                           key={ev.id}
-                          className="t-marker-bar"
-                          style={{ backgroundColor: EVENT_CATEGORY_META[ev.category].color }}
+                          className="t-marker-dot"
+                          style={{ backgroundColor: EVENT_CATEGORY_META[ev.category].solid }}
                         />
                       ))}
                     </div>
                   </button>
                 );
               })}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   );

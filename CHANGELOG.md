@@ -4,6 +4,12 @@ All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in
 
 ## [Unreleased]
 
+### Changed
+- **Gaya kartu Bulan + agenda + editor**: latar lavender lembut, kartu bulan putih sudut membulat dengan judul bulan penuh di tengah, header hari satu huruf (Senin dulu), tanggal terpilih lingkaran biru solid, titik-titik warna kecil penanda acara/libur/puasa, agenda di bawah kartu dengan angka tanggal besar + weton/Hijriah, kartu acara solid berwarna penuh, tugas pengingat ber-ring warna, dan FAB `+` lingkaran biru. Agenda bisa ditarik ke atas (grid kalender menyusut halus jadi satu baris minggu tanggal terpilih, snap) dan ditarik turun untuk mengembang lagi; swipe ganti bulan tetap jalan. Editor acara bergaya sama: strip seminggu di kartu putih, judul besar, baris Seharian/Mulai/Selesai/Ulangi, titik warna kategori, lokasi, pengingat, catatan, tombol Simpan pill biru. Mode gelap memakai kartu gelap di latar gelap dengan aksen yang sama. Drawer + filter kategori, Tahun, Libur, Tools, Tema & Ikon, Pengaturan, Pencarian, data lokal, dan pembaruan otomatis tetap seperti sebelumnya.
+
+### Added
+- Acara kini bisa menyimpan **jam selesai**, **lokasi**, dan **pengingat** (menit sebelum acara; pengiriman notifikasinya tahap berikutnya). Ketiganya ikut ekspor/impor `.ics` (jam selesai + lokasi).
+
 ## [0.0.3-alpha] - 2027-01-01
 
 - **`versionName`:** `0.0.3-alpha` | **`versionCode`:** `5` (see [`VERSIONING.md`](./VERSIONING.md))
