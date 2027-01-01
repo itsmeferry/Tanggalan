@@ -137,7 +137,7 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
             </div>
           </div>
           <div className="t-card-tonal flex items-baseline justify-between gap-3">
-            <span className="font-display font-extrabold text-3xl tabular-nums" style={{ color: 'var(--t-primary)' }}>
+            <span className="font-display font-extrabold text-3xl tabular-nums" style={{ color: 'var(--t-card-accent)' }}>
               {Math.abs(daysDifference)} hari
             </span>
             <span className="text-xs tabular-nums" style={{ color: 'var(--t-on-surface-muted)' }}>
@@ -169,7 +169,7 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
                 key={preset}
                 type="button"
                 className={`t-option-pill ${addDelta === preset ? 'is-active-tonal' : ''}`}
-                style={{ minHeight: 34, padding: '4px 12px', fontSize: '0.78rem' }}
+                style={{ padding: '6px 16px' }}
                 onClick={() => setAddDelta(preset)}
               >
                 {preset > 0 ? `+${preset}` : preset} hari
@@ -177,7 +177,7 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
             ))}
           </div>
           <button type="button" className="t-card-tonal text-left cursor-pointer border-0 w-full" onClick={() => onJumpToDate(addedDate)}>
-            <div className="font-display font-bold text-lg tabular-nums" style={{ color: 'var(--t-primary)' }}>
+            <div className="font-display font-bold text-lg tabular-nums" style={{ color: 'var(--t-card-accent)' }}>
               {fmtShort(addedDate)}
             </div>
             <div className="text-xs mt-0.5" style={{ color: 'var(--t-on-surface-muted)' }}>
@@ -208,7 +208,7 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
 
           <div className="t-card-tonal flex flex-col gap-1">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-display font-extrabold text-xl tabular-nums" style={{ color: 'var(--t-primary)' }}>
+              <span className="font-display font-extrabold text-xl tabular-nums" style={{ color: 'var(--t-card-accent)' }}>
                 {ageAndWeton.years} thn {ageAndWeton.months} bln {ageAndWeton.days} hr
               </span>
               <span className="text-xs tabular-nums" style={{ color: 'var(--t-on-surface-muted)' }}>
@@ -258,7 +258,7 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
                 key={opt.label}
                 type="button"
                 className={`t-option-pill ${opt.active ? 'is-active' : ''}`}
-                style={{ minHeight: 36, padding: '6px 14px', fontSize: '0.78rem' }}
+                style={{ padding: '6px 16px' }}
                 onClick={opt.toggle}
               >
                 {opt.label}
@@ -267,7 +267,7 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
           </div>
 
           <div className="t-card-tonal flex items-baseline justify-between gap-3">
-            <span className="font-display font-extrabold text-3xl tabular-nums" style={{ color: 'var(--t-primary)' }}>
+            <span className="font-display font-extrabold text-3xl tabular-nums" style={{ color: 'var(--t-card-accent)' }}>
               {workResult.workingDays} hari kerja
             </span>
             <span className="text-xs tabular-nums" style={{ color: 'var(--t-on-surface-muted)' }}>
@@ -298,7 +298,7 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
                 className="t-card-tonal flex flex-col gap-1 text-left border-0 cursor-pointer w-full"
                 onClick={() => onJumpToDate(m.date)}
               >
-                <div className="text-xs font-semibold tabular-nums" style={{ color: 'var(--t-primary)' }}>
+                <div className="text-xs font-semibold tabular-nums" style={{ color: 'var(--t-card-accent)' }}>
                   {fmtShort(m.date)}
                 </div>
                 <div className="font-display font-bold text-xs">{m.label}</div>
@@ -325,7 +325,7 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
               onClick={() => onJumpToDate(parseDateKey(lw.start))}
             >
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-display font-extrabold text-lg tabular-nums" style={{ color: 'var(--t-primary)' }}>
+                <span className="font-display font-extrabold text-lg tabular-nums" style={{ color: 'var(--t-card-accent)' }}>
                   {lw.days} Hari
                 </span>
                 <span className="text-xs font-medium tabular-nums" style={{ color: 'var(--t-on-surface-muted)' }}>

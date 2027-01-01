@@ -1,0 +1,63 @@
+/**
+ * "Apa yang Baru": daftar perubahan per versi dalam bahasa pengguna.
+ * Rilis berikutnya cukup tambah entri versi baru di paling atas.
+ */
+export interface WhatsNewEntry {
+  version: string;
+  items: string[];
+}
+
+export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    version: '0.0.5-alpha',
+    items: [
+      'Tampilan baru Minggu, Hari, Jadwal, dan Pengingat dari menu samping — acara asli kamu, lengkap dengan garis jam sekarang.',
+      'Pengingat bisa ditandai selesai dengan ketuk lingkaran, dan tetap tersimpan.',
+      'Tarik agenda di tampilan Bulan jauh lebih halus mengikuti jari, dengan fader lembut di tepinya.',
+      'Tombol Back sekarang mundur satu tahap (tutup menu/editor, kembali tampilan sebelumnya), tidak langsung keluar aplikasi.',
+      'Geser dari tepi kiri layar untuk membuka menu samping mengikuti jari.',
+      'Setelan dan menu samping dirapikan: tanpa garis-garis, terang/gelap mengikuti tema.',
+      'Semua tampilan baru smooth, tanpa border, dan enak disentuh.',
+    ],
+  },
+];
+
+const SEEN_KEY = 'tanggalan_whatsnew_seen';
+
+/**
+ * Tentukan popup yang perlu tampil sekali per versi.
+ * - Sudah pernah lihat versi ini: tidak tampil.
+ * - Install pertama (belum ada data lama): tidak tampil, langsung tandai terlihat.
+ * - Update dari versi sebelumnya: tampil sekali.
+ */
+export function pendingWhatsNew(
+  currentVersion: string,
+  isReturningUser: boolean,
+  storage: Pick<Storage, 'getItem' | 'setItem'> = window.localStorage
+): WhatsNewEntry | null {
+  const entry = WHATS_NEW.find((e) => e.version === currentVersion) ?? null;
+  if (!entry) return null;
+  let seen: string | null = null;
+  try {
+    seen = storage.getItem(SEEN_KEY);
+  } catch {
+    return null;
+  }
+  if (seen === currentVersion) return null;
+  if (!isReturningUser && seen === null) {
+    markWhatsNewSeen(currentVersion, storage);
+    return null;
+  }
+  return entry;
+}
+
+export function markWhatsNewSeen(
+  version: string,
+  storage: Pick<Storage, 'setItem'> = window.localStorage
+): void {
+  try {
+    storage.setItem(SEEN_KEY, version);
+  } catch {
+    // Abaikan: popup boleh tampil lagi daripada aplikasi error.
+  }
+}

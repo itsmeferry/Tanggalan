@@ -18,6 +18,8 @@ export interface CalendarEvent {
   /** Minutes before start to remind; stored preference, delivery is a later stage. */
   reminderMinutes?: number;
   notes?: string;
+  /** Occurrence date keys (YYYY-MM-DD) ticked done in Pengingat. */
+  completedDates?: string[];
 }
 
 export const EVENT_CATEGORY_META: Record<

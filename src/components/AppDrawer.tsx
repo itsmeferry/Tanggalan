@@ -18,10 +18,23 @@ import {
 import { EVENT_CATEGORY_META, type EventCategory } from '../lib/events';
 import { triggerHaptic } from '../lib/haptics';
 
-export type DrawerTab = 'calendar' | 'year' | 'holidays' | 'tools' | 'settings';
+export type DrawerTab =
+  | 'calendar'
+  | 'year'
+  | 'week'
+  | 'day'
+  | 'schedule'
+  | 'reminders'
+  | 'holidays'
+  | 'tools'
+  | 'settings';
 
 interface AppDrawerProps {
   open: boolean;
+  /** 0..1 while finger-dragging open/closed; null = settled. */
+  dragProgress?: number | null;
+  onSwipeProgress?: (progress: number | null) => void;
+  onSwipeEnd?: (open: boolean) => void;
   activeTab: DrawerTab;
   visibleCategories: Record<EventCategory, boolean>;
   showHolidays: boolean;
@@ -36,12 +49,14 @@ const CATEGORIES = Object.keys(EVENT_CATEGORY_META) as EventCategory[];
 
 /**
  * Left navigation drawer: view list, local calendar groups with real
- * show/hide filtering, and Tanggalan's own menus. Views that do not exist
- * yet are shown disabled with an honest "tahap berikutnya" label instead
+ * show/hide filtering, and Tanggalan's own menus. Sampah/Sinkronkan/Kelola kalender are shown disabled with an honest "tahap berikutnya" label instead
  * of pretending to work.
  */
 export const AppDrawer: React.FC<AppDrawerProps> = ({
   open,
+  dragProgress = null,
+  onSwipeProgress,
+  onSwipeEnd,
   activeTab,
   visibleCategories,
   showHolidays,
@@ -51,7 +66,37 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onToggleCategory,
   onToggleHolidays,
 }) => {
-  if (!open) return null;
+  const swipeRef = React.useRef<{ startX: number; startY: number; startProgress: number; lastX: number; lastT: number; vel: number; captured: boolean } | null>(null);
+  if (!open && dragProgress === null) return null;
+  const progress = dragProgress ?? 1;
+  const panelWidth = Math.min(window.innerWidth * 0.86, 340);
+  const swipeHandlers = {
+    onPointerDown: (e: React.PointerEvent) => {
+      swipeRef.current = { startX: e.clientX, startY: e.clientY, startProgress: progress, lastX: e.clientX, lastT: performance.now(), vel: 0, captured: false };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const sw = swipeRef.current;
+      if (!sw || !onSwipeProgress) return;
+      if (!sw.captured) {
+        if (Math.abs(e.clientX - sw.startX) < 10 || Math.abs(e.clientX - sw.startX) < Math.abs(e.clientY - sw.startY)) return;
+        sw.captured = true;
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      }
+      const now = performance.now();
+      if (now > sw.lastT) sw.vel = (e.clientX - sw.lastX) / (now - sw.lastT);
+      sw.lastX = e.clientX; sw.lastT = now;
+      const next = Math.max(0, Math.min(1, sw.startProgress + (e.clientX - sw.startX) / panelWidth));
+      onSwipeProgress(next);
+    },
+    onPointerUp: () => {
+      const sw = swipeRef.current;
+      swipeRef.current = null;
+      if (!sw || !onSwipeEnd || !sw.captured) return;
+      const projected = progress + sw.vel * 0.18;
+      onSwipeEnd(projected > 0.45);
+    },
+    onPointerCancel: () => { swipeRef.current = null; onSwipeEnd?.(open); },
+  };
 
   const go = (tab: DrawerTab) => {
     triggerHaptic('tick', hapticsEnabled);
@@ -89,12 +134,12 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
     );
   };
 
-  const menuRow = (label: string, note: string, icon: React.ReactNode, tab: DrawerTab) => (
+  const menuRow = (label: string, note: string, icon: React.ReactNode, tab: DrawerTab, highlight = true) => (
     <button
       key={label}
       type="button"
-      className={`t-drawer-row${activeTab === tab ? ' is-active' : ''}`}
-      aria-current={activeTab === tab ? 'page' : undefined}
+      className={`t-drawer-row${highlight && activeTab === tab ? ' is-active' : ''}`}
+      aria-current={highlight && activeTab === tab ? 'page' : undefined}
       onClick={() => go(tab)}
     >
       <span className="t-drawer-row-icon" aria-hidden="true">
@@ -111,6 +156,10 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   return (
     <div
       className="t-drawer-backdrop"
+      style={{
+        backgroundColor: `rgba(0, 0, 0, ${0.45 * progress})`,
+        animation: dragProgress !== null ? 'none' : undefined,
+      }}
       role="dialog"
       aria-modal="true"
       aria-label="Menu Tanggalan"
@@ -118,7 +167,16 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside className="t-drawer-panel">
+      <aside
+        className="t-drawer-panel"
+        style={{
+          transform: `translateX(${(progress - 1) * 100}%)`,
+          transition: dragProgress !== null ? 'none' : 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
+          animation: 'none',
+          touchAction: 'pan-y',
+        }}
+        {...swipeHandlers}
+      >
         <div className="t-drawer-head">
           <span className="font-display font-extrabold text-lg" style={{ color: 'var(--t-primary)' }}>
             Tanggalan
@@ -138,10 +196,10 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
         <nav aria-label="Tampilan kalender">
           {viewRow('Tahun', <LayoutGrid size={21} />, 'year')}
           {viewRow('Bulan', <CalendarIcon size={21} />, 'calendar')}
-          {viewRow('Minggu', <CalendarRange size={21} />, null, 'Tahap berikutnya')}
-          {viewRow('Hari', <CalendarDays size={21} />, null, 'Tahap berikutnya')}
-          {viewRow('Jadwal', <ListTodo size={21} />, null, 'Tahap berikutnya')}
-          {viewRow('Pengingat', <Bell size={21} />, null, 'Tahap berikutnya')}
+          {viewRow('Minggu', <CalendarRange size={21} />, 'week')}
+          {viewRow('Hari', <CalendarDays size={21} />, 'day')}
+          {viewRow('Jadwal', <ListTodo size={21} />, 'schedule')}
+          {viewRow('Pengingat', <Bell size={21} />, 'reminders')}
         </nav>
 
         <div className="t-drawer-sep" aria-hidden="true" />
@@ -214,7 +272,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
         <div role="group" aria-label="Menu Tanggalan">
           {menuRow('Libur & Long Weekend', 'ID · MY · SG', <Sparkles size={21} />, 'holidays')}
           {menuRow('Tools', 'Weton, selamatan, selisih tanggal', <Calculator size={21} />, 'tools')}
-          {menuRow('Tema & Ikon', 'Di dalam Pengaturan', <Palette size={21} />, 'settings')}
+          {menuRow('Tema & Ikon', 'Di dalam Pengaturan', <Palette size={21} />, 'settings', false)}
           {menuRow('Pengaturan', 'Bahasa, Hijriah, notifikasi', <Settings size={21} />, 'settings')}
         </div>
 

@@ -8,6 +8,7 @@ import { HolidaysView } from './components/HolidaysView';
 import { IslamicNotesCard } from './components/IslamicNotesCard';
 import { AppDrawer } from './components/AppDrawer';
 import { MonthAgenda } from './components/MonthAgenda';
+import { CalendarViews, type CalendarViewKind } from './components/CalendarViews';
 import { QuickAddModal } from './components/QuickAddModal';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio } from './components/SettingsView';
@@ -30,10 +31,21 @@ import {
   type EventCategory,
 } from './lib/events';
 import { triggerHaptic } from './lib/haptics';
+import { addDaysLocal, toggleReminderDone } from './lib/views';
 import { runAutoUpdate, type UpdateStatus } from './lib/updater';
 import { syncDynamicFavicon } from './lib/icons';
+import { APP_VERSION_NAME } from './lib/appVersion';
+import { pendingWhatsNew, markWhatsNewSeen, type WhatsNewEntry } from './lib/whatsnew';
 
-type ActiveTab = 'calendar' | 'year' | 'holidays' | 'tools' | 'settings';
+type ActiveTab =
+  | 'calendar'
+  | 'year'
+  | CalendarViewKind
+  | 'holidays'
+  | 'tools'
+  | 'settings';
+
+const CARD_TABS: ActiveTab[] = ['calendar', 'week', 'day', 'schedule', 'reminders'];
 
 const PREFS_KEY = 'tanggalan_prefs_v2';
 
@@ -116,9 +128,21 @@ export default function App() {
   const [viewMonth, setViewMonth] = useState<number>(today.getMonth());
   const [selectedDate, setSelectedDate] = useState<Date>(today);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [whatsNew, setWhatsNew] = useState<WhatsNewEntry | null>(() => {
+    try {
+      const returning = window.localStorage.getItem(PREFS_KEY) !== null;
+      return pendingWhatsNew(APP_VERSION_NAME, returning);
+    } catch {
+      return null;
+    }
+  });
+  const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
+  const navHistoryRef = useRef<ActiveTab[]>([]);
+  const edgeSwipeRef = useRef<{ startX: number; lastX: number; lastT: number; vel: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const [editorCategory, setEditorCategory] = useState<EventCategory | undefined>(undefined);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [collapse, setCollapse] = useState(0);
   const [collapseDragging, setCollapseDragging] = useState(false);
@@ -185,6 +209,17 @@ export default function App() {
       root.style.setProperty(k, v);
     }
     syncDynamicFavicon(iconPalette);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && vars['--t-surface']) meta.setAttribute('content', vars['--t-surface']);
+    root.style.colorScheme = prefs.isDark ? 'dark' : 'light';
+    const cap = (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor;
+    const statusBar = cap?.Plugins?.StatusBar as
+      | { setStyle?: (o: { style: string }) => Promise<void>; setBackgroundColor?: (o: { color: string }) => Promise<void> }
+      | undefined;
+    void statusBar?.setStyle?.({ style: prefs.isDark ? 'DARK' : 'LIGHT' }).catch(() => undefined);
+    if (vars['--t-surface']) {
+      void statusBar?.setBackgroundColor?.({ color: vars['--t-surface'] }).catch(() => undefined);
+    }
   }, [activePalette, iconPalette, prefs.isDark]);
 
   const showToast = useCallback((msg: string) => {
@@ -196,6 +231,67 @@ export default function App() {
     const id = window.setTimeout(() => setToastMsg(null), 2400);
     return () => window.clearTimeout(id);
   }, [toastMsg]);
+
+  const navigate = useCallback(
+    (tab: ActiveTab) => {
+      setActiveTab((prev) => {
+        if (prev !== tab) navHistoryRef.current.push(prev);
+        return tab;
+      });
+    },
+    []
+  );
+
+  // Back satu tahap: editor/pencarian -> drawer -> agenda menyusut ->
+  // tampilan sebelumnya -> Bulan -> baru keluar (Android).
+  const backStateRef = useRef({ editorOpen, searchOpen, drawerOpen, collapse, activeTab });
+  backStateRef.current = { editorOpen, searchOpen, drawerOpen, collapse, activeTab };
+  const handleBack = useCallback((): boolean => {
+    const st = backStateRef.current;
+    if (st.editorOpen) { setEditorOpen(false); setEditingEvent(null); return true; }
+    if (st.searchOpen) { setSearchOpen(false); return true; }
+    if (st.drawerOpen) { setDrawerOpen(false); return true; }
+    if (st.activeTab === 'calendar' && st.collapse > 0.5) { setCollapse(0); return true; }
+    const prev = navHistoryRef.current.pop();
+    if (prev && prev !== st.activeTab) { setActiveTab(prev); return true; }
+    if (st.activeTab !== 'calendar') { setActiveTab('calendar'); return true; }
+    return false;
+  }, []);
+
+  useEffect(() => {
+    // Capacitor App plugin (native, tanpa dependensi JS tambahan).
+    const cap = (window as unknown as {
+      Capacitor?: { Plugins?: Record<string, unknown> };
+    }).Capacitor;
+    const appPlugin = cap?.Plugins?.App as
+      | {
+          addListener: (
+            event: 'backButton',
+            cb: () => void
+          ) => Promise<{ remove: () => Promise<void> }>;
+          exitApp?: () => void;
+        }
+      | undefined;
+    let handle: { remove: () => Promise<void> } | null = null;
+    if (appPlugin?.addListener) {
+      void appPlugin
+        .addListener('backButton', () => {
+          if (!handleBack()) appPlugin.exitApp?.();
+        })
+        .then((h) => { handle = h; })
+        .catch(() => undefined);
+    }
+    // Web/PWA: satu entri history penjaga, Back browser mundur satu tahap.
+    window.history.pushState({ tanggalanGuard: true }, '');
+    const onPop = () => {
+      if (handleBack()) window.history.pushState({ tanggalanGuard: true }, '');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      void handle?.remove().catch(() => undefined);
+    };
+  }, [handleBack]);
 
   const handleChangeMonth = useCallback(
     (delta: number) => {
@@ -214,7 +310,7 @@ export default function App() {
     setViewYear(now.getFullYear());
     setViewMonth(now.getMonth());
     setSelectedDate(now);
-    setActiveTab('calendar');
+    setActiveTab((tab) => (CARD_TABS.includes(tab) ? tab : 'calendar'));
   }, [prefs.hapticsEnabled]);
 
   const handleJumpToDate = useCallback(
@@ -223,9 +319,9 @@ export default function App() {
       setViewYear(date.getFullYear());
       setViewMonth(date.getMonth());
       setSelectedDate(date);
-      setActiveTab('calendar');
+      navigate('calendar');
     },
-    [prefs.hapticsEnabled]
+    [prefs.hapticsEnabled, navigate]
   );
 
   const handleSelectDate = useCallback(
@@ -239,11 +335,21 @@ export default function App() {
     [viewMonth, viewYear]
   );
 
-  const handleOpenCreate = useCallback(() => {
-    triggerHaptic('tick', prefs.hapticsEnabled);
-    setEditingEvent(null);
-    setEditorOpen(true);
-  }, [prefs.hapticsEnabled]);
+  const handleOpenCreate = useCallback(
+    (category?: EventCategory) => {
+      triggerHaptic('tick', prefs.hapticsEnabled);
+      setEditingEvent(null);
+      setEditorCategory(category);
+      setEditorOpen(true);
+    },
+    [prefs.hapticsEnabled]
+  );
+
+  const handleToggleReminder = useCallback((ev: CalendarEvent, dateKey: string) => {
+    setEvents((prev) =>
+      prev.map((item) => (item.id === ev.id ? toggleReminderDone(item, dateKey) : item))
+    );
+  }, []);
 
   const handleOpenEdit = useCallback((ev: CalendarEvent) => {
     setEditingEvent(ev);
@@ -297,21 +403,25 @@ export default function App() {
       if (e.key === '/') {
         e.preventDefault();
         setSearchOpen(true);
-      } else if (k === 'arrowleft') handleChangeMonth(-1);
-      else if (k === 'arrowright') handleChangeMonth(1);
+      } else if (k === 'arrowleft' || k === 'arrowright') {
+        const dir = k === 'arrowleft' ? -1 : 1;
+        if (activeTab === 'week') handleSelectDate(addDaysLocal(selectedDate, dir * 7));
+        else if (activeTab === 'day') handleSelectDate(addDaysLocal(selectedDate, dir));
+        else handleChangeMonth(dir);
+      }
       else if (k === 't') handleJumpToday();
       else if (k === 'n') {
         e.preventDefault();
         handleOpenCreate();
-      } else if (k === 'y') setActiveTab('year');
-      else if (k === 'h') setActiveTab('holidays');
-      else if (k === 'c') setActiveTab('tools');
-      else if (k === 's') setActiveTab('settings');
+      } else if (k === 'y') navigate('year');
+      else if (k === 'h') navigate('holidays');
+      else if (k === 'c') navigate('tools');
+      else if (k === 's') navigate('settings');
       else if (k === 'd') setPrefs((p) => ({ ...p, isDark: !p.isDark }));
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleChangeMonth, handleJumpToday, handleOpenCreate]);
+  }, [handleChangeMonth, handleJumpToday, handleOpenCreate, handleSelectDate, activeTab, selectedDate]);
 
   const selectedSummary = useMemo(
     () => getDaySummary(selectedDate, prefs.hijriMethod, prefs.hijriOffset, prefs.maghribRollover),
@@ -353,8 +463,12 @@ export default function App() {
   const monthName = MONTH_NAMES[prefs.lang][viewMonth];
 
   const tabTitle =
-    activeTab === 'calendar'
-      ? monthName
+    activeTab === 'schedule'
+      ? 'Jadwal'
+      : activeTab === 'reminders'
+        ? 'Pengingat'
+        : activeTab === 'calendar' || activeTab === 'week' || activeTab === 'day'
+          ? monthName
       : activeTab === 'year'
         ? String(viewYear)
         : activeTab === 'holidays'
@@ -364,7 +478,7 @@ export default function App() {
             : t.navSettings;
 
   return (
-    <div className={`t-app-shell${activeTab === 'calendar' ? ' is-card-theme' : ''}`}>
+    <div className={`t-app-shell${CARD_TABS.includes(activeTab) ? ' is-card-theme' : ''}`}>
       <header className="t-topbar">
         <div className="t-topbar-side">
           <button
@@ -507,13 +621,36 @@ export default function App() {
                 region={prefs.region}
                 events={selectedEvents}
                 hapticsEnabled={prefs.hapticsEnabled}
-                onAddEvent={handleOpenCreate}
+                onAddEvent={() => handleOpenCreate()}
                 onEditEvent={handleOpenEdit}
                 onDeleteEvent={handleDeleteEvent}
                 onToast={showToast}
               />
             </aside>
           </div>
+        )}
+
+        {(activeTab === 'week' ||
+          activeTab === 'day' ||
+          activeTab === 'schedule' ||
+          activeTab === 'reminders') && (
+          <CalendarViews
+            kind={activeTab}
+            selectedDate={selectedDate}
+            todayKey={todayKey}
+            events={visibleEvents}
+            lang={prefs.lang}
+            region={prefs.region}
+            showHolidays={prefs.showHolidays}
+            hijriMethod={prefs.hijriMethod}
+            hijriOffset={prefs.hijriOffset}
+            maghribRollover={prefs.maghribRollover}
+            hapticsEnabled={prefs.hapticsEnabled}
+            onSelectDate={handleSelectDate}
+            onEditEvent={handleOpenEdit}
+            onToggleReminder={handleToggleReminder}
+            onAddReminder={() => handleOpenCreate('reminder')}
+          />
         )}
 
         {activeTab === 'year' && (
@@ -526,7 +663,7 @@ export default function App() {
             onChangeYear={setViewYear}
             onSelectMonth={(mIdx) => {
               setViewMonth(mIdx);
-              setActiveTab('calendar');
+              navigate('calendar');
             }}
             onSelectDate={handleJumpToDate}
           />
@@ -546,12 +683,14 @@ export default function App() {
         )}
 
         {activeTab === 'tools' && (
+          <div className="t-tools">
           <CalculatorsView
             lang={prefs.lang}
             region={prefs.region}
             hijriMethod={prefs.hijriMethod}
             onJumpToDate={handleJumpToDate}
           />
+          </div>
         )}
 
         {activeTab === 'settings' && (
@@ -623,25 +762,91 @@ export default function App() {
         )}
       </main>
 
-      {activeTab === 'calendar' && (
+      {CARD_TABS.includes(activeTab) && (
         <button
           type="button"
           className="t-card-fab"
           aria-label="Tambah acara"
-          onClick={handleOpenCreate}
+          onClick={() => handleOpenCreate(activeTab === 'reminders' ? 'reminder' : undefined)}
         >
           <Plus size={27} strokeWidth={2.4} />
         </button>
       )}
 
+      {whatsNew && (
+        <div
+          className="t-whatsnew-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Apa yang Baru"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              markWhatsNewSeen(whatsNew.version);
+              setWhatsNew(null);
+            }
+          }}
+        >
+          <div className="t-whatsnew-card">
+            <p className="t-whatsnew-eyebrow">Tanggalan v{whatsNew.version}</p>
+            <h2 className="t-whatsnew-title">Apa yang Baru</h2>
+            <ul className="t-whatsnew-list">
+              {whatsNew.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="t-whatsnew-close"
+              onClick={() => {
+                markWhatsNewSeen(whatsNew.version);
+                setWhatsNew(null);
+              }}
+            >
+              Mengerti
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!drawerOpen && (
+        <div
+          className="t-edge-swipe"
+          aria-hidden="true"
+          onPointerDown={(e) => {
+            edgeSwipeRef.current = { startX: e.clientX, lastX: e.clientX, lastT: performance.now(), vel: 0 };
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const sw = edgeSwipeRef.current;
+            if (!sw) return;
+            const now = performance.now();
+            if (now > sw.lastT) sw.vel = (e.clientX - sw.lastX) / (now - sw.lastT);
+            sw.lastX = e.clientX; sw.lastT = now;
+            const width = Math.min(window.innerWidth * 0.86, 340);
+            setDrawerDrag(Math.max(0, Math.min(1, (e.clientX - sw.startX) / width)));
+          }}
+          onPointerUp={() => {
+            const sw = edgeSwipeRef.current;
+            edgeSwipeRef.current = null;
+            const projected = (drawerDrag ?? 0) + (sw?.vel ?? 0) * 0.18;
+            setDrawerOpen(projected > 0.35);
+            setDrawerDrag(null);
+          }}
+          onPointerCancel={() => { edgeSwipeRef.current = null; setDrawerDrag(null); }}
+        />
+      )}
+
       <AppDrawer
         open={drawerOpen}
+        dragProgress={drawerDrag}
+        onSwipeProgress={setDrawerDrag}
+        onSwipeEnd={(open) => { setDrawerOpen(open); setDrawerDrag(null); }}
         activeTab={activeTab}
         visibleCategories={prefs.visibleCategories}
         showHolidays={prefs.showHolidays}
         hapticsEnabled={prefs.hapticsEnabled}
         onClose={() => setDrawerOpen(false)}
-        onNavigate={setActiveTab}
+        onNavigate={navigate}
         onToggleCategory={(category) =>
           setPrefs((p) => ({
             ...p,
@@ -675,6 +880,7 @@ export default function App() {
         <QuickAddModal
           defaultDate={selectedDate}
           editingEvent={editingEvent}
+          defaultCategory={editorCategory}
           lang={prefs.lang}
           hapticsEnabled={prefs.hapticsEnabled}
           events={visibleEvents}
