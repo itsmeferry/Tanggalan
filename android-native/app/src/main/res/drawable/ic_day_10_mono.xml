@@ -4,35 +4,35 @@
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
-    <!-- Scaled inside 60% adaptive safe zone around (512, 512) -->
+    <!-- Scaled inside ~64% adaptive safe zone around (512, 512) -->
     <group
         android:pivotX="512"
         android:pivotY="512"
-        android:scaleX="0.74"
-        android:scaleY="0.74">
+        android:scaleX="0.64"
+        android:scaleY="0.64">
         <path
             android:fillColor="#000000"
             android:pathData="M296,212 L728,212 A56,56 0 0,1 784,268 L784,268 A56,56 0 0,1 728,324 L296,324 A56,56 0 0,1 240,268 L240,268 A56,56 0 0,1 296,212 Z" />
         <path
-            android:pathData="M342,478 L420,424 L420,648"
+            android:pathData="M347,478 L425,424 L425,648"
             android:strokeColor="#000000"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
             android:strokeWidth="64" />
         <path
-            android:pathData="M604,424 C660,424 672,472 672,536 C672,600 660,648 604,648 C548,648 536,600 536,536 C536,472 548,424 604,424 Z"
+            android:pathData="M609,424 C665,424 677,472 677,536 C677,600 665,648 609,648 C553,648 541,600 541,536 C541,472 553,424 609,424 Z"
             android:strokeColor="#000000"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
             android:strokeWidth="64" />
         <path
             android:fillColor="#000000"
-            android:pathData="M368,742 L412,742 A32,32 0 0,1 444,774 L444,774 A32,32 0 0,1 412,806 L368,806 A32,32 0 0,1 336,774 L336,774 A32,32 0 0,1 368,742 Z" />
+            android:pathData="M386,742 L430,742 A32,32 0 0,1 462,774 L462,774 A32,32 0 0,1 430,806 L386,806 A32,32 0 0,1 354,774 L354,774 A32,32 0 0,1 386,742 Z" />
         <path
             android:fillColor="#000000"
-            android:pathData="M484,774 A32,32 0 1,0 548,774 A32,32 0 1,0 484,774 Z" />
+            android:pathData="M502,774 A32,32 0 1,0 566,774 A32,32 0 1,0 502,774 Z" />
         <path
             android:fillColor="#000000"
-            android:pathData="M596,774 A32,32 0 1,0 660,774 A32,32 0 1,0 596,774 Z" />
+            android:pathData="M606,774 A32,32 0 1,0 670,774 A32,32 0 1,0 606,774 Z" />
     </group>
 </vector>

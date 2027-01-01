@@ -9,6 +9,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.3-beta',
+    items: [
+      'Penanda tanggal normal tampil motif stripe dan titik khas logo.',
+      'Ikon launcher dinamis lebih proporsional dan aman di Recent Apps.',
+      'Editor acara tampil rapi di bawah status bar Android.',
+      'Warna dan kartu editor kini serasi dengan tema aktif.',
+    ],
+  },
+  {
     version: '0.1.2-beta',
     items: [
       'Swipe vertikal mulus di seluruh agenda, libur, dan catatan.',

@@ -244,7 +244,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
   return (
     <div
-      className="t-sheet-backdrop is-modal"
+      className="t-sheet-backdrop is-modal t-editor-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={isEdit ? t.editEvent : t.addEvent}
@@ -338,6 +338,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             </div>
           )}
 
+          <div className="t-editor-group">
           <div className="t-editor-row">
             <span className="t-editor-icon" aria-hidden="true">
               <Clock size={19} />
@@ -410,7 +411,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               />
             </label>
           </div>
+          </div>
 
+          <div className="t-editor-group">
           <div className="t-editor-row">
             <span className="t-editor-icon" aria-hidden="true">
               <MapPin size={19} />
@@ -545,7 +548,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               onChange={(e) => setNotes(e.target.value)}
             />
           </div>
+          </div>
 
+          <div className="t-editor-group">
           <div className="t-editor-row">
             <span className="t-editor-icon" aria-hidden="true">
               <Video size={19} />
@@ -651,8 +656,10 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             </select>
             <ChevronDown size={17} className="t-editor-chevron" aria-hidden="true" />
           </div>
+          </div>
 
           {isEdit && onDelete && (
+            <div className="t-editor-group is-danger-group">
             <button
               type="button"
               className="t-editor-row is-button is-danger"
@@ -672,6 +679,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                 {confirmDelete ? 'Ketuk lagi untuk pindah ke Sampah' : 'Hapus acara'}
               </span>
             </button>
+            </div>
           )}
         </div>
 

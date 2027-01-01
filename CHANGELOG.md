@@ -2,6 +2,15 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.3-beta] - 2027-01-01
+
+- **`versionName`:** `0.1.3-beta` | **`versionCode`:** `15` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Changed
+- **Penanda Bulan Motif Logo (`TGL-033`)**: Penanda `.t-marker-dot` pada Month View normal diubah mengikuti motif bawah ikon launcher (**`▬ ● ●`**): penanda pertama berbentuk stripe/kapsul pendek (`9px × 4px`, `border-radius: 9999px`) dan penanda kedua dst. berbentuk titik bulat (`4px × 4px`, `gap: 2px`), tersusun horizontal rapi di bawah teks **Pasaran Jawa**.
+- **Safe Zone & Proporsi Ikon Launcher (`TGL-034`)**: Skala adaptif seluruh 62 vector drawable (`ic_day_01..31.xml` & `*_mono.xml`) disesuaikan dari `0.74` ke **`0.64`** (`pivotX="512" pivotY="512"`), motif bawah **`▬ ● ●`** disimetriskan tepat di tengah (`cx=512`), serta angka tanggal (`01`, `10–19`, `21`, `27`, `28`, `31`) di-centering ulang secara optik dengan `strokeWidth="64"` konsisten dan latar bersih `#F2FBFB`.
+- **Editor Acara Safe-Area & Harmoni Tema (`TGL-035`)**: Backdrop Editor diberi jarak atas aman di bawah status bar Android (`calc(env(safe-area-inset-top, 24px) + 12px)` dan `max-height: calc(100dvh - env(safe-area-inset-top, 24px) - 16px)`), sudut atas membulat `26px`, serta seluruh permukaan, grup kartu *borderless* dengan Good Shadow, ikon, switch aktif, chip, dan tombol **`Simpan`** terikat penuh ke token palet aktif (`--t-primary`, `--t-surface`, `--t-surface-elevated`, `--t-surface-tonal`) baik di mode terang maupun gelap.
+
 ## [0.1.2-beta] - 2027-01-01
 
 - **`versionName`:** `0.1.2-beta` | **`versionCode`:** `14` (see [`VERSIONING.md`](./VERSIONING.md))
