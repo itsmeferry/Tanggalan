@@ -2081,3 +2081,13 @@ button.t-allday-chip:active { transform: scale(0.95); }
 @media (prefers-reduced-motion: reduce) {
   .t-agenda-fader { transition: none; }
 }
+.t-edge-swipe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  z-index: 40;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}

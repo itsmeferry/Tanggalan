@@ -126,6 +126,9 @@ export default function App() {
   const [viewMonth, setViewMonth] = useState<number>(today.getMonth());
   const [selectedDate, setSelectedDate] = useState<Date>(today);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
+  const navHistoryRef = useRef<ActiveTab[]>([]);
+  const edgeSwipeRef = useRef<{ startX: number; lastX: number; lastT: number; vel: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
@@ -208,6 +211,67 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [toastMsg]);
 
+  const navigate = useCallback(
+    (tab: ActiveTab) => {
+      setActiveTab((prev) => {
+        if (prev !== tab) navHistoryRef.current.push(prev);
+        return tab;
+      });
+    },
+    []
+  );
+
+  // Back satu tahap: editor/pencarian -> drawer -> agenda menyusut ->
+  // tampilan sebelumnya -> Bulan -> baru keluar (Android).
+  const backStateRef = useRef({ editorOpen, searchOpen, drawerOpen, collapse, activeTab });
+  backStateRef.current = { editorOpen, searchOpen, drawerOpen, collapse, activeTab };
+  const handleBack = useCallback((): boolean => {
+    const st = backStateRef.current;
+    if (st.editorOpen) { setEditorOpen(false); setEditingEvent(null); return true; }
+    if (st.searchOpen) { setSearchOpen(false); return true; }
+    if (st.drawerOpen) { setDrawerOpen(false); return true; }
+    if (st.activeTab === 'calendar' && st.collapse > 0.5) { setCollapse(0); return true; }
+    const prev = navHistoryRef.current.pop();
+    if (prev && prev !== st.activeTab) { setActiveTab(prev); return true; }
+    if (st.activeTab !== 'calendar') { setActiveTab('calendar'); return true; }
+    return false;
+  }, []);
+
+  useEffect(() => {
+    // Capacitor App plugin (native, tanpa dependensi JS tambahan).
+    const cap = (window as unknown as {
+      Capacitor?: { Plugins?: Record<string, unknown> };
+    }).Capacitor;
+    const appPlugin = cap?.Plugins?.App as
+      | {
+          addListener: (
+            event: 'backButton',
+            cb: () => void
+          ) => Promise<{ remove: () => Promise<void> }>;
+          exitApp?: () => void;
+        }
+      | undefined;
+    let handle: { remove: () => Promise<void> } | null = null;
+    if (appPlugin?.addListener) {
+      void appPlugin
+        .addListener('backButton', () => {
+          if (!handleBack()) appPlugin.exitApp?.();
+        })
+        .then((h) => { handle = h; })
+        .catch(() => undefined);
+    }
+    // Web/PWA: satu entri history penjaga, Back browser mundur satu tahap.
+    window.history.pushState({ tanggalanGuard: true }, '');
+    const onPop = () => {
+      if (handleBack()) window.history.pushState({ tanggalanGuard: true }, '');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      void handle?.remove().catch(() => undefined);
+    };
+  }, [handleBack]);
+
   const handleChangeMonth = useCallback(
     (delta: number) => {
       setViewMonth((prevMonth) => {
@@ -234,9 +298,9 @@ export default function App() {
       setViewYear(date.getFullYear());
       setViewMonth(date.getMonth());
       setSelectedDate(date);
-      setActiveTab('calendar');
+      navigate('calendar');
     },
-    [prefs.hapticsEnabled]
+    [prefs.hapticsEnabled, navigate]
   );
 
   const handleSelectDate = useCallback(
@@ -328,10 +392,10 @@ export default function App() {
       else if (k === 'n') {
         e.preventDefault();
         handleOpenCreate();
-      } else if (k === 'y') setActiveTab('year');
-      else if (k === 'h') setActiveTab('holidays');
-      else if (k === 'c') setActiveTab('tools');
-      else if (k === 's') setActiveTab('settings');
+      } else if (k === 'y') navigate('year');
+      else if (k === 'h') navigate('holidays');
+      else if (k === 'c') navigate('tools');
+      else if (k === 's') navigate('settings');
       else if (k === 'd') setPrefs((p) => ({ ...p, isDark: !p.isDark }));
     };
     window.addEventListener('keydown', onKeyDown);
@@ -578,7 +642,7 @@ export default function App() {
             onChangeYear={setViewYear}
             onSelectMonth={(mIdx) => {
               setViewMonth(mIdx);
-              setActiveTab('calendar');
+              navigate('calendar');
             }}
             onSelectDate={handleJumpToDate}
           />
@@ -686,14 +750,45 @@ export default function App() {
         </button>
       )}
 
+      {!drawerOpen && (
+        <div
+          className="t-edge-swipe"
+          aria-hidden="true"
+          onPointerDown={(e) => {
+            edgeSwipeRef.current = { startX: e.clientX, lastX: e.clientX, lastT: performance.now(), vel: 0 };
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const sw = edgeSwipeRef.current;
+            if (!sw) return;
+            const now = performance.now();
+            if (now > sw.lastT) sw.vel = (e.clientX - sw.lastX) / (now - sw.lastT);
+            sw.lastX = e.clientX; sw.lastT = now;
+            const width = Math.min(window.innerWidth * 0.86, 340);
+            setDrawerDrag(Math.max(0, Math.min(1, (e.clientX - sw.startX) / width)));
+          }}
+          onPointerUp={() => {
+            const sw = edgeSwipeRef.current;
+            edgeSwipeRef.current = null;
+            const projected = (drawerDrag ?? 0) + (sw?.vel ?? 0) * 0.18;
+            setDrawerOpen(projected > 0.35);
+            setDrawerDrag(null);
+          }}
+          onPointerCancel={() => { edgeSwipeRef.current = null; setDrawerDrag(null); }}
+        />
+      )}
+
       <AppDrawer
         open={drawerOpen}
+        dragProgress={drawerDrag}
+        onSwipeProgress={setDrawerDrag}
+        onSwipeEnd={(open) => { setDrawerOpen(open); setDrawerDrag(null); }}
         activeTab={activeTab}
         visibleCategories={prefs.visibleCategories}
         showHolidays={prefs.showHolidays}
         hapticsEnabled={prefs.hapticsEnabled}
         onClose={() => setDrawerOpen(false)}
-        onNavigate={setActiveTab}
+        onNavigate={navigate}
         onToggleCategory={(category) =>
           setPrefs((p) => ({
             ...p,
