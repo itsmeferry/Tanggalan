@@ -2,7 +2,9 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
-## [Unreleased]
+## [0.0.5-alpha] - 2027-01-01
+
+- **`versionName`:** `0.0.5-alpha` | **`versionCode`:** `7` (see [`VERSIONING.md`](./VERSIONING.md))
 
 ### Added
 - **Tampilan Minggu, Hari, Jadwal, dan Pengingat** gaya kartu dari drawer, memakai data acara asli + filter kategori: Minggu strip 7 hari Senin-pertama + chip seharian/libur + garis waktu per jam blok solid + garis sekarang merah; Hari kepala tanggal besar + pasaran/Hijriah + garis waktu satu kolom; Jadwal agenda mendatang dikelompokkan per hari; Pengingat kelompok Lewat/Hari ini/Besok/Minggu ini dengan ring ketuk-selesai yang tersimpan per kemunculan (notifikasi pengingat belum bunyi, tahap berikutnya).
