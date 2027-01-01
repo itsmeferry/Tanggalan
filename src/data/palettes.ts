@@ -336,65 +336,165 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function wcagContrast(hexA: string, hexB: string): number {
+  const a = relativeLuminance(hexA);
+  const b = relativeLuminance(hexB);
+  const lighter = Math.max(a, b);
+  const darker = Math.min(a, b);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/** Lightens a hex color toward white until it reaches minContrast against bg (WCAG AA+). */
+function liftForDarkInk(seed: string, bg: string, minContrast = 5.2): string {
+  let w = 0.36;
+  let candidate = mixHex(seed, '#FFFFFF', w);
+  while (w < 0.92 && wcagContrast(candidate, bg) < minContrast) {
+    w += 0.06;
+    candidate = mixHex(seed, '#FFFFFF', w);
+  }
+  return candidate;
+}
+
+/** Ensures a saturated button fill has >= 4.5:1 contrast with #FFFFFF text. */
+function richActionFill(seed: string): string {
+  if (wcagContrast(seed, '#FFFFFF') >= 4.6) return seed;
+  let w = 0.1;
+  let candidate = mixHex(seed, '#000000', w);
+  while (w < 0.65 && wcagContrast(candidate, '#FFFFFF') < 4.6) {
+    w += 0.06;
+    candidate = mixHex(seed, '#000000', w);
+  }
+  return candidate;
+}
+
 /**
- * Generates layered dark mode tokens derived from the monthly seed hue (never flat pure black #000).
+ * Generates layered Light & Dark mode tokens derived from the active palette.
+ * Separates action fill (--t-primary) from accessible text/icon ink (--t-primary-ink).
  */
 export function buildCssVariables(palette: PaletteDefinition, isDark: boolean): Record<string, string> {
   if (!isDark) {
+    const phoneBg = mixHex(palette.surface, palette.primary, 0.05);
+    const primaryAction = richActionFill(palette.primary);
+    const primarySoft = hexToRgba(palette.primary, 0.12);
+    const islamBg = mixHex(palette.surface, palette.primary, 0.09);
+    const islamItemBg = mixHex('#FFFFFF', palette.primary, 0.04);
+    const islamInk = palette.primary;
+    const islamSub = mixHex(palette.onSurface, palette.primary, 0.25);
+
     return {
-      '--t-primary': palette.primary,
+      '--t-primary': primaryAction,
+      '--t-primary-ink': palette.primary,
+      '--t-primary-soft': primarySoft,
       '--t-primary-container': palette.primaryContainer,
       '--t-on-primary': '#FFFFFF',
       '--t-on-primary-container': palette.onSurface,
       '--t-secondary': palette.secondary,
       '--t-tertiary': palette.tertiary,
-      '--t-surface': palette.surface,
+      '--t-surface': phoneBg,
+      '--t-phone-bg': phoneBg,
       '--t-surface-elevated': '#FFFFFF',
       '--t-surface-tonal': mixHex(palette.surface, palette.primary, 0.08),
-      '--t-surface-muted': mixHex(palette.surface, palette.primary, 0.14),
+      '--t-surface-muted': mixHex(palette.surface, palette.primary, 0.15),
       '--t-on-surface': palette.onSurface,
       '--t-on-surface-muted': mixHex(palette.onSurface, palette.surface, 0.42),
+      // Card theme tokens synced with active palette
+      '--t-card-accent': primaryAction,
+      '--t-card-accent-ink': '#FFFFFF',
+      '--t-card-bg': phoneBg,
+      '--t-card-surface': '#FFFFFF',
+      '--t-card-ink': palette.onSurface,
+      '--t-card-muted': mixHex(palette.onSurface, palette.surface, 0.44),
+      '--t-card-soft': mixHex(palette.surface, palette.primary, 0.10),
+      '--t-card-shadow': `0 2px 6px ${hexToRgba(palette.primary, 0.07)}, 0 14px 32px -12px ${hexToRgba(palette.primary, 0.18)}`,
+      // Semantic holiday vs theme-derived Islamic note colors (distinct!)
+      '--t-holiday-bg': '#FFF1F2',
       '--t-holiday-ink': '#B91C1C',
       '--t-holiday-chip': '#FEE2E2',
       '--t-cuti-ink': '#9A3412',
       '--t-cuti-chip': '#FFEDD5',
       '--t-fasting-ink': '#0F766E',
       '--t-fasting-chip': '#CCFBF1',
+      '--t-islam-bg': islamBg,
+      '--t-islam-item-bg': islamItemBg,
+      '--t-islam-ink': islamInk,
+      '--t-islam-sub': islamSub,
       '--t-divider': hexToRgba(palette.onSurface, 0.08),
-      '--t-shadow-tint': hexToRgba(palette.primary, 0.2),
-      '--t-glass-bg': hexToRgba(palette.surface, 0.86),
+      '--t-shadow-tint': hexToRgba(palette.primary, 0.18),
+      '--t-glass-bg': hexToRgba(phoneBg, 0.90),
+      // 3-stop header/footer fade tokens (100% solid at edge)
+      '--t-fade-bg-100': phoneBg,
+      '--t-fade-bg-65': hexToRgba(phoneBg, 0.65),
+      '--t-fade-bg-0': hexToRgba(phoneBg, 0),
     };
   }
 
-  // Pure-black dark surface; palette colour lives on as the accent layer.
-  const darkBase = '#000000';
-  const darkElevated = '#171B1E';
-  const darkTonal = '#1D2429';
-  const darkMuted = '#2B3237';
-  const darkPrimary = mixHex(palette.primary, '#FFFFFF', 0.48);
-  const darkContainer = mixHex(palette.primary, '#11161F', 0.56);
+  // Layered dark surfaces (no border, crisp separation between canvas, card, input/toggle-off)
+  const darkBase = '#0E1117';
+  const darkElevated = '#181D27';
+  const darkTonal = '#232A38';
+  const darkMuted = '#313B4E';
+
+  // Action fill stays deep & rich so #FFFFFF text is crisp (WCAG AA >= 4.5:1).
+  // Text/icon ink is lifted high so labels & icons read cleanly on #181D27 / #232A38.
+  const darkActionFill = richActionFill(mixHex(palette.primary, '#FFFFFF', 0.12));
+  const darkPrimaryInk = liftForDarkInk(palette.primary, darkElevated, 5.4);
+  const darkPrimarySoft = hexToRgba(darkPrimaryInk, 0.18);
+  const darkContainer = mixHex(palette.primary, '#181D27', 0.64);
+  const islamBgDark = mixHex('#181D27', palette.primary, 0.22);
+  const islamItemBgDark = mixHex('#232A38', palette.primary, 0.16);
 
   return {
-    '--t-primary': darkPrimary,
+    '--t-primary': darkActionFill,
+    '--t-primary-ink': darkPrimaryInk,
+    '--t-primary-soft': darkPrimarySoft,
     '--t-primary-container': darkContainer,
-    '--t-on-primary': '#0E1318',
-    '--t-on-primary-container': mixHex(palette.primaryContainer, '#FFFFFF', 0.3),
-    '--t-secondary': mixHex(palette.secondary, '#FFFFFF', 0.25),
-    '--t-tertiary': mixHex(palette.tertiary, '#FFFFFF', 0.25),
+    '--t-on-primary': '#FFFFFF',
+    '--t-on-primary-container': '#F1F5F9',
+    '--t-secondary': liftForDarkInk(palette.secondary, darkElevated, 4.8),
+    '--t-tertiary': liftForDarkInk(palette.tertiary, darkElevated, 4.8),
     '--t-surface': darkBase,
+    '--t-phone-bg': darkBase,
     '--t-surface-elevated': darkElevated,
     '--t-surface-tonal': darkTonal,
     '--t-surface-muted': darkMuted,
     '--t-on-surface': '#F1F5F9',
-    '--t-on-surface-muted': '#A6B1C2',
+    '--t-on-surface-muted': '#AAB5C8',
+    // Card theme tokens synced with active palette in Dark Mode
+    '--t-card-accent': darkActionFill,
+    '--t-card-accent-ink': '#FFFFFF',
+    '--t-card-bg': darkBase,
+    '--t-card-surface': darkElevated,
+    '--t-card-ink': '#F1F5F9',
+    '--t-card-muted': '#AAB5C8',
+    '--t-card-soft': darkTonal,
+    '--t-card-shadow': '0 2px 6px rgba(0, 0, 0, 0.30), 0 14px 32px -12px rgba(0, 0, 0, 0.56)',
+    // Semantic holiday (soft rose-red) vs theme-derived Islamic note colors
+    '--t-holiday-bg': '#26171C',
     '--t-holiday-ink': '#FCA5A5',
-    '--t-holiday-chip': 'rgba(185, 28, 28, 0.26)',
+    '--t-holiday-chip': 'rgba(220, 38, 38, 0.22)',
     '--t-cuti-ink': '#FDBA74',
-    '--t-cuti-chip': 'rgba(194, 65, 12, 0.26)',
+    '--t-cuti-chip': 'rgba(234, 88, 12, 0.24)',
     '--t-fasting-ink': '#5EEAD4',
-    '--t-fasting-chip': 'rgba(15, 118, 110, 0.26)',
-    '--t-divider': 'rgba(241, 245, 249, 0.09)',
+    '--t-fasting-chip': 'rgba(20, 184, 166, 0.22)',
+    '--t-islam-bg': islamBgDark,
+    '--t-islam-item-bg': islamItemBgDark,
+    '--t-islam-ink': darkPrimaryInk,
+    '--t-islam-sub': '#CBD5E1',
+    '--t-divider': 'rgba(241, 245, 249, 0.08)',
     '--t-shadow-tint': 'rgba(0, 0, 0, 0.45)',
-    '--t-glass-bg': hexToRgba(darkBase, 0.84),
+    '--t-glass-bg': hexToRgba(darkBase, 0.90),
+    // 3-stop header/footer fade tokens (100% solid at edge)
+    '--t-fade-bg-100': darkBase,
+    '--t-fade-bg-65': hexToRgba(darkBase, 0.65),
+    '--t-fade-bg-0': hexToRgba(darkBase, 0),
   };
 }
+

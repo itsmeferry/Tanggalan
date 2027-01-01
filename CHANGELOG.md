@@ -2,6 +2,18 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.4-beta] - 2027-01-01
+
+- **`versionName`:** `0.1.4-beta` | **`versionCode`:** `16` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Changed
+- **Agenda Timeline Bersih (`TGL-036`)**: Menghapus kartu merah duplikat Libur Nasional dan daftar task ring di `MonthAgenda`. Badge tanggal (`1 JUM`) tampil sebagai tonal squircle (`var(--t-primary-soft)`), timeline 3 kolom `[jam] [rail] [card]` memiliki garis lurus `1.5px` dengan titik tepat di tengah vertikal tiap kartu, teks kartu seragam putih tajam `#FFFFFF`, dan judul **`Libur & Cuti Bersama (ID)`** serta **`Catatan Penting Hari Islam`** dipindah ke luar/atas kartu dengan warna berbeda (merah lembut semantik vs turunan tema aktif).
+- **Redesign Add Event (`TGL-037`)**: Strip 7 hari ringkas di atas, input judul besar bersih *borderless*, baris inline (`Semua hari`, `Mulai`, `Selesai`, `Ulangi`), deretan titik warna 1-tap **tanpa border, tanpa ring, dan tanpa checklist** yang memanjang halus menjadi kapsul motif logo (`24px → 44px`), serta tombol footer mengambang **`Batal`** / **`Simpan`** tanpa ikon checklist.
+- **App Drawer GPU Anti-Stuck (`TGL-038`)**: Pergerakan buka/tutup/drag dipindah ke `transform: translate3d(...)` + `opacity` lewat `useRef` + `requestAnimationFrame` tanpa React `setState` per frame, lengkap dengan handler `pointerup`, `pointercancel`, dan `lostpointercapture` agar tidak pernah macet di tengah.
+- **Optimasi Global Smooth (`TGL-039`)**: Menghapus seluruh `backdrop-filter: blur(...)`, menambahkan `contain: layout paint` secara aman pada kartu/panel utama, dan memo-isasi komponen (`MonthAgenda`, `IslamicNotesCard`).
+- **Kontras Dark Mode AA (`TGL-040`)**: Memisahkan token fill aksi (`--t-primary` kontras dengan `#FFFFFF`) dari token teks/ikon terang (`--t-primary-ink`, target WCAG AA ≥ 4.5:1 di seluruh 14 palet termasuk Burgundy, Teal, Navy, Forest), memperbaiki spesifisitas selector `html.dark[data-mode="dark"]`, dan memperjelas lapisan permukaan gelap (`#0E1117` → `#181D27` → `#232A38` → `#313B4E`).
+- **Fade Header & Footer 3 Tahap (`TGL-041`)**: Menambahkan overlay *edge fade* `linear-gradient` 3 tahap (`100%` → `65%` → `0%`) tanpa blur pada header atas, footer bawah, dan area scroll Editor dengan padding memadai agar item atas/bawah terbaca utuh 100%.
+
 ## [0.1.3-beta] - 2027-01-01
 
 - **`versionName`:** `0.1.3-beta` | **`versionCode`:** `15` (see [`VERSIONING.md`](./VERSIONING.md))

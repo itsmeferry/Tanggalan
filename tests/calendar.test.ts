@@ -165,15 +165,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.1.3-beta');
+  assert.equal(pkg.version, '0.1.4-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.1.3-beta"'));
-  assert.ok(gradle.includes('versionCode = 15'));
+  assert.ok(gradle.includes('versionName = "0.1.4-beta"'));
+  assert.ok(gradle.includes('versionCode = 16'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.3-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.4-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -411,7 +411,7 @@ test('Editor baru: multi-hari, harian, warna sendiri, undangan/konferensi .ics',
   assert.equal(getEventsForDate([multi], '2027-01-10').length, 1);
   assert.equal(getEventsForDate([multi], '2027-01-11').length, 0);
   assert.equal(eventColor(multi), '#F2B63C');
-  assert.equal(eventOnColor(multi), '#1B1D2E');
+  assert.equal(eventOnColor(multi), '#FFFFFF');
   const daily: CalendarEvent = {
     id: 'harian', title: 'Olahraga pagi', date: '2027-01-01', time: '06:00',
     category: 'personal', repeat: 'daily',

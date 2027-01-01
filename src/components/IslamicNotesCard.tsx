@@ -21,11 +21,12 @@ interface IslamicHighlight {
 }
 
 /**
- * "Catatan Penting Hari Islam" card displayed cleanly below the monthly calendar grid on S01.
- * Dynamically surfaces: 4 Bulan Haram, Sidang Isbat tentative badges, Ayyamul Bidh (13/14/15),
- * Monday-Thursday Sunnah fasting counts, Arafah, Ashura, Syawal, and Tasyrik prohibition notices.
+ * "Catatan Penting Hari Islam" section (TGL-036, TGL-040):
+ * - Title moved outside/above the card to match the agenda section hierarchy.
+ * - Theme-derived colors (--t-islam-bg, --t-islam-item-bg, --t-islam-ink, --t-islam-sub)
+ *   clearly distinct from the semantic red Libur & Cuti Bersama card.
  */
-export const IslamicNotesCard: React.FC<IslamicNotesCardProps> = ({
+const IslamicNotesCardInner: React.FC<IslamicNotesCardProps> = ({
   year,
   month,
   lang,
@@ -116,57 +117,55 @@ export const IslamicNotesCard: React.FC<IslamicNotesCardProps> = ({
       case 'fasting':
         return { backgroundColor: 'var(--t-fasting-chip)', color: 'var(--t-fasting-ink)' };
       default:
-        return { backgroundColor: 'var(--t-surface)', color: 'var(--t-on-surface)' };
+        return { backgroundColor: 'var(--t-islam-item-bg)', color: 'var(--t-islam-ink)' };
     }
   };
 
   return (
-    <section className="t-card mt-4 flex flex-col gap-3" aria-label={t.islamicNotesTitle}>
-      <div className="flex items-baseline justify-between gap-2 flex-wrap">
-        <h2 className="font-display font-bold text-sm">{t.islamicNotesTitle}</h2>
-        <span className="text-xs" style={{ color: 'var(--t-on-surface-muted)' }}>
+    <section className="t-ext-section" aria-label={t.islamicNotesTitle}>
+      <div className="t-ext-section-head">
+        <h2 className="t-ext-section-title">{t.islamicNotesTitle}</h2>
+        <span className="t-ext-section-meta">
           {data.monCount} Senin · {data.thuCount} Kamis
           {data.ayyamulDays.length > 0 ? ` · Ayyamul Bidh tgl ${data.ayyamulDays.join(', ')}` : ''}
         </span>
       </div>
 
-      {data.sacredMonths.length > 0 && (
-        <div
-          className="t-card-tonal text-xs font-medium"
-          style={{
-            backgroundColor: 'var(--t-primary-container)',
-            color: 'var(--t-on-primary-container)',
-          }}
-        >
-          Bulan Haram (4 bulan mulia): <strong>{data.sacredMonths.join(', ')}</strong> — dianjurkan memperbanyak amal kebaikan.
-        </div>
-      )}
+      <div className="t-islam-card">
+        {data.sacredMonths.length > 0 && (
+          <div className="t-islam-banner">
+            Bulan Haram (4 bulan mulia): <strong>{data.sacredMonths.join(', ')}</strong> — dianjurkan memperbanyak amal kebaikan.
+          </div>
+        )}
 
-      {data.highlights.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {data.highlights.map((item, idx) => (
-            <button
-              key={`${item.day}-${item.label}-${idx}`}
-              type="button"
-              className="t-card-tonal border-0 cursor-pointer text-left flex items-center gap-3"
-              style={toneStyle(item.tone)}
-              onClick={() => onSelectDate(item.date)}
-            >
-              <span className="font-display font-extrabold text-lg tabular-nums min-w-[28px]">
-                {String(item.day).padStart(2, '0')}
-              </span>
-              <div className="min-w-0">
-                <div className="font-display font-bold text-xs leading-snug">{item.label}</div>
-                <div className="text-[11px] opacity-80">{item.tag}</div>
-              </div>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className="text-xs" style={{ color: 'var(--t-on-surface-muted)' }}>
-          Puasa sunnah rutin bulan ini: Senin–Kamis serta Ayyamul Bidh (tanggal 13, 14, 15 Hijriah).
-        </p>
-      )}
+        {data.highlights.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {data.highlights.map((item, idx) => (
+              <button
+                key={`${item.day}-${item.label}-${idx}`}
+                type="button"
+                className="t-islam-item"
+                style={toneStyle(item.tone)}
+                onClick={() => onSelectDate(item.date)}
+              >
+                <span className="font-display font-extrabold text-lg tabular-nums min-w-[28px]">
+                  {String(item.day).padStart(2, '0')}
+                </span>
+                <div className="min-w-0">
+                  <div className="font-display font-bold text-xs leading-snug">{item.label}</div>
+                  <div className="text-[11px] t-islam-item-sub">{item.tag}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="t-islam-empty">
+            Puasa sunnah rutin bulan ini: Senin–Kamis serta Ayyamul Bidh (tanggal 13, 14, 15 Hijriah).
+          </p>
+        )}
+      </div>
     </section>
   );
 };
+
+export const IslamicNotesCard = React.memo(IslamicNotesCardInner);

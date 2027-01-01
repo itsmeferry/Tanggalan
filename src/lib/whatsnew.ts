@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.4-beta',
+    items: [
+      'Timeline agenda lebih bersih tanpa duplikat libur.',
+      'Editor acara baru dengan kapsul warna tanpa checklist.',
+      'Menu samping jauh lebih mulus dan tidak pernah macet.',
+      'Mode gelap lebih tajam dan terbaca di semua tema.',
+      'Fade header dan footer 3 tahap terasa lebih halus.',
+    ],
+  },
+  {
     version: '0.1.3-beta',
     items: [
       'Penanda tanggal normal tampil motif stripe dan titik khas logo.',

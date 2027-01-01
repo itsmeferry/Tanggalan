@@ -10,7 +10,7 @@ import { CalculatorsView } from './components/CalculatorsView';
 import { DayDetailPanel } from './components/DayDetailPanel';
 import { HolidaysView } from './components/HolidaysView';
 import { IslamicNotesCard } from './components/IslamicNotesCard';
-import { AppDrawer } from './components/AppDrawer';
+import { AppDrawer, type AppDrawerHandle } from './components/AppDrawer';
 import { MonthAgenda } from './components/MonthAgenda';
 import { CalendarViews, type CalendarViewKind } from './components/CalendarViews';
 import { QuickAddModal } from './components/QuickAddModal';
@@ -190,7 +190,7 @@ export default function App() {
       return null;
     }
   });
-  const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
+  const drawerRef = useRef<AppDrawerHandle>(null);
   const navHistoryRef = useRef<ActiveTab[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -332,9 +332,12 @@ export default function App() {
     const root = document.documentElement;
     if (prefs.isDark) {
       root.classList.add('dark');
+      root.setAttribute('data-mode', 'dark');
     } else {
       root.classList.remove('dark');
+      root.setAttribute('data-mode', 'light');
     }
+    root.setAttribute('data-theme', activePalette.code);
     const vars = buildCssVariables(activePalette, prefs.isDark);
     for (const [k, v] of Object.entries(vars)) {
       root.style.setProperty(k, v);
@@ -461,13 +464,7 @@ export default function App() {
       track.lastX = e.clientX; track.lastT = now;
       const width = Math.min(window.innerWidth * 0.86, 340);
       const progress = Math.max(0, Math.min(1, dx / width));
-      if (!track.raf) {
-        const t = track;
-        t.raf = window.requestAnimationFrame(() => {
-          t.raf = 0;
-          setDrawerDrag(progress);
-        });
-      }
+      drawerRef.current?.setDragProgress(progress);
     };
     const onUp = (e: PointerEvent) => {
       if (!track || e.pointerId !== track.id) return;
@@ -477,13 +474,14 @@ export default function App() {
       if (track.raf) window.cancelAnimationFrame(track.raf);
       track = null;
       if (!claimed) return;
-      setDrawerOpen(dx > 40 || vel > 0.28);
-      setDrawerDrag(null);
+      const shouldOpen = dx > 40 || vel > 0.28;
+      drawerRef.current?.setDragProgress(shouldOpen ? 1 : 0);
+      setDrawerOpen(shouldOpen);
     };
     const onCancel = () => {
       if (track?.raf) window.cancelAnimationFrame(track.raf);
       track = null;
-      setDrawerDrag(null);
+      drawerRef.current?.setDragProgress(null);
     };
     window.addEventListener('pointerdown', onDown, { capture: true, passive: true });
     window.addEventListener('pointermove', onMove, { capture: true, passive: true });
@@ -809,6 +807,9 @@ export default function App() {
   return (
     <div className={`t-app-shell${CARD_TABS.includes(activeTab) ? ' is-card-theme' : ''}`}>
       {activeTab !== 'trash' && activeTab !== 'manage' && (
+        <div className="t-header-fade" aria-hidden="true" />
+      )}
+      {activeTab !== 'trash' && activeTab !== 'manage' && (
       <header className="t-topbar">
         <div className="t-topbar-side">
           <button
@@ -888,43 +889,47 @@ export default function App() {
                   onEditEvent={handleOpenEdit}
                 />
 
-                {/* Month Holidays & Cuti Bersama Strip */}
+                {/* Month Holidays & Cuti Bersama Strip (external title, semantic red card) */}
               {prefs.showHolidays && currentMonthHolidays.length > 0 && (
-                <section className="t-card mt-4">
-                  <h2 className="font-display font-bold text-sm mb-3">
-                    {monthName} {viewYear} · Libur &amp; Cuti Bersama ({prefs.region})
-                  </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {currentMonthHolidays.map((h) => {
-                      const dNum = Number(h.date.split('-')[2]);
-                      return (
-                        <button
-                          key={`${h.date}-${h.name}`}
-                          type="button"
-                          className="t-card-tonal border-0 cursor-pointer flex items-center gap-3 text-left"
-                          style={{
-                            backgroundColor:
-                              h.type === 'national' ? 'var(--t-holiday-chip)' : 'var(--t-cuti-chip)',
-                            color:
-                              h.type === 'national' ? 'var(--t-holiday-ink)' : 'var(--t-cuti-ink)',
-                          }}
-                          onClick={() => {
-                            const [y, m, d] = h.date.split('-').map(Number);
-                            handleSelectDate(new Date(y, m - 1, d));
-                          }}
-                        >
-                          <span className="font-display font-extrabold text-xl tabular-nums min-w-[32px]">
-                            {String(dNum).padStart(2, '0')}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="font-display font-bold text-xs truncate">{h.name}</div>
-                            <div className="text-[11px] opacity-80">
-                              {h.type === 'national' ? t.holidays : t.cutiBersama}
+                <section className="t-ext-section" aria-label={`Libur & Cuti Bersama (${prefs.region})`}>
+                  <div className="t-ext-section-head">
+                    <h2 className="t-ext-section-title">
+                      Libur &amp; Cuti Bersama ({prefs.region})
+                    </h2>
+                  </div>
+                  <div className="t-holiday-section-card">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {currentMonthHolidays.map((h) => {
+                        const dNum = Number(h.date.split('-')[2]);
+                        return (
+                          <button
+                            key={`${h.date}-${h.name}`}
+                            type="button"
+                            className="t-holiday-item"
+                            style={{
+                              backgroundColor:
+                                h.type === 'national' ? 'var(--t-holiday-chip)' : 'var(--t-cuti-chip)',
+                              color:
+                                h.type === 'national' ? 'var(--t-holiday-ink)' : 'var(--t-cuti-ink)',
+                            }}
+                            onClick={() => {
+                              const [y, m, d] = h.date.split('-').map(Number);
+                              handleSelectDate(new Date(y, m - 1, d));
+                            }}
+                          >
+                            <span className="font-display font-extrabold text-xl tabular-nums min-w-[32px]">
+                              {String(dNum).padStart(2, '0')}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="font-display font-bold text-xs truncate">{h.name}</div>
+                              <div className="text-[11px] opacity-85">
+                                {h.type === 'national' ? t.holidays : t.cutiBersama}
+                              </div>
                             </div>
-                          </div>
-                        </button>
-                      );
-                    })}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </section>
               )}
@@ -1174,20 +1179,23 @@ export default function App() {
       )}
 
       {CARD_TABS.includes(activeTab) && (
-        <BottomQuickBar
-          dateLabel={`${selectedDate.getDate()} ${MONTH_NAMES[prefs.lang][selectedDate.getMonth()].slice(0, 3)}`}
-          hapticsEnabled={prefs.hapticsEnabled}
-          editorOpen={editorOpen}
-          onQuickAdd={handleQuickAdd}
-          onToggleEditor={() => {
-            if (editorOpen) {
-              setEditorOpen(false);
-              setEditingEvent(null);
-            } else {
-              handleOpenCreate(activeTab === 'reminders' ? 'reminder' : undefined);
-            }
-          }}
-        />
+        <>
+          <div className="t-footer-fade" aria-hidden="true" />
+          <BottomQuickBar
+            dateLabel={`${selectedDate.getDate()} ${MONTH_NAMES[prefs.lang][selectedDate.getMonth()].slice(0, 3)}`}
+            hapticsEnabled={prefs.hapticsEnabled}
+            editorOpen={editorOpen}
+            onQuickAdd={handleQuickAdd}
+            onToggleEditor={() => {
+              if (editorOpen) {
+                setEditorOpen(false);
+                setEditingEvent(null);
+              } else {
+                handleOpenCreate(activeTab === 'reminders' ? 'reminder' : undefined);
+              }
+            }}
+          />
+        </>
       )}
 
       {whatsNew && (
@@ -1226,10 +1234,9 @@ export default function App() {
       )}
 
       <AppDrawer
+        ref={drawerRef}
         open={drawerOpen}
-        dragProgress={drawerDrag}
-        onSwipeProgress={setDrawerDrag}
-        onSwipeEnd={(open) => { setDrawerOpen(open); setDrawerDrag(null); }}
+        onSetOpen={setDrawerOpen}
         activeTab={activeTab}
         calendars={calendars}
         trashCount={trashEvents.length}

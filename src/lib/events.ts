@@ -50,16 +50,9 @@ export function eventColor(ev: CalendarEvent): string {
   return ev.color ?? calendarMeta(ev.category).solid;
 }
 
-/** Warna teks di atas warna efektif acara (kontras dari luminansi). */
-export function eventOnColor(ev: CalendarEvent): string {
-  if (!ev.color) return calendarMeta(ev.category).onSolid;
-  const hex = ev.color.replace('#', '');
-  if (hex.length < 6) return '#FFFFFF';
-  const r = parseInt(hex.slice(0, 2), 16) / 255;
-  const g = parseInt(hex.slice(2, 4), 16) / 255;
-  const b = parseInt(hex.slice(4, 6), 16) / 255;
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return lum > 0.62 ? '#1B1D2E' : '#FFFFFF';
+/** Warna teks di atas warna solid kartu acara — seragam putih bersih (TGL-036). */
+export function eventOnColor(_ev: CalendarEvent): string {
+  return '#FFFFFF';
 }
 
 export interface CalendarMeta {
@@ -78,16 +71,16 @@ export interface LocalCalendar {
 }
 
 export const CALENDAR_COLOR_OPTIONS = [
-  '#4F6DF5', '#F2B63C', '#F0568C', '#39C98E',
-  '#35B6E8', '#9B6DF5', '#F5824F', '#5B8C5A',
+  '#4F6DF5', '#C88A00', '#D93B77', '#0E966C',
+  '#0E84B8', '#7850D9', '#D1562A', '#477A46',
 ];
 
 export const DEFAULT_CALENDARS: LocalCalendar[] = [
   { id: 'personal', label: 'Pribadi', color: '#4F6DF5' },
-  { id: 'work', label: 'Kerja', color: '#F2B63C' },
-  { id: 'family', label: 'Keluarga', color: '#F0568C' },
-  { id: 'tradition', label: 'Tradisi', color: '#39C98E' },
-  { id: 'reminder', label: 'Pengingat', color: '#35B6E8' },
+  { id: 'work', label: 'Kerja', color: '#C88A00' },
+  { id: 'family', label: 'Keluarga', color: '#D93B77' },
+  { id: 'tradition', label: 'Tradisi', color: '#0E966C' },
+  { id: 'reminder', label: 'Pengingat', color: '#0E84B8' },
 ];
 
 const CALENDARS_KEY = 'tanggalan_calendars_v1';
@@ -158,10 +151,10 @@ export function calendarMeta(id: string): CalendarMeta {
 
 const DEFAULT_CATEGORY_META: Record<string, CalendarMeta> = {
   personal: { label: 'Pribadi', color: '#3D55C4', bg: '#E1E7FE', solid: '#4F6DF5', onSolid: '#FFFFFF' },
-  work: { label: 'Kerja', color: '#9A6B12', bg: '#FEF3C7', solid: '#F2B63C', onSolid: '#3A2A05' },
-  family: { label: 'Keluarga', color: '#C22A63', bg: '#FDE3EE', solid: '#F0568C', onSolid: '#FFFFFF' },
-  tradition: { label: 'Tradisi', color: '#177A52', bg: '#D9F5E7', solid: '#39C98E', onSolid: '#06301E' },
-  reminder: { label: 'Pengingat', color: '#14749C', bg: '#DFF3FC', solid: '#35B6E8', onSolid: '#04303F' },
+  work: { label: 'Kerja', color: '#8F6200', bg: '#FEF3C7', solid: '#C88A00', onSolid: '#FFFFFF' },
+  family: { label: 'Keluarga', color: '#B02559', bg: '#FDE3EE', solid: '#D93B77', onSolid: '#FFFFFF' },
+  tradition: { label: 'Tradisi', color: '#0B6E4F', bg: '#D9F5E7', solid: '#0E966C', onSolid: '#FFFFFF' },
+  reminder: { label: 'Pengingat', color: '#0A648C', bg: '#DFF3FC', solid: '#0E84B8', onSolid: '#FFFFFF' },
 };
 
 setCalendarRegistry(DEFAULT_CALENDARS);

@@ -97,10 +97,10 @@ body {
   display: none !important;
 }
 
-/* Single shared frosted-glass utility (ONLY on header, pill navbar, FAB, and modals) */
+/* Blur removed globally for smooth 60fps Android WebView performance (TGL-039) */
 .floating-blur {
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .t-app-shell {
@@ -1197,11 +1197,13 @@ body {
   --t-card-soft: rgba(255, 255, 255, 0.09);
 }
 .t-app-shell.is-card-theme {
-  background: linear-gradient(180deg, var(--t-card-bg) 0%, #E4E6F5 520px, #EDEEF8 100%);
-  color: var(--t-card-ink);
+  background: var(--t-phone-bg, var(--t-surface));
+  color: var(--t-on-surface);
 }
-.dark .t-app-shell.is-card-theme {
-  background: var(--t-card-bg);
+.dark .t-app-shell.is-card-theme,
+html.dark[data-mode="dark"] .t-app-shell.is-card-theme {
+  background: var(--t-phone-bg, var(--t-surface));
+  color: var(--t-on-surface);
 }
 .is-card-theme .t-topbar {
   background-color: transparent;
@@ -3854,5 +3856,716 @@ button.t-editor-row:active { background-color: var(--t-card-soft); }
     0 3px 10px -2px rgba(0, 0, 0, 0.36),
     0 10px 22px -8px rgba(0, 0, 0, 0.55);
 }
+
+/* ==========================================================================
+   v0.1.4-beta: Sesi #8 (TGL-036 s/d TGL-041)
+   Clean timeline agenda, external section titles, logo capsule color picker,
+   GPU AppDrawer, Dark Mode AA ink/action split, 3-stop 100% edge fades.
+   ========================================================================== */
+
+/* ---------- TGL-039: Global smooth / zero blur / layout+paint containment ---------- */
+.t-card,
+.t-month-card,
+.t-event-card,
+.t-holiday-section-card,
+.t-islam-card,
+.t-editor-panel {
+  contain: layout paint;
+}
+
+/* ---------- TGL-038: GPU-accelerated AppDrawer (never stuck, zero blur) ---------- */
+.t-drawer-backdrop.is-gpu-layer {
+  animation: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: rgba(5, 8, 14, 0.48);
+  will-change: opacity;
+}
+.t-drawer-panel.is-gpu-layer {
+  animation: none !important;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  box-shadow: var(--t-shadow-modal);
+}
+html.dark[data-mode="dark"] .t-drawer-panel.is-gpu-layer {
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+}
+.t-drawer-panel .t-drawer-row.is-active {
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink);
+}
+.t-drawer-panel .t-drawer-row.is-active .t-drawer-row-icon {
+  color: var(--t-primary-ink);
+}
+
+/* ---------- TGL-041: 3-Stop Header & Footer Edge Fades (100% solid edge, NO blur) ---------- */
+.t-header-fade {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(env(safe-area-inset-top, 0px) + 76px);
+  pointer-events: none;
+  z-index: 25;
+  background: linear-gradient(
+    to bottom,
+    var(--t-fade-bg-100) 0%,
+    var(--t-fade-bg-65) 55%,
+    var(--t-fade-bg-0) 100%
+  );
+}
+.t-footer-fade {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: calc(env(safe-area-inset-bottom, 0px) + 106px);
+  pointer-events: none;
+  z-index: 25;
+  background: linear-gradient(
+    to top,
+    var(--t-fade-bg-100) 0%,
+    var(--t-fade-bg-65) 55%,
+    var(--t-fade-bg-0) 100%
+  );
+}
+.t-main-container {
+  padding-top: 8px;
+  padding-bottom: calc(122px + env(safe-area-inset-bottom, 0px));
+}
+.t-topbar {
+  z-index: 32;
+}
+.t-bottom-bar {
+  z-index: 32;
+}
+
+/* ---------- TGL-036: Clean Agenda Header Badge (tonal squircle "1 JUM") ---------- */
+.t-agenda {
+  padding-top: 10px;
+}
+.t-agenda-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 2px 12px;
+}
+.t-agenda-bigdate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  padding: 8px 10px 7px;
+  border-radius: 16px;
+  border: none;
+  background-color: var(--t-primary-soft);
+  flex-shrink: 0;
+}
+.t-agenda-big {
+  font-family: var(--t-font-display);
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+  color: var(--t-primary-ink);
+  font-variant-numeric: tabular-nums;
+}
+.t-agenda-dayshort {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  color: var(--t-primary-ink);
+}
+.t-agenda-headtext {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.t-agenda-headtext b {
+  font-family: var(--t-font-display);
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--t-on-surface);
+  line-height: 1.25;
+}
+.t-agenda-headtext span {
+  font-size: 0.76rem;
+  color: var(--t-on-surface-muted);
+  line-height: 1.3;
+}
+.t-agenda-fasting {
+  color: var(--t-fasting-ink) !important;
+  font-weight: 700;
+}
+
+/* ---------- TGL-036: Minimalist 3-column timeline [jam] [rail] [card] ---------- */
+.t-tl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.t-tl-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px 12px 1fr;
+  column-gap: 6px;
+  align-items: center;
+  padding: 4px 0;
+}
+.t-tl-time {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  text-align: right;
+  color: var(--t-on-surface-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.t-tl-rail {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.t-tl-rail::before,
+.t-tl-rail::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 1.5px;
+  transform: translateX(-50%);
+  background-color: var(--t-primary-soft);
+}
+.t-tl-rail::before {
+  top: -4px;
+  bottom: 50%;
+}
+.t-tl-rail::after {
+  top: 50%;
+  bottom: -4px;
+}
+.t-tl-row:first-child .t-tl-rail::before {
+  display: none;
+}
+.t-tl-row:last-child .t-tl-rail::after {
+  display: none;
+}
+.t-tl-dot {
+  position: relative;
+  z-index: 1;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.t-tl-card,
+.t-event-card.t-tl-card {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 13px;
+  border: none;
+  border-radius: 16px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  color: #FFFFFF;
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.12),
+    0 10px 22px -10px rgba(15, 23, 42, 0.28);
+}
+.t-tl-card small,
+.t-tl-card b,
+.t-tl-card span {
+  color: #FFFFFF !important;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+.t-tl-card small {
+  font-size: 0.68rem;
+  font-weight: 700;
+  opacity: 0.9;
+}
+.t-tl-card b {
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.28;
+}
+.t-tl-card span {
+  font-size: 0.74rem;
+  line-height: 1.38;
+  opacity: 0.92;
+}
+
+/* ---------- TGL-036: External section titles + distinct Holiday vs Islamic cards ---------- */
+.t-ext-section {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.t-ext-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+}
+.t-ext-section-title {
+  margin: 0;
+  font-family: var(--t-font-display);
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--t-on-surface);
+}
+.t-ext-section-meta {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--t-on-surface-muted);
+}
+
+.t-holiday-section-card {
+  background-color: var(--t-holiday-bg);
+  color: var(--t-holiday-ink);
+  border: none;
+  border-radius: 22px;
+  padding: 12px;
+  box-shadow: var(--t-card-shadow);
+}
+.t-holiday-item {
+  border: none;
+  border-radius: 16px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.t-islam-card {
+  background-color: var(--t-islam-bg);
+  color: var(--t-islam-ink);
+  border: none;
+  border-radius: 22px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--t-card-shadow);
+}
+.t-islam-banner {
+  background-color: var(--t-islam-item-bg);
+  color: var(--t-islam-sub);
+  border: none;
+  border-radius: 16px;
+  padding: 10px 12px;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+.t-islam-banner strong {
+  color: var(--t-islam-ink);
+}
+.t-islam-item {
+  border: none;
+  border-radius: 16px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.t-islam-item-sub {
+  color: inherit;
+  opacity: 0.8;
+}
+.t-islam-empty {
+  margin: 2px 2px;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--t-islam-sub);
+}
+
+/* ---------- TGL-037: Clean Add Event Layout + Logo Capsule Color Picker ---------- */
+.t-editor-panel {
+  background-color: var(--t-phone-bg, var(--t-surface));
+  color: var(--t-on-surface);
+  padding: 10px 16px 0;
+}
+html.dark[data-mode="dark"] .t-editor-panel {
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+}
+.t-editor-weekstrip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  padding: 2px 2px 8px;
+  flex-shrink: 0;
+}
+.t-editor-weekday {
+  border: none;
+  background: transparent;
+  border-radius: 14px;
+  padding: 6px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  color: var(--t-on-surface-muted);
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 160ms var(--t-ease-expressive);
+}
+.t-editor-weekday:active {
+  transform: scale(0.92);
+}
+.t-editor-weekday-lbl {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.t-editor-weekday-num {
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+  border-radius: 9999px;
+  font-family: var(--t-font-display);
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--t-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+.t-editor-weekday.is-selected .t-editor-weekday-lbl {
+  color: var(--t-primary-ink);
+}
+.t-editor-weekday.is-selected .t-editor-weekday-num {
+  background-color: var(--t-primary);
+  color: var(--t-on-primary);
+  box-shadow: 0 3px 10px -2px var(--t-shadow-tint);
+}
+
+.t-editor-scroll-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.t-editor-top-fade {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  pointer-events: none;
+  z-index: 4;
+  background: linear-gradient(
+    to bottom,
+    var(--t-fade-bg-100) 0%,
+    var(--t-fade-bg-65) 55%,
+    var(--t-fade-bg-0) 100%
+  );
+}
+.t-editor-bottom-fade {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  pointer-events: none;
+  z-index: 4;
+  background: linear-gradient(
+    to top,
+    var(--t-fade-bg-100) 0%,
+    var(--t-fade-bg-65) 55%,
+    var(--t-fade-bg-0) 100%
+  );
+}
+html.dark[data-mode="dark"] .t-editor-top-fade {
+  background: linear-gradient(
+    to bottom,
+    #181D27 0%,
+    rgba(24, 29, 39, 0.65) 55%,
+    rgba(24, 29, 39, 0) 100%
+  );
+}
+html.dark[data-mode="dark"] .t-editor-bottom-fade {
+  background: linear-gradient(
+    to top,
+    #181D27 0%,
+    rgba(24, 29, 39, 0.65) 55%,
+    rgba(24, 29, 39, 0) 100%
+  );
+}
+
+.t-editor-panel .t-editor-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 2px 26px;
+}
+.t-editor-panel .t-editor-titlerow {
+  padding: 2px 4px 10px;
+}
+.t-editor-panel .t-editor-title {
+  font-family: var(--t-font-display);
+  font-size: 1.38rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  border: none;
+  background: transparent;
+  color: var(--t-on-surface);
+}
+.t-editor-panel .t-editor-title::placeholder {
+  color: var(--t-on-surface-muted);
+  font-weight: 600;
+}
+
+.t-editor-panel .t-editor-icon {
+  color: var(--t-primary-ink);
+  width: 24px;
+  flex-shrink: 0;
+}
+.t-editor-panel .t-editor-icon.is-spacer {
+  visibility: hidden;
+}
+.t-editor-panel .t-editor-rowlabel {
+  color: var(--t-primary-ink);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.t-editor-inline-dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.t-editor-inline-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: none;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.t-editor-inline-chip.is-time {
+  min-width: 56px;
+}
+.t-editor-inline-chip input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  cursor: pointer;
+}
+.t-editor-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  min-width: 0;
+}
+.t-editor-panel .t-editor-rowselect.is-right {
+  text-align: right;
+  text-align-last: right;
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 4px 2px;
+}
+
+/* 1-tap logo-motif horizontal capsule color picker (NO border, NO ring, NO checkmark) */
+.t-color-capsules {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 2px;
+  flex: 1;
+}
+.t-color-capsules::-webkit-scrollbar {
+  display: none;
+}
+.t-color-cap {
+  width: 24px;
+  height: 24px;
+  border: none;
+  outline: none;
+  border-radius: 9999px;
+  opacity: 0.72;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease,
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease;
+}
+.t-color-cap:active {
+  transform: scale(0.90);
+}
+.t-color-cap.is-active {
+  width: 44px;
+  opacity: 1;
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.16),
+    0 8px 16px -6px rgba(15, 23, 42, 0.34);
+}
+
+/* Editor footer floating pills (NO checkmark inside Simpan) */
+.t-editor-panel .t-editor-actions {
+  background-color: var(--t-phone-bg, var(--t-surface));
+  padding: 8px 2px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+html.dark[data-mode="dark"] .t-editor-panel .t-editor-actions {
+  background-color: var(--t-surface-elevated);
+}
+.t-editor-panel .t-editor-cancel {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.05),
+    0 8px 18px -10px var(--t-shadow-tint);
+}
+.t-editor-panel .t-editor-save {
+  background-color: var(--t-primary);
+  color: var(--t-on-primary);
+  box-shadow:
+    0 4px 10px -2px var(--t-shadow-tint),
+    0 12px 24px -8px var(--t-shadow-tint);
+}
+
+/* ---------- TGL-040: High-specificity Dark Mode readability & elevation ---------- */
+html.dark[data-mode="dark"] .t-topbar-title,
+html.dark[data-mode="dark"] .t-topbar-icon,
+html.dark[data-mode="dark"] .t-today-btn {
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.34),
+    0 10px 22px -10px rgba(0, 0, 0, 0.62);
+}
+html.dark[data-mode="dark"] .t-today-btn {
+  color: var(--t-primary-ink);
+}
+html.dark[data-mode="dark"] .t-month-card {
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.34),
+    0 16px 36px -14px rgba(0, 0, 0, 0.64);
+}
+html.dark[data-mode="dark"] .t-month-card .t-date-cell.is-today:not(.is-selected) .t-cell-greg {
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink);
+}
+html.dark[data-mode="dark"] .t-month-card .t-date-cell.is-selected .t-cell-greg {
+  background-color: var(--t-primary);
+  color: var(--t-on-primary) !important;
+}
+html.dark[data-mode="dark"] .t-editor-group {
+  background-color: var(--t-surface-tonal);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.28),
+    0 10px 24px -12px rgba(0, 0, 0, 0.56);
+}
+html.dark[data-mode="dark"] .t-editor-inline-chip {
+  background-color: var(--t-surface-muted);
+  color: var(--t-on-surface);
+}
+html.dark[data-mode="dark"] .t-editor-panel .t-switch {
+  background-color: var(--t-surface-muted);
+}
+html.dark[data-mode="dark"] .t-editor-panel .t-switch.is-on {
+  background-color: var(--t-primary);
+}
+html.dark[data-mode="dark"] .t-editor-panel .t-switch-thumb {
+  background-color: #FFFFFF;
+}
+html.dark[data-mode="dark"] .t-editor-panel .t-editor-rowsub {
+  color: var(--t-primary-ink);
+}
+html.dark[data-mode="dark"] .t-editor-panel .t-editor-cancel {
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.30);
+}
+html.dark[data-mode="dark"] .t-quick-pill {
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.38),
+    0 16px 32px -12px rgba(0, 0, 0, 0.65);
+}
+html.dark[data-mode="dark"] .t-quick-row input::placeholder {
+  color: var(--t-on-surface-muted);
+}
+html.dark[data-mode="dark"] .t-bottom-bar .t-card-fab {
+  background-color: var(--t-primary);
+  color: var(--t-on-primary);
+}
+html.dark[data-mode="dark"] .t-search-panel,
+html.dark[data-mode="dark"] .t-whatsnew-card {
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+}
+html.dark[data-mode="dark"] .t-whatsnew-eyebrow {
+  color: var(--t-primary-ink);
+}
+html.dark[data-mode="dark"] .t-whatsnew-close {
+  background-color: var(--t-primary);
+  color: var(--t-on-primary);
+}
+html.dark[data-mode="dark"] .t-islam-card {
+  background-color: var(--t-islam-bg);
+  color: var(--t-islam-ink);
+}
+html.dark[data-mode="dark"] .t-islam-item-sub,
+html.dark[data-mode="dark"] .t-islam-empty {
+  color: var(--t-islam-sub);
+}
+html.dark[data-mode="dark"] .t-holiday-section-card {
+  background-color: var(--t-holiday-bg);
+  color: var(--t-holiday-ink);
+}
+html.dark[data-mode="dark"] .t-agenda-big,
+html.dark[data-mode="dark"] .t-agenda-dayshort {
+  color: var(--t-primary-ink);
+}
+html.dark[data-mode="dark"] .t-ext-section-title {
+  color: var(--t-on-surface);
+}
+html.dark[data-mode="dark"] .t-ext-section-meta {
+  color: var(--t-on-surface-muted);
+}
+
 
 

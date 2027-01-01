@@ -2,7 +2,7 @@ import React from 'react';
 import { WEEKDAY_FULL, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import type { HolidayItem } from '../data/holidays';
 import type { DaySummary } from '../lib/calendarMath';
-import { calendarMeta, eventColor, eventOnColor, type CalendarEvent } from '../lib/events';
+import { calendarMeta, eventColor, type CalendarEvent } from '../lib/events';
 
 interface MonthAgendaProps {
   selectedDate: Date;
@@ -18,11 +18,27 @@ interface MonthAgendaProps {
 
 const fmtTime = (t?: string) => (t ?? '').replace(':', '.');
 
+/** Normalize overly bright legacy event colors so #FFFFFF card text stays sharp (TGL-036). */
+function safeSolidBg(hex: string): string {
+  const lower = hex.toLowerCase();
+  if (lower === '#f2b63c') return '#C88A00';
+  if (lower === '#39c98e') return '#0E966C';
+  if (lower === '#35b6e8') return '#0E84B8';
+  if (lower === '#f0568c') return '#D93B77';
+  if (lower === '#9b6df5') return '#7850D9';
+  if (lower === '#f5824f') return '#D1562A';
+  return hex;
+}
+
 /**
- * Agenda sheet under the month card. Vertical swipe is handled uniformly
- * by the parent .t-agenda-zone wrapper (agenda + holidays + Islamic notes).
+ * Clean timeline agenda sheet (TGL-036):
+ * - Tonal squircle date badge (e.g. 1 JUM)
+ * - No duplicate holiday red cards (shown cleanly in Libur & Cuti Bersama card below)
+ * - No duplicate task ring list
+ * - Minimalist 3-column [jam] [rail] [card] timeline with dot centered on every card
+ * - Dynamic card height + uniform crisp #FFFFFF text
  */
-export const MonthAgenda: React.FC<MonthAgendaProps> = ({
+const MonthAgendaInner: React.FC<MonthAgendaProps> = ({
   selectedDate,
   summary,
   events,
@@ -34,54 +50,16 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
 }) => {
   const dayShort = WEEKDAY_SHORT[lang][selectedDate.getDay()].toUpperCase();
   const dayFull = WEEKDAY_FULL[lang][selectedDate.getDay()];
-  const tasks = events.filter((ev) => ev.category === 'reminder');
   const cards = events.filter((ev) => ev.category !== 'reminder');
-  const timedCards = cards.filter((ev) => ev.time);
   const allDayCards = cards.filter((ev) => !ev.time);
-  const isEmpty = holidays.length === 0 && events.length === 0;
+  const timedCards = cards.filter((ev) => ev.time);
+  const timelineItems = [...allDayCards, ...timedCards];
+  const isEmpty = timelineItems.length === 0 && holidays.length === 0;
+
   const headTitle = isToday
     ? `Hari ini · ${summary.javanese.weton}`
-    : `${dayFull} ${summary.javanese.pasaran}`;
-  const counts: string[] = [];
-  if (cards.length > 0) counts.push(`${cards.length} acara`);
-  if (tasks.length > 0) counts.push(`${tasks.length} tugas`);
-  const headSub = `${summary.hijri.day} ${summary.hijri.monthName} ${summary.hijri.year} H${
-    counts.length > 0 ? ` · ${counts.join(', ')}` : ''
-  }`;
-
-  const renderCard = (ev: CalendarEvent) => {
-    const meta = calendarMeta(ev.category);
-    const timeLabel = ev.time
-      ? ev.endTime
-        ? `${fmtTime(ev.time)} – ${fmtTime(ev.endTime)}`
-        : fmtTime(ev.time)
-      : 'Seharian';
-    const extras = [
-      ev.conferenceUrl ? 'Konferensi video' : null,
-      ev.invitees && ev.invitees.length > 0 ? `${ev.invitees.length} undangan` : null,
-      ev.attachments && ev.attachments.length > 0 ? `${ev.attachments.length} lampiran` : null,
-    ].filter(Boolean);
-    const sub = [ev.location, ev.notes, meta.label, ...extras].filter(Boolean).join(' · ');
-    return (
-      <button
-        key={ev.id}
-        type="button"
-        className="t-event-card"
-        style={{ backgroundColor: eventColor(ev), color: eventOnColor(ev) }}
-        onClick={() => onEditEvent(ev)}
-      >
-        <small>
-          {timeLabel}
-          {ev.repeat !== 'none' ? ' · berulang' : ''}
-        </small>
-        <b>
-          {ev.emoji ? `${ev.emoji} ` : ''}
-          {ev.title}
-        </b>
-        {sub && <span>{sub}</span>}
-      </button>
-    );
-  };
+    : `${dayFull} · ${summary.javanese.pasaran}`;
+  const headSub = `${summary.hijri.day} ${summary.hijri.monthName} ${summary.hijri.year} H · ${timelineItems.length} acara`;
 
   return (
     <section className="t-agenda" aria-label="Agenda hari terpilih">
@@ -104,50 +82,51 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
         </div>
       </div>
 
-      {holidays.map((h) => (
-        <div
-          key={`${h.date}-${h.name}`}
-          className="t-event-card is-static"
-          style={
-            h.type === 'national'
-              ? { backgroundColor: '#E05252', color: '#FFFFFF' }
-              : { backgroundColor: '#F2B63C', color: '#3A2A05' }
-          }
-        >
-          <small>{h.type === 'national' ? 'Seharian · Libur Nasional' : 'Seharian · Cuti Bersama'}</small>
-          <b>{h.name}</b>
+      {timelineItems.length > 0 && (
+        <div className="t-tl-list" role="list">
+          {timelineItems.map((ev) => {
+            const meta = calendarMeta(ev.category);
+            const bg = safeSolidBg(eventColor(ev));
+            const timeShort = ev.time ? fmtTime(ev.time) : 'Hari';
+            const timeLabel = ev.time
+              ? ev.endTime
+                ? `${fmtTime(ev.time)} – ${fmtTime(ev.endTime)}`
+                : fmtTime(ev.time)
+              : 'Seharian';
+            const extras = [
+              ev.conferenceUrl ? 'Konferensi video' : null,
+              ev.invitees && ev.invitees.length > 0 ? `${ev.invitees.length} undangan` : null,
+              ev.attachments && ev.attachments.length > 0 ? `${ev.attachments.length} lampiran` : null,
+            ].filter(Boolean);
+            const sub = [ev.location, ev.notes, meta.label, ...extras].filter(Boolean).join(' · ');
+
+            return (
+              <div key={ev.id} className="t-tl-row" role="listitem">
+                <span className="t-tl-time">{timeShort}</span>
+                <span className="t-tl-rail" aria-hidden="true">
+                  <span className="t-tl-dot" style={{ backgroundColor: bg }} />
+                </span>
+                <button
+                  type="button"
+                  className="t-event-card t-tl-card"
+                  style={{ backgroundColor: bg, color: '#FFFFFF' }}
+                  onClick={() => onEditEvent(ev)}
+                >
+                  <small>
+                    {timeLabel}
+                    {ev.repeat !== 'none' ? ' · berulang' : ''}
+                  </small>
+                  <b>
+                    {ev.emoji ? `${ev.emoji} ` : ''}
+                    {ev.title}
+                  </b>
+                  {sub && <span>{sub}</span>}
+                </button>
+              </div>
+            );
+          })}
         </div>
-      ))}
-
-      {allDayCards.map(renderCard)}
-
-      {timedCards.map((ev) => (
-        <React.Fragment key={ev.id}>
-          <div className="t-agenda-time">{fmtTime(ev.time)}</div>
-          {renderCard(ev)}
-        </React.Fragment>
-      ))}
-
-      {tasks.length > 0 && <div className="t-agenda-time">Tugas</div>}
-      {tasks.map((ev) => (
-        <button
-          key={ev.id}
-          type="button"
-          className="t-task-row"
-          onClick={() => onEditEvent(ev)}
-        >
-          <span
-            className="t-task-ring"
-            style={{ borderColor: eventColor(ev) }}
-            aria-hidden="true"
-          />
-          <span className="t-task-main">
-            {ev.emoji ? `${ev.emoji} ` : ''}
-            {ev.title}
-            {ev.time && <small>{fmtTime(ev.time)}</small>}
-          </span>
-        </button>
-      ))}
+      )}
 
       {isEmpty && (
         <p className="t-agenda-empty">
@@ -157,3 +136,5 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
     </section>
   );
 };
+
+export const MonthAgenda = React.memo(MonthAgendaInner);
