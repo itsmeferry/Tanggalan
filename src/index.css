@@ -2273,3 +2273,29 @@ button.t-allday-chip:active { transform: scale(0.95); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .dark .t-topbar-title { box-shadow: 0 6px 18px rgba(0,0,0,0.4); }
+/* GOOD SHADOW: dua lapis lembut tinted, blur besar opacity rendah, offset kecil */
+:root {
+  --t-shadow-card: 0 2px 6px rgba(79, 109, 245, 0.07), 0 16px 38px -12px rgba(60, 64, 150, 0.20);
+  --t-shadow-pill: 0 1px 3px rgba(79, 109, 245, 0.08), 0 10px 24px -8px rgba(60, 64, 150, 0.24);
+  --t-shadow-fab: 0 4px 10px rgba(79, 109, 245, 0.28), 0 16px 34px -8px rgba(79, 109, 245, 0.48);
+  --t-shadow-modal: 0 6px 16px rgba(43, 48, 110, 0.12), 0 30px 70px -18px rgba(43, 48, 110, 0.34);
+  --t-shadow-drawer: 4px 0 14px rgba(43, 48, 110, 0.08), 24px 0 56px -12px rgba(43, 48, 110, 0.28);
+  --t-card-shadow: var(--t-shadow-card);
+}
+.dark {
+  --t-shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28), 0 16px 38px -14px rgba(0, 0, 0, 0.55);
+  --t-shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.32), 0 10px 24px -10px rgba(0, 0, 0, 0.55);
+  --t-shadow-fab: 0 4px 10px rgba(79, 109, 245, 0.22), 0 16px 34px -10px rgba(79, 109, 245, 0.42);
+  --t-shadow-modal: 0 6px 16px rgba(0, 0, 0, 0.35), 0 30px 70px -20px rgba(0, 0, 0, 0.65);
+  --t-shadow-drawer: 4px 0 14px rgba(0, 0, 0, 0.3), 24px 0 56px -14px rgba(0, 0, 0, 0.6);
+  --t-card-shadow: var(--t-shadow-card);
+}
+.t-card, .t-tools .t-card, .t-month-card, .t-event-card, .t-week-strip,
+.t-day-head, .t-reminder-row, .t-schedule-card { box-shadow: var(--t-shadow-card); }
+.t-topbar-icon, .t-today-btn, .t-topbar-title, .t-drawer-gear { box-shadow: var(--t-shadow-pill); }
+.dark .t-topbar-icon, .dark .t-today-btn, .dark .t-topbar-title, .dark .t-tools .t-card { box-shadow: var(--t-shadow-pill); }
+.dark .t-tools .t-card { box-shadow: var(--t-shadow-card); }
+.t-card-fab, .t-fab { box-shadow: var(--t-shadow-fab); }
+.t-drawer-panel { box-shadow: var(--t-shadow-drawer); }
+.t-whatsnew-card, .t-editor-panel, .t-search-panel, .t-modal-card { box-shadow: var(--t-shadow-modal); }
+.t-toast { box-shadow: var(--t-shadow-pill); }
