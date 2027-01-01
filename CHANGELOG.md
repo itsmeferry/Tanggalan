@@ -2,6 +2,14 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Bentrok tanda tangan saat update**: workflow CI sebelumnya membuat keystore fallback baru di setiap run bila secret signing belum ada, sehingga APK antar-rilis beda tanda tangan dan Android menolak memasang di atas versi lama ("paket bentrok dengan paket yang sudah ada"). Workflow kini wajib memakai keystore rilis tetap dari GitHub Secrets dan gagal terang-terangan bila secret belum ada (tidak ada lagi keystore sekali pakai).
+
+### Added
+- **Pembaruan otomatis tanpa tombol download/install**: aplikasi Android mengecek rilis GitHub terbaru setiap dibuka (cache cek 6 jam), mengunduh APK baru otomatis di latar belakang dengan banner progres, memverifikasi ukuran + SHA-256 + package + tanda tangan, lalu membuka installer Android otomatis. Pengaturan hanya menampilkan status versi/pembaruan terakhir dicek. Bila installer ditolak/ditunda, pengingat berikutnya pada pembukaan aplikasi berikutnya.
+
 ## [0.0.2-alpha] - 2027-01-01
 
 - **`versionName`:** `0.0.2-alpha` | **`versionCode`:** `4` (see [`VERSIONING.md`](./VERSIONING.md))

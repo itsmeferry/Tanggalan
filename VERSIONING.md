@@ -73,3 +73,13 @@ Before bumping `versionName` and `versionCode` for any new release:
 3. Confirm `npm run lint`, `npm run test`, and `npm run build` pass with zero errors.
 4. Keep R8 safe config intact on Capacitor/Android builds (`android.enableR8.fullMode=false`, `isShrinkResources=false`).
 5. Tag the commit consistently (e.g., `v0.0.1-alpha`, `v1.1.0`) and attach the APK with checksum to GitHub Releases.
+
+---
+
+## 7. Signing Stability (Wajib)
+
+- Every release APK MUST be signed with the **same permanent release keystore**, supplied to GitHub Actions via repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+- Generating a throwaway/fallback keystore in CI is **forbidden**: a different signing certificate makes Android reject the update over the installed app ("package conflicts with an existing package") and forces an uninstall that wipes local data.
+- If the secrets are missing, the workflow must fail loudly instead of signing with a new key.
+- Back up the keystore file and its passwords outside GitHub. Losing them means every user must uninstall once before the next update can install.
+- The in-app auto-updater (`src/lib/updater.ts` + `TanggalanUpdatePlugin`) relies on this: it downloads the newest GitHub release APK automatically on app open and opens the Android installer; it can only update in place while the signing certificate stays identical.
