@@ -13,7 +13,7 @@ import { ThemesAndIconsView } from './ThemesAndIconsView';
 export type SplitRatio = '70-30' | '50-50' | '90-10';
 
 // Version displayed strictly as versionName (versionCode is intentionally hidden in UI)
-const APP_VERSION_NAME = '0.0.1-alpha';
+const APP_VERSION_NAME = '0.0.2-alpha';
 
 interface SettingsViewProps {
   lang: LangCode;
