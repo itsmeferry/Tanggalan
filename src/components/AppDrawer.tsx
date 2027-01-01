@@ -28,6 +28,7 @@ export type DrawerTab =
   | 'holidays'
   | 'tools'
   | 'trash'
+  | 'sync'
   | 'manage'
   | 'settings';
 
@@ -42,6 +43,7 @@ interface AppDrawerProps {
   activeTab: DrawerTab;
   calendars: LocalCalendar[];
   trashCount: number;
+  syncSubtitle: string;
   visibleCategories: Record<string, boolean>;
   showHolidays: boolean;
   hapticsEnabled: boolean;
@@ -66,6 +68,7 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
   activeTab,
   calendars,
   trashCount,
+  syncSubtitle,
   visibleCategories,
   showHolidays,
   hapticsEnabled,
@@ -455,15 +458,7 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
             <Trash2 size={21} />,
             'trash'
           )}
-          <div className="t-drawer-row is-disabled" aria-disabled="true">
-            <span className="t-drawer-row-icon" aria-hidden="true">
-              <RefreshCw size={21} />
-            </span>
-            <span className="t-drawer-row-grow">
-              Sinkronkan sekarang
-              <small>Tahap berikutnya</small>
-            </span>
-          </div>
+          {menuRow('Sinkronkan sekarang', syncSubtitle, <RefreshCw size={21} />, 'sync')}
         </div>
 
         <button

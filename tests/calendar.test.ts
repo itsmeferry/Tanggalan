@@ -627,3 +627,196 @@ test('Fondasi data: recurrence count/endDate/exceptions/interval diekspansi bena
   assert.ok(stamped.attachments?.[0].id?.startsWith('att-'));
   assert.equal((stamped as unknown as Record<string, unknown>).fieldLain, 'tetap');
 });
+
+/* ---------------- Poin 2: sinkron kalender perangkat ---------------- */
+import {
+  applyPushResults,
+  buildDeviceRrule,
+  deviceEventToLocal,
+  localEventToDeviceInput,
+  parseDeviceRrule,
+  planDeviceSync,
+  type DeviceCalendar,
+  type DeviceEventRaw,
+} from '../src/lib/deviceSync';
+
+const SYNC_CALS: DeviceCalendar[] = [
+  {
+    id: '1', name: 'Ponsel saya', accountName: 'ferry@example.com',
+    accountType: 'com.google', color: 0, primary: true, visible: true,
+    accessLevel: 700, writable: true, syncEvents: true,
+  },
+  {
+    id: '2', name: 'Libur bersama', accountName: 'ferry@example.com',
+    accountType: 'com.google', color: 0, primary: false, visible: true,
+    accessLevel: 200, writable: false, syncEvents: true,
+  },
+];
+
+function deviceRaw(partial: Partial<DeviceEventRaw>): DeviceEventRaw {
+  return {
+    deviceEventId: '10', calendarId: '1', title: 'Pengajian Rutin',
+    description: '', location: 'Musholla RT 17',
+    beginMs: new Date(2027, 0, 1, 19, 30).getTime(),
+    endMs: new Date(2027, 0, 1, 21, 0).getTime(),
+    allDay: false, timezone: 'Asia/Jakarta', rrule: '', exdate: '',
+    uid2445: '', deleted: false,
+    ...partial,
+  };
+}
+
+const syncOpts = {
+  calendars: SYNC_CALS,
+  selectedCalendarIds: ['1', '2'],
+  targetCalendarId: '1',
+  fallbackCategory: 'personal',
+  lastSyncAt: '2027-01-01T00:00:00.000Z',
+  now: new Date('2027-01-02T00:00:00.000Z'),
+};
+
+test('sinkron perangkat: tarik baru + dedupe uid/externalId idempoten', () => {
+  const raw = deviceRaw({ uid2445: 'pengajian@perangkat' });
+  const first = planDeviceSync([], [raw], syncOpts);
+  assert.equal(first.stats.pulledNew, 1);
+  assert.equal(first.events.length, 1);
+  assert.equal(first.events[0].uid, 'pengajian@perangkat');
+  assert.equal(first.events[0].source, 'device-calendar');
+  assert.equal(first.events[0].externalId, 'device:1:10');
+  assert.equal(first.events[0].date, '2027-01-01');
+  assert.equal(first.events[0].time, '19:30');
+  assert.equal(first.events[0].endTime, '21:00');
+  // Sinkron ulang data yang sama: tidak ada duplikat, tidak ada kiriman.
+  const second = planDeviceSync(first.events, [raw], {
+    ...syncOpts, lastSyncAt: '2027-01-02T00:00:00.000Z',
+  });
+  assert.equal(second.events.length, 1);
+  assert.equal(second.stats.pulledNew, 0);
+  assert.equal(second.toPush.length, 0);
+  // Tanpa UID_2445 pun dedupe lewat externalId.
+  const noUid = deviceRaw({ deviceEventId: '11', title: 'Arisan' });
+  const a = planDeviceSync([], [noUid], syncOpts);
+  const b = planDeviceSync(a.events, [noUid], syncOpts);
+  assert.equal(b.events.length, 1);
+  assert.equal(b.toPush.length, 0);
+});
+
+test('sinkron perangkat: kirim lokal ke target, hasil kirim menautkan externalId', () => {
+  const local: CalendarEvent = {
+    id: 'lokal1', title: 'Rapat RT', date: '2027-01-05', time: '20:00',
+    endTime: '21:00', category: 'personal', repeat: 'none',
+    uid: 'lokal1@tanggalan.fsw', source: 'local',
+    updatedAt: '2027-01-01T10:00:00.000Z',
+  };
+  const plan = planDeviceSync([local], [], syncOpts);
+  assert.equal(plan.stats.pushedNew, 1);
+  assert.equal(plan.toPush[0].calendarId, '1');
+  assert.equal(plan.toPush[0].uid, 'lokal1@tanggalan.fsw');
+  const stats = { ...plan.stats };
+  const applied = applyPushResults(
+    plan.events,
+    [{ uid: 'lokal1@tanggalan.fsw', calendarId: '1', deviceEventId: '99', ok: true }],
+    stats,
+    new Date('2027-01-02T00:00:00.000Z')
+  );
+  assert.equal(applied[0].externalId, 'device:1:99');
+  // Putaran berikutnya dengan salinan perangkat yang sama: sudah cocok.
+  const echoed = deviceRaw({
+    deviceEventId: '99', title: 'Rapat RT', location: '',
+    beginMs: new Date(2027, 0, 5, 20, 0).getTime(),
+    endMs: new Date(2027, 0, 5, 21, 0).getTime(),
+    uid2445: 'lokal1@tanggalan.fsw',
+  });
+  const again = planDeviceSync(applied, [echoed], {
+    ...syncOpts, lastSyncAt: '2027-01-02T00:00:00.000Z',
+  });
+  assert.equal(again.events.length, 1);
+  assert.equal(again.toPush.length, 0);
+  assert.equal(again.stats.pulledUpdated, 0);
+});
+
+test('sinkron perangkat: konflik lokal-menang, perangkat-menang, hanya-baca, sampah', () => {
+  const raw = deviceRaw({ title: 'Judul perangkat' });
+  const pulled = planDeviceSync([], [raw], syncOpts).events;
+  // Lokal diubah setelah sinkron terakhir -> lokal menang + dikirim.
+  const editedLocal = [{ ...pulled[0], title: 'Judul lokal baru', updatedAt: '2027-01-01T12:00:00.000Z' }];
+  const conflict = planDeviceSync(editedLocal, [raw], syncOpts);
+  assert.equal(conflict.stats.conflictsLocalWins, 1);
+  assert.equal(conflict.events[0].title, 'Judul lokal baru');
+  assert.equal(conflict.toPush.length, 1);
+  assert.equal(conflict.toPush[0].deviceEventId, '10');
+  // Lokal tidak berubah sejak sinkron -> versi perangkat menang.
+  const deviceWins = planDeviceSync(
+    [{ ...pulled[0], updatedAt: '2026-12-31T00:00:00.000Z' }],
+    [deviceRaw({ title: 'Judul perangkat v2' })],
+    syncOpts
+  );
+  assert.equal(deviceWins.stats.pulledUpdated, 1);
+  assert.equal(deviceWins.events[0].title, 'Judul perangkat v2');
+  assert.equal(deviceWins.toPush.length, 0);
+  // Kalender hanya-baca: ditarik, perubahan lokal tidak dikirim balik.
+  const readOnlyRaw = deviceRaw({ deviceEventId: '20', calendarId: '2', title: 'Libur' });
+  const roPulled = planDeviceSync([], [readOnlyRaw], syncOpts).events;
+  const roEdited = [{ ...roPulled[0], title: 'Libur diubah', updatedAt: '2027-01-01T12:00:00.000Z' }];
+  const roPlan = planDeviceSync(roEdited, [readOnlyRaw], syncOpts);
+  assert.equal(roPlan.toPush.length, 0);
+  assert.equal(roPlan.stats.skippedReadOnly, 1);
+  // Sampah tertaut menghapus salinan perangkat; tidak dihidupkan lagi.
+  const trashed = [{ ...pulled[0], deletedAt: '2027-01-01T13:00:00.000Z' }];
+  const trashPlan = planDeviceSync(trashed, [raw], syncOpts);
+  assert.deepEqual(trashPlan.toDelete, [{ calendarId: '1', deviceEventId: '10' }]);
+  assert.ok(trashPlan.events[0].deletedAt);
+  // DELETED dari perangkat memasukkan acara lokal ke Sampah.
+  const deletedPlan = planDeviceSync(pulled, [deviceRaw({ deleted: true })], syncOpts);
+  assert.equal(deletedPlan.stats.trashedFromDevice, 1);
+  assert.ok(deletedPlan.events[0].deletedAt);
+  // Tanpa kalender tujuan: acara lokal jujur belum dikirim.
+  const noTarget = planDeviceSync(
+    [{ id: 'x', title: 'X', date: '2027-01-03', category: 'personal', repeat: 'none' }],
+    [],
+    { ...syncOpts, targetCalendarId: null }
+  );
+  assert.equal(noTarget.toPush.length, 0);
+  assert.equal(noTarget.stats.skippedNoTarget, 1);
+});
+
+test('sinkron perangkat: seharian, selapan, RRULE bolak-balik', () => {
+  // Seharian multi-hari: DTEND eksklusif UTC.
+  const allDay = deviceEventToLocal(
+    deviceRaw({
+      allDay: true, title: 'Libur panjang',
+      beginMs: Date.UTC(2027, 0, 1), endMs: Date.UTC(2027, 0, 4),
+    }),
+    'personal'
+  ).event;
+  assert.equal(allDay.date, '2027-01-01');
+  assert.equal(allDay.endDate, '2027-01-03');
+  assert.equal(allDay.time, undefined);
+  const back = localEventToDeviceInput(allDay, '1');
+  assert.equal(back.beginMs, Date.UTC(2027, 0, 1));
+  assert.equal(back.endMs, Date.UTC(2027, 0, 4));
+  // Selapan <-> FREQ=DAILY;INTERVAL=35.
+  const selapan: CalendarEvent = {
+    id: 's1', title: 'Selapanan', date: '2027-01-01', category: 'tradition',
+    repeat: 'selapan', recurrence: { freq: 'selapan', interval: 1 },
+  };
+  assert.equal(buildDeviceRrule(selapan), 'FREQ=DAILY;INTERVAL=35');
+  const parsedSelapan = parseDeviceRrule('FREQ=DAILY;INTERVAL=70');
+  assert.equal(parsedSelapan.repeat, 'selapan');
+  assert.equal(parsedSelapan.recurrence?.interval, 2);
+  // Mingguan + COUNT + EXDATE bolak-balik.
+  const weekly = deviceEventToLocal(
+    deviceRaw({
+      rrule: 'FREQ=WEEKLY;COUNT=4',
+      exdate: '20270108T123000Z',
+    }),
+    'personal'
+  ).event;
+  assert.equal(weekly.repeat, 'weekly');
+  assert.equal(weekly.recurrence?.count, 4);
+  assert.deepEqual(weekly.recurrence?.exceptions, [
+    new Date(Date.UTC(2027, 0, 8, 12, 30)).toLocaleDateString('en-CA'),
+  ]);
+  assert.equal(buildDeviceRrule(weekly), 'FREQ=WEEKLY;COUNT=4');
+  // BYDAY di luar pola: diimpor terdekat + ditandai tidak didukung penuh.
+  assert.equal(parseDeviceRrule('FREQ=WEEKLY;BYDAY=MO,WE').unsupported, true);
+});
