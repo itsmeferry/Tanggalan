@@ -2,7 +2,13 @@ import React, { useMemo, useRef, useState } from 'react';
 import { formatDateKey, getHolidaysForDate, type HolidayRegion } from '../data/holidays';
 import { WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { getDaySummary, type HijriMethod } from '../lib/calendarMath';
-import { calendarMeta, getEventsForDate, type CalendarEvent } from '../lib/events';
+import { eventColor, eventOnColor, getEventsForDate, type CalendarEvent } from '../lib/events';
+import {
+  COLLAPSE_PX,
+  rubberBandCollapse,
+  settleCollapseTarget,
+  stretchProgress,
+} from '../lib/collapse';
 import { triggerHaptic } from '../lib/haptics';
 
 export interface DisplayLayers {
@@ -26,9 +32,11 @@ interface CalendarGridProps {
   showHolidays?: boolean;
   layers: DisplayLayers;
   hapticsEnabled: boolean;
-  /** 0 = full month, 1 = collapsed to the selected week (agenda dragged up). */
+  /** MELAR (-0.55) = cell melar pill event terlihat, 0 = bulan penuh, 1 = seminggu. */
   collapse?: number;
   collapseDragging?: boolean;
+  onCollapseChange?: (collapse: number, dragging: boolean) => void;
+  onSpringCollapse?: (target: number, velocityPerSec?: number) => void;
   onSelectDate: (date: Date) => void;
   onChangeMonth: (delta: number) => void;
   onRescheduleEvent: (eventId: string, newDateKey: string) => void;
@@ -76,6 +84,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   hapticsEnabled,
   collapse = 0,
   collapseDragging = false,
+  onCollapseChange,
+  onSpringCollapse,
   onSelectDate,
   onChangeMonth,
   onRescheduleEvent,
@@ -83,10 +93,20 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [isSwiping, setIsSwiping] = useState(false);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
-  const startXRef = useRef<number | null>(null);
-  const startYRef = useRef<number | null>(null);
   const pointerMovedRef = useRef(false);
   const lastWheelRef = useRef<number>(0);
+  const collapseRef = useRef(collapse);
+  collapseRef.current = collapse;
+  const gestureRef = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    startCollapse: number;
+    mode: 'x' | 'y' | null;
+    samples: { t: number; collapse: number }[];
+    raf: number | null;
+    pending: number | null;
+  } | null>(null);
 
   const threeMonths = useMemo(() => {
     const prev = new Date(year, month - 1, 1);
@@ -112,41 +132,91 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     return idx < 0 ? 0 : Math.floor(idx / 7);
   }, [threeMonths, selectedDateKey]);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
-    startXRef.current = e.touches[0].clientX;
-    startYRef.current = e.touches[0].clientY;
+  // Gestur grid satu pintu (pointer): horizontal = ganti bulan mengikuti
+  // jari, vertikal = cell melar (tarik bawah, menetap setelah ambang) /
+  // menciut ke seminggu (tarik atas), sama seperti agenda.
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    gestureRef.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startCollapse: collapseRef.current,
+      mode: null,
+      samples: [{ t: performance.now(), collapse: collapseRef.current }],
+      raf: null,
+      pending: null,
+    };
     pointerMovedRef.current = false;
-    setIsSwiping(true);
   };
 
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (startXRef.current === null || startYRef.current === null) return;
-    const dx = e.touches[0].clientX - startXRef.current;
-    const dy = e.touches[0].clientY - startYRef.current;
-    if (!pointerMovedRef.current && Math.abs(dy) > Math.abs(dx)) {
-      startXRef.current = null;
-      setIsSwiping(false);
-      setDragOffsetPx(0);
+  const handlePointerMove = (e: React.PointerEvent) => {
+    const g = gestureRef.current;
+    if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (!g.mode) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+      g.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      pointerMovedRef.current = true;
+      try { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* pointer sintetis */ }
+      if (g.mode === 'x') setIsSwiping(true);
+      else onCollapseChange?.(collapseRef.current, true);
+    }
+    if (g.mode === 'x') {
+      setDragOffsetPx(dx * 0.65);
       return;
     }
-    if (Math.abs(dx) > 10) pointerMovedRef.current = true;
-    setDragOffsetPx(dx * 0.65);
+    const raw = g.startCollapse - dy / COLLAPSE_PX;
+    const next = rubberBandCollapse(raw);
+    g.pending = next;
+    g.samples.push({ t: performance.now(), collapse: next });
+    if (g.samples.length > 6) g.samples.shift();
+    if (g.raf === null) {
+      g.raf = requestAnimationFrame(() => {
+        g.raf = null;
+        if (g.pending !== null) onCollapseChange?.(g.pending, true);
+      });
+    }
   };
 
-  const handleTouchEnd = () => {
-    if (startXRef.current === null) return;
-    if (dragOffsetPx < -60) {
-      triggerHaptic('swipe', hapticsEnabled);
-      onChangeMonth(1);
-    } else if (dragOffsetPx > 60) {
-      triggerHaptic('swipe', hapticsEnabled);
-      onChangeMonth(-1);
+  const handlePointerEnd = (e: React.PointerEvent) => {
+    const g = gestureRef.current;
+    if (!g || e.pointerId !== g.id) return;
+    gestureRef.current = null;
+    if (g.raf !== null) cancelAnimationFrame(g.raf);
+    if (g.mode === 'x') {
+      const dx = e.clientX - g.startX;
+      if (dx < -60) {
+        triggerHaptic('swipe', hapticsEnabled);
+        onChangeMonth(1);
+      } else if (dx > 60) {
+        triggerHaptic('swipe', hapticsEnabled);
+        onChangeMonth(-1);
+      }
+      setIsSwiping(false);
+      setDragOffsetPx(0);
+    } else if (g.mode === 'y') {
+      const now = performance.now();
+      const recent = g.samples.filter((s) => now - s.t < 110);
+      let velocity = 0;
+      if (recent.length >= 2) {
+        const first = recent[0];
+        const lastS = recent[recent.length - 1];
+        const dt = (lastS.t - first.t) / 1000;
+        if (dt > 0.01) velocity = (lastS.collapse - first.collapse) / dt;
+      }
+      velocity = Math.max(-4, Math.min(4, velocity));
+      const current = g.pending ?? collapseRef.current;
+      if (g.pending !== null) onCollapseChange?.(g.pending, true);
+      const target = settleCollapseTarget(current, velocity);
+      if (target !== g.startCollapse) triggerHaptic('tick', hapticsEnabled);
+      if (onSpringCollapse) onSpringCollapse(target, velocity);
+      else onCollapseChange?.(target, false);
     }
-    startXRef.current = null;
-    startYRef.current = null;
-    setIsSwiping(false);
-    setDragOffsetPx(0);
+    window.setTimeout(() => {
+      pointerMovedRef.current = false;
+    }, 60);
   };
 
   const handleWheel = (e: React.WheelEvent) => {
@@ -159,7 +229,12 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   };
 
   const ROW_PITCH = 50; // 46px cell + 4px gap
-  const gridHeight = ROW_PITCH * 6 - 4 - ROW_PITCH * 5 * collapse;
+  const prog = stretchProgress(collapse);
+  const rowH = 46 + prog * 52; // cell melar sampai pill event muat terbaca
+  const gridHeight =
+    collapse >= 0
+      ? ROW_PITCH * 6 - 4 - ROW_PITCH * 5 * collapse
+      : (rowH + 4) * 6 - 4;
 
   return (
     <div className="t-month-card">
@@ -173,9 +248,10 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       <div
         className="t-pager-viewport"
         data-collapse={collapse.toFixed(2)}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
         onWheel={handleWheel}
         style={{
           height: gridHeight,
@@ -197,7 +273,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                 className="t-calendar-grid"
                 role="grid"
                 style={{
-                  transform: `translateY(${-selectedRow * ROW_PITCH * collapse}px)`,
+                  transform: `translateY(${-selectedRow * ROW_PITCH * Math.max(0, collapse)}px)`,
+                  gridAutoRows: `${rowH}px`,
                   transition: collapseDragging
                     ? 'none'
                     : 'transform 450ms cubic-bezier(0.3, 0.9, 0.3, 1)',
@@ -240,6 +317,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                     aria-selected={isSelected}
                     aria-label={`${cell.date.getDate()} ${summary.javanese.weton} ${summary.hijri.day} ${summary.hijri.monthName}`}
                     className={classes.join(' ')}
+                    style={
+                      prog > 0
+                        ? { height: rowH, minHeight: rowH, justifyContent: 'flex-start', overflow: 'hidden' }
+                        : undefined
+                    }
                     onClick={() => {
                       if (pointerMovedRef.current) return;
                       triggerHaptic('tick', hapticsEnabled);
@@ -260,13 +342,37 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                       }
                     }}
                   >
-                    <span className="t-cell-greg">{cell.date.getDate()}</span>
+                    <span
+                      className="t-cell-greg"
+                      style={
+                        prog > 0
+                          ? { transform: `scale(1, ${1 + prog * 0.22})`, height: 28 - prog * 6, lineHeight: `${28 - prog * 6}px` }
+                          : undefined
+                      }
+                    >
+                      {cell.date.getDate()}
+                    </span>
 
-                    {layers.showHijriPasaran && (
-                      <span className="t-cell-sub">{summary.compactCellLabel}</span>
+                    {layers.showHijriPasaran && prog < 0.85 && (
+                      <span className="t-cell-sub" style={{ opacity: 1 - prog * 0.55 }}>
+                        {summary.compactCellLabel}
+                      </span>
                     )}
 
-                    <div className="t-cell-dots" aria-hidden="true">
+                    <div
+                      className="t-cell-dots"
+                      aria-hidden="true"
+                      style={
+                        prog > 0
+                          ? {
+                              opacity: Math.max(0, 1 - prog * 2.4),
+                              transform: `scale(${1 + prog * 1.6}, 1)`,
+                              height: 5 * (1 - prog),
+                              minHeight: 5 * (1 - prog),
+                            }
+                          : undefined
+                      }
+                    >
                       {hasNational && layers.showHolidayLabels && (
                         <span className="t-marker-dot" style={{ backgroundColor: '#E05252' }} />
                       )}
@@ -280,10 +386,54 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                         <span
                           key={ev.id}
                           className="t-marker-dot"
-                          style={{ backgroundColor: calendarMeta(ev.category).solid }}
+                          style={{ backgroundColor: eventColor(ev) }}
                         />
                       ))}
                     </div>
+
+                    {prog > 0.02 && dayEvents.length > 0 && (
+                      <span className="t-cell-pills" aria-hidden="true">
+                        {dayEvents.slice(0, 2).map((ev, pillIdx) => {
+                          const threshold = pillIdx === 0 ? 0.12 : 0.42;
+                          const lp = Math.max(0, Math.min(1, (prog - threshold) / 0.28));
+                          return (
+                            <span
+                              key={ev.id}
+                              className="t-cell-pill"
+                              style={{
+                                backgroundColor: eventColor(ev),
+                                color: eventOnColor(ev),
+                                opacity: lp,
+                                maxHeight: lp * 42,
+                                transform: `scale(${0.55 + lp * 0.45}, ${0.3 + lp * 0.7})`,
+                              }}
+                            >
+                              {ev.emoji ? `${ev.emoji} ` : ''}
+                              {ev.title}
+                              {ev.time && (
+                                <span
+                                  className="t-cell-pill-time"
+                                  style={{ opacity: Math.max(0, Math.min(1, (prog - 0.62) / 0.3)) }}
+                                >
+                                  {ev.time.replace(':', '.')}
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })}
+                        {dayEvents.length > 2 && (
+                          <span
+                            className="t-cell-pill is-more"
+                            style={{
+                              opacity: Math.max(0, Math.min(1, (prog - 0.68) / 0.28)),
+                              maxHeight: Math.max(0, Math.min(1, (prog - 0.68) / 0.28)) * 42,
+                            }}
+                          >
+                            +{dayEvents.length - 2} lagi
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </button>
                 );
               })}

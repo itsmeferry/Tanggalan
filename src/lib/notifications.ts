@@ -202,6 +202,8 @@ export async function syncReminders(
       const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
       const dateKey = toDateKey(day);
       for (const event of getEventsForDate(events, dateKey)) {
+        // Acara multi-hari hanya diingatkan pada hari mulainya.
+        if (event.repeat === 'none' && event.endDate && dateKey !== event.date) continue;
         const reminders = eventReminders(event);
         if (reminders.length === 0) continue;
         if (event.completedDates?.includes(dateKey)) continue;

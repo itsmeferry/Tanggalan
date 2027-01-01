@@ -12,14 +12,18 @@ import {
 } from '../src/lib/calendarMath';
 import {
   calendarMeta,
+  eventColor,
+  eventOnColor,
   getEventsForDate,
   groupTrashByDaysRemaining,
+  parseIcsEvents,
   parseNaturalLanguageEvent,
   purgeExpiredTrash,
   setCalendarRegistry,
   trashDaysRemaining,
   DEFAULT_CALENDARS,
 } from '../src/lib/events';
+import { MELAR, rubberBandCollapse, settleCollapseTarget, stretchProgress } from '../src/lib/collapse';
 import { buildLauncherIconSvgString, buildMonochromeIconSvgString } from '../src/lib/icons';
 
 function luminance(hex: string): number {
@@ -161,15 +165,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.0.8-alpha');
+  assert.equal(pkg.version, '0.0.9-alpha');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.0.8-alpha"'));
-  assert.ok(gradle.includes('versionCode = 10'));
+  assert.ok(gradle.includes('versionName = "0.0.9-alpha"'));
+  assert.ok(gradle.includes('versionCode = 11'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.0.8-alpha'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.0.9-alpha'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -377,4 +381,56 @@ test('Kelola kalender: registri dinamis nama/warna + fallback aman', () => {
   assert.equal(calendarMeta('tidak-ada').label, 'Pribadi');
   setCalendarRegistry(DEFAULT_CALENDARS);
   assert.equal(calendarMeta('work').label, 'Kerja');
+});
+
+test('Animasi melar: menetap setelah ambang, tarikan kecil kembali normal', () => {
+  assert.equal(settleCollapseTarget(MELAR, 0), MELAR);
+  assert.equal(settleCollapseTarget(-0.3, 0), MELAR); // melewati ambang 34%
+  assert.equal(settleCollapseTarget(-0.1, 0), 0); // di bawah ambang: balik normal
+  assert.equal(settleCollapseTarget(-0.1, -2), MELAR); // flick ke bawah: melar
+  assert.equal(settleCollapseTarget(0.6, 0), 1);
+  assert.equal(settleCollapseTarget(0.2, 0), 0);
+  assert.equal(stretchProgress(0), 0);
+  assert.equal(stretchProgress(MELAR), 1);
+  assert.ok(rubberBandCollapse(MELAR - 0.5) > MELAR - 0.5);
+  assert.ok(rubberBandCollapse(1.5) < 1.5);
+});
+
+test('Editor baru: multi-hari, harian, warna sendiri, undangan/konferensi .ics', () => {
+  const multi: CalendarEvent = {
+    id: 'multi', title: 'Kemah warga', date: '2027-01-08', endDate: '2027-01-10',
+    time: '18:00', endTime: '19:00', category: 'family', repeat: 'none',
+    color: '#F2B63C', conferenceUrl: 'https://meet.jit.si/tanggalan-multi',
+    invitees: ['Budi', 'sari@example.com'],
+    attachments: [{ name: 'rundown.pdf', size: 2048 }],
+    timezone: '(GMT+7) Waktu Indonesia Barat',
+  };
+  assert.equal(getEventsForDate([multi], '2027-01-07').length, 0);
+  assert.equal(getEventsForDate([multi], '2027-01-08').length, 1);
+  assert.equal(getEventsForDate([multi], '2027-01-09').length, 1);
+  assert.equal(getEventsForDate([multi], '2027-01-10').length, 1);
+  assert.equal(getEventsForDate([multi], '2027-01-11').length, 0);
+  assert.equal(eventColor(multi), '#F2B63C');
+  assert.equal(eventOnColor(multi), '#1B1D2E');
+  const daily: CalendarEvent = {
+    id: 'harian', title: 'Olahraga pagi', date: '2027-01-01', time: '06:00',
+    category: 'personal', repeat: 'daily',
+  };
+  assert.equal(getEventsForDate([daily], '2027-01-02').length, 1);
+  assert.equal(getEventsForDate([daily], '2026-12-31').length, 0);
+  const parsed = parseIcsEvents(
+    [
+      'BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x@t',
+      'DTSTART:20270108T180000', 'DTEND:20270110T190000',
+      'SUMMARY:Kemah warga', 'URL:https://meet.jit.si/tanggalan-multi',
+      'ATTENDEE;CN=Budi:mailto:undangan@tanggalan.local',
+      'RRULE:FREQ=DAILY', 'END:VEVENT', 'END:VCALENDAR',
+    ].join('\r\n')
+  );
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].endDate, '2027-01-10');
+  assert.equal(parsed[0].endTime, '19:00');
+  assert.equal(parsed[0].repeat, 'daily');
+  assert.deepEqual(parsed[0].invitees, ['Budi']);
+  assert.equal(parsed[0].conferenceUrl, 'https://meet.jit.si/tanggalan-multi');
 });

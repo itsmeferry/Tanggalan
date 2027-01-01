@@ -2,6 +2,15 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.0.9-alpha] - 2027-01-01
+
+- **`versionName`:** `0.0.9-alpha` | **`versionCode`:** `11` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Animasi dinamis pola referensi Ferry**: agenda drag collapse spring, cell kalender melar elastis saat ditarik ke bawah dan **menetap** setelah ambang (tidak auto kembali; tarik ke atas/tombol ⌃/Back untuk normal), label acara berbentuk **pill membulat** muncul bertahap saat melar (judul + jam, "+N lagi"), swipe bulan mengikuti jari, drawer swipe tepi kiri, menu bawah pill tambah cepat morph (chips jam/lokasi/pengingat + tombol simpan berputar), tombol + lingkaran berputar 135° saat editor terbuka. Reduced-motion dihormati, borderless Good Shadow terang/gelap.
+- **Editor acara pola referensi**: Judul + emoji + titik warna, Semua hari, tanggal mulai → selesai + jam 18.00 → 19.00, Lokasi, kalender, pengingat 10 menit sebelumnya (bisa lebih dari satu + khusus), Jangan ulangi (termasuk Setiap hari dan Selapan), Catatan, Konferensi video (tautan ruang tersimpan), Lampiran (metadata berkas tersimpan lokal), Undangan, zona waktu (GMT+7/+8/+9), Batal | Simpan, hapus ke Sampah dari editor. Semua field tersimpan sebagai data acara lokal dan terlihat saat dibuka ulang; Simpan menjadwalkan pengingat nyata.
+- **Acara multi-hari, ulangan harian, warna acara sendiri**; ekspor/impor .ics membawa tanggal selesai, undangan, dan tautan konferensi. Data lama tetap terbaca.
+
 ## [0.0.8-alpha] - 2027-01-01
 
 - **`versionName`:** `0.0.8-alpha` | **`versionCode`:** `10` (see [`VERSIONING.md`](./VERSIONING.md))

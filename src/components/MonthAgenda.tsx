@@ -2,7 +2,13 @@ import React, { useEffect, useRef } from 'react';
 import { WEEKDAY_FULL, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import type { HolidayItem } from '../data/holidays';
 import type { DaySummary } from '../lib/calendarMath';
-import { calendarMeta, type CalendarEvent } from '../lib/events';
+import { calendarMeta, eventColor, eventOnColor, type CalendarEvent } from '../lib/events';
+import {
+  COLLAPSE_PX,
+  MELAR,
+  rubberBandCollapse,
+  settleCollapseTarget,
+} from '../lib/collapse';
 import { triggerHaptic } from '../lib/haptics';
 
 interface MonthAgendaProps {
@@ -13,9 +19,10 @@ interface MonthAgendaProps {
   lang: LangCode;
   hapticsEnabled: boolean;
   isToday: boolean;
-  /** Current month-grid collapse (0 full, 1 one week). */
+  /** MELAR (-0.55) cell melar menetap, 0 bulan penuh, 1 seminggu. */
   collapse: number;
   onCollapseChange: (collapse: number, dragging: boolean) => void;
+  onSpringCollapse: (target: number, velocityPerSec?: number) => void;
   onEditEvent: (ev: CalendarEvent) => void;
 }
 
@@ -38,6 +45,7 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
   isToday,
   collapse,
   onCollapseChange,
+  onSpringCollapse,
   onEditEvent,
 }) => {
   const dayShort = WEEKDAY_SHORT[lang][selectedDate.getDay()].toUpperCase();
@@ -57,9 +65,9 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
     counts.length > 0 ? ` · ${counts.join(', ')}` : ''
   }`;
 
-  // Drag 1:1 dengan jari: grid menyusut 250px (5 baris x 50px), jadi
-  // collapse berubah persis sejauh gerakan jari. Lepas = spring momentum.
-  const COLLAPSE_PX = 250;
+  // Drag 1:1 dengan jari: tarik atas grid menciut ke seminggu, tarik
+  // bawah cell melar elastis dan MENETAP setelah ambang (tidak auto
+  // balik). Lepas = spring momentum bersama dari lib/collapse.
   const dragRef = useRef<{
     startY: number;
     startCollapse: number;
@@ -67,53 +75,17 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
     raf: number | null;
     pending: number | null;
   } | null>(null);
-  const springRef = useRef<number | null>(null);
   const collapseRef = useRef(collapse);
   collapseRef.current = collapse;
 
   useEffect(
     () => () => {
-      if (springRef.current !== null) cancelAnimationFrame(springRef.current);
       if (dragRef.current?.raf) cancelAnimationFrame(dragRef.current.raf);
     },
     []
   );
 
-  const springTo = (target: number, velocity: number) => {
-    if (springRef.current !== null) cancelAnimationFrame(springRef.current);
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      onCollapseChange(target, false);
-      return;
-    }
-    let value = collapseRef.current;
-    let vel = velocity; // collapse per detik
-    let last = performance.now();
-    onCollapseChange(value, true);
-    const step = (now: number) => {
-      const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
-      last = now;
-      // Spring lembut sedikit under-damped: meluncur, tidak snap kasar.
-      const stiffness = 170;
-      const damping = 24;
-      const accel = stiffness * (target - value) - damping * vel;
-      vel += accel * dt;
-      value += vel * dt;
-      if (Math.abs(target - value) < 0.001 && Math.abs(vel) < 0.01) {
-        springRef.current = null;
-        onCollapseChange(target, false);
-        return;
-      }
-      onCollapseChange(Math.max(-0.04, Math.min(1.04, value)), true);
-      springRef.current = requestAnimationFrame(step);
-    };
-    springRef.current = requestAnimationFrame(step);
-  };
-
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (springRef.current !== null) cancelAnimationFrame(springRef.current);
     dragRef.current = {
       startY: e.clientY,
       startCollapse: collapseRef.current,
@@ -121,16 +93,14 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
       raf: null,
       pending: null,
     };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
     onCollapseChange(collapseRef.current, true);
   };
   const handlePointerMove = (e: React.PointerEvent) => {
     const drag = dragRef.current;
     if (!drag) return;
     const raw = drag.startCollapse + (drag.startY - e.clientY) / COLLAPSE_PX;
-    // Rubber-band halus di ujung, bukan berhenti mendadak.
-    const next =
-      raw < 0 ? raw * 0.32 : raw > 1 ? 1 + (raw - 1) * 0.32 : raw;
+    const next = rubberBandCollapse(raw);
     drag.pending = next;
     drag.samples.push({ t: performance.now(), collapse: next });
     if (drag.samples.length > 6) drag.samples.shift();
@@ -156,10 +126,11 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
       if (dt > 0.01) velocity = (lastS.collapse - first.collapse) / dt;
     }
     velocity = Math.max(-4, Math.min(4, velocity));
-    const projected = collapseRef.current + velocity * 0.16;
-    const target = projected > 0.5 ? 1 : 0;
+    const current = drag.pending ?? collapseRef.current;
+    if (drag.pending !== null) onCollapseChange(drag.pending, true);
+    const target = settleCollapseTarget(current, velocity);
     if (target !== drag.startCollapse) triggerHaptic('tick', hapticsEnabled);
-    springTo(target, velocity);
+    onSpringCollapse(target, velocity);
   };
   const dragHandlers = {
     onPointerDown: handlePointerDown,
@@ -175,13 +146,18 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
         ? `${fmtTime(ev.time)} – ${fmtTime(ev.endTime)}`
         : fmtTime(ev.time)
       : 'Seharian';
-    const sub = [ev.location, ev.notes, meta.label].filter(Boolean).join(' · ');
+    const extras = [
+      ev.conferenceUrl ? 'Konferensi video' : null,
+      ev.invitees && ev.invitees.length > 0 ? `${ev.invitees.length} undangan` : null,
+      ev.attachments && ev.attachments.length > 0 ? `${ev.attachments.length} lampiran` : null,
+    ].filter(Boolean);
+    const sub = [ev.location, ev.notes, meta.label, ...extras].filter(Boolean).join(' · ');
     return (
       <button
         key={ev.id}
         type="button"
         className="t-event-card"
-        style={{ backgroundColor: meta.solid, color: meta.onSolid }}
+        style={{ backgroundColor: eventColor(ev), color: eventOnColor(ev) }}
         onClick={() => onEditEvent(ev)}
       >
         <small>
@@ -203,9 +179,9 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
         className="t-agenda-handle"
         role="slider"
         aria-label="Tarik untuk menyusutkan atau membuka kalender"
-        aria-valuemin={0}
+        aria-valuemin={-55}
         aria-valuemax={100}
-        aria-valuenow={Math.round(collapse * 100)}
+        aria-valuenow={Math.round(Math.max(MELAR, Math.min(1, collapse)) * 100)}
         {...dragHandlers}
       />
       <div
@@ -261,7 +237,7 @@ export const MonthAgenda: React.FC<MonthAgendaProps> = ({
         >
           <span
             className="t-task-ring"
-            style={{ borderColor: calendarMeta(ev.category).solid }}
+            style={{ borderColor: eventColor(ev) }}
             aria-hidden="true"
           />
           <span className="t-task-main">
