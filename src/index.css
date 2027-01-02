@@ -4571,6 +4571,125 @@ html.dark[data-mode="dark"] .t-ext-section-meta {
 
 
 /* ==========================================================================
+   Poin 2: Sinkron kalender perangkat (preview ACC poin 2-5).
+   Borderless Good Shadow dua lapis, tanpa garis pembatas/border,
+   terang/gelap mengikuti variabel kartu yang sudah ada.
+   ========================================================================== */
+.t-sync {
+  max-width: 640px; margin: 0 auto; width: 100%;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px calc(110px + env(safe-area-inset-bottom, 0px));
+  color: var(--t-card-ink, var(--t-on-surface));
+  animation: tViewIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.t-sync-card {
+  background-color: var(--t-card-surface, var(--t-surface-elevated));
+  border: none; border-radius: 30px; padding: 20px 18px;
+  box-shadow: var(--t-shadow-card);
+  margin-top: 16px;
+}
+.t-sync-card h2 {
+  margin: 0 0 4px; font-family: var(--t-font-display);
+  font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em;
+}
+.t-sync-hint, .t-sync-label {
+  margin: 0; font-size: 0.9rem; line-height: 1.55;
+  color: var(--t-card-muted, var(--t-on-surface-muted));
+}
+.t-sync-label { margin: 12px 2px; min-height: 1.4em; }
+.t-sync-statusrow, .t-sync-row {
+  display: flex; align-items: center; gap: 14px; padding: 10px 2px;
+}
+.t-sync-statusrow { align-items: flex-start; }
+.t-sync-statusrow .t-sync-dot { margin-top: 7px; }
+.t-sync-grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.t-sync-grow strong { font-size: 1rem; font-weight: 700; line-height: 1.35; }
+.t-sync-grow small {
+  font-size: 0.86rem; line-height: 1.45;
+  color: var(--t-card-muted, var(--t-on-surface-muted));
+}
+.t-sync-dot {
+  width: 12px; height: 12px; border-radius: 9999px; flex-shrink: 0;
+  background-color: var(--t-card-muted, var(--t-on-surface-muted));
+}
+.t-sync-dot.is-ok { background-color: #1FA97A; box-shadow: 0 0 0 6px rgba(31, 169, 122, 0.16); }
+.t-sync-dot.is-wait { background-color: #D97706; box-shadow: 0 0 0 6px rgba(217, 119, 6, 0.16); }
+.t-sync-dot.is-off { background-color: #DC3A4B; box-shadow: 0 0 0 6px rgba(220, 58, 75, 0.14); }
+.t-sync-calicon {
+  width: 44px; height: 44px; border-radius: 15px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background-color: var(--t-card-accent, var(--t-primary)); color: #FFFFFF;
+  box-shadow: 0 8px 18px -8px rgba(30, 30, 70, 0.45);
+}
+.t-sync-bar {
+  height: 10px; border-radius: 9999px; overflow: hidden; margin-top: 14px;
+  background-color: var(--t-view-tonal, var(--t-surface-tonal));
+}
+.t-sync-bar-fill {
+  display: block; height: 100%; width: 40%; border-radius: 9999px;
+  background-color: var(--t-card-accent, var(--t-primary));
+}
+.t-sync-bar-fill.is-running { animation: tSyncSlide 1.1s ease-in-out infinite alternate; }
+@keyframes tSyncSlide { from { transform: translateX(-30%); } to { transform: translateX(190%); } }
+.t-sync-btn {
+  width: 100%; min-height: 54px; margin-top: 10px; padding: 14px 18px;
+  border: none; border-radius: 20px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  background-color: var(--t-card-accent, var(--t-primary)); color: #FFFFFF;
+  font-family: var(--t-font-display); font-size: 1rem; font-weight: 800;
+  box-shadow: 0 12px 26px -12px rgba(30, 30, 70, 0.55), 0 3px 10px -6px rgba(30, 30, 70, 0.35);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: transform 140ms ease, opacity 180ms ease;
+}
+.t-sync-btn:active { transform: scale(0.98); }
+.t-sync-btn:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
+.t-sync-btn.is-ghost {
+  background-color: var(--t-view-tonal, var(--t-surface-tonal));
+  color: var(--t-card-ink, var(--t-on-surface)); box-shadow: none;
+}
+.t-sync-btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.t-sync-btnrow .t-sync-btn { font-size: 0.92rem; }
+.t-sync-spin { animation: tSyncSpin 0.9s linear infinite; }
+@keyframes tSyncSpin { to { transform: rotate(360deg); } }
+.t-sync-target {
+  display: flex; align-items: center; gap: 14px; padding: 12px 2px 4px;
+}
+.t-sync-target > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.t-sync-target strong { font-size: 0.98rem; font-weight: 700; }
+.t-sync-target small {
+  font-size: 0.86rem; line-height: 1.45;
+  color: var(--t-card-muted, var(--t-on-surface-muted));
+}
+.t-sync-target select {
+  max-width: 46%; min-height: 48px; padding: 10px 14px;
+  border: none; border-radius: 16px; cursor: pointer;
+  background-color: var(--t-view-tonal, var(--t-surface-tonal));
+  color: var(--t-card-ink, var(--t-on-surface));
+  font-family: var(--t-font-body); font-size: 0.92rem; font-weight: 700;
+}
+.t-sync-seg {
+  display: flex; gap: 5px; padding: 5px; margin: 14px 0 12px;
+  border-radius: 9999px;
+  background-color: var(--t-view-tonal, var(--t-surface-tonal));
+}
+.t-sync-seg button {
+  flex: 1; min-height: 46px; padding: 10px 8px; border: none; border-radius: 9999px;
+  background: transparent; cursor: pointer;
+  color: var(--t-card-muted, var(--t-on-surface-muted));
+  font-family: var(--t-font-display); font-size: 0.92rem; font-weight: 700;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: transform 140ms ease, background-color 180ms ease, color 180ms ease;
+}
+.t-sync-seg button.is-on {
+  background-color: var(--t-card-accent, var(--t-primary)); color: #FFFFFF;
+  box-shadow: 0 8px 18px -8px rgba(30, 30, 70, 0.55);
+}
+.t-sync-seg button:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) {
+  .t-sync-bar-fill.is-running, .t-sync-spin { animation: none; }
+}
+
+
+/* ==========================================================================
    Detail acara poin 4: hero, baris detail, lampiran, cakupan ubah seri.
    Borderless tonal + Good Shadow, mengikuti token tema terang/gelap.
    ========================================================================== */
@@ -4708,122 +4827,70 @@ html.dark[data-mode="dark"] .t-ext-section-meta {
   line-height: 1.5;
   margin: 10px 0 2px;
 }
-
-
-/* ==========================================================================
-   Poin 2: Sinkron kalender perangkat (preview ACC poin 2-5).
-   Borderless Good Shadow dua lapis, tanpa garis pembatas/border,
-   terang/gelap mengikuti variabel kartu yang sudah ada.
-   ========================================================================== */
-.t-sync {
-  max-width: 640px; margin: 0 auto; width: 100%;
-  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px calc(110px + env(safe-area-inset-bottom, 0px));
-  color: var(--t-card-ink, var(--t-on-surface));
-  animation: tViewIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+/* ---------- Cuaca Open-Meteo (opt-in) + pencarian kota ---------- */
+.t-weather-card {
+  background-color: var(--t-surface-tonal, var(--t-card-bg, #f4f6fb));
+  color: var(--t-on-surface);
+  border: none;
+  border-radius: 22px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--t-card-shadow);
 }
-.t-sync-card {
-  background-color: var(--t-card-surface, var(--t-surface-elevated));
-  border: none; border-radius: 30px; padding: 20px 18px;
-  box-shadow: var(--t-shadow-card);
-  margin-top: 16px;
+html.dark[data-mode="dark"] .t-weather-card {
+  background-color: var(--t-surface-tonal, var(--t-card-bg, #1c2130));
+  color: var(--t-on-surface);
 }
-.t-sync-card h2 {
-  margin: 0 0 4px; font-family: var(--t-font-display);
-  font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em;
-}
-.t-sync-hint, .t-sync-label {
-  margin: 0; font-size: 0.9rem; line-height: 1.55;
-  color: var(--t-card-muted, var(--t-on-surface-muted));
-}
-.t-sync-label { margin: 12px 2px; min-height: 1.4em; }
-.t-sync-statusrow, .t-sync-row {
-  display: flex; align-items: center; gap: 14px; padding: 10px 2px;
-}
-.t-sync-statusrow { align-items: flex-start; }
-.t-sync-statusrow .t-sync-dot { margin-top: 7px; }
-.t-sync-grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.t-sync-grow strong { font-size: 1rem; font-weight: 700; line-height: 1.35; }
-.t-sync-grow small {
-  font-size: 0.86rem; line-height: 1.45;
-  color: var(--t-card-muted, var(--t-on-surface-muted));
-}
-.t-sync-dot {
-  width: 12px; height: 12px; border-radius: 9999px; flex-shrink: 0;
-  background-color: var(--t-card-muted, var(--t-on-surface-muted));
-}
-.t-sync-dot.is-ok { background-color: #1FA97A; box-shadow: 0 0 0 6px rgba(31, 169, 122, 0.16); }
-.t-sync-dot.is-wait { background-color: #D97706; box-shadow: 0 0 0 6px rgba(217, 119, 6, 0.16); }
-.t-sync-dot.is-off { background-color: #DC3A4B; box-shadow: 0 0 0 6px rgba(220, 58, 75, 0.14); }
-.t-sync-calicon {
-  width: 44px; height: 44px; border-radius: 15px; flex-shrink: 0;
+.t-weather-main { display: flex; align-items: center; gap: 12px; }
+.t-weather-icon {
   display: inline-flex; align-items: center; justify-content: center;
-  background-color: var(--t-card-accent, var(--t-primary)); color: #FFFFFF;
-  box-shadow: 0 8px 18px -8px rgba(30, 30, 70, 0.45);
+  width: 56px; height: 56px; border-radius: 18px; flex: none;
+  background-color: var(--t-primary-container, rgba(79,109,245,.14));
+  color: var(--t-primary-ink, var(--t-primary, #4f6df5));
 }
-.t-sync-bar {
-  height: 10px; border-radius: 9999px; overflow: hidden; margin-top: 14px;
-  background-color: var(--t-view-tonal, var(--t-surface-tonal));
+.t-weather-now { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.t-weather-now b { font-family: var(--t-font-display); font-size: 1.55rem; line-height: 1.1; }
+.t-weather-now span { font-weight: 700; font-size: .88rem; }
+.t-weather-now small { color: var(--t-on-surface-muted); font-size: .74rem; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.t-weather-refresh {
+  border: none; cursor: pointer; flex: none;
+  width: 44px; height: 44px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background-color: var(--t-primary-container, rgba(79,109,245,.14));
+  color: var(--t-primary-ink, var(--t-primary, #4f6df5));
 }
-.t-sync-bar-fill {
-  display: block; height: 100%; width: 40%; border-radius: 9999px;
-  background-color: var(--t-card-accent, var(--t-primary));
+.t-weather-refresh:disabled { opacity: .45; cursor: default; }
+.t-weather-refresh .is-spinning { animation: t-weather-spin 1s linear infinite; }
+@keyframes t-weather-spin { to { transform: rotate(360deg); } }
+.t-weather-selected { margin: 0; font-size: .8rem; line-height: 1.5; color: var(--t-on-surface-muted); }
+.t-weather-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.t-weather-day {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 8px 2px; border-radius: 14px; text-align: center;
+  background-color: var(--t-surface, rgba(255,255,255,.55));
+  color: var(--t-on-surface);
 }
-.t-sync-bar-fill.is-running { animation: tSyncSlide 1.1s ease-in-out infinite alternate; }
-@keyframes tSyncSlide { from { transform: translateX(-30%); } to { transform: translateX(190%); } }
-.t-sync-btn {
-  width: 100%; min-height: 54px; margin-top: 10px; padding: 14px 18px;
-  border: none; border-radius: 20px; cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-  background-color: var(--t-card-accent, var(--t-primary)); color: #FFFFFF;
-  font-family: var(--t-font-display); font-size: 1rem; font-weight: 800;
-  box-shadow: 0 12px 26px -12px rgba(30, 30, 70, 0.55), 0 3px 10px -6px rgba(30, 30, 70, 0.35);
-  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
-  transition: transform 140ms ease, opacity 180ms ease;
+html.dark[data-mode="dark"] .t-weather-day { background-color: rgba(255,255,255,.06); }
+.t-weather-day.is-selected {
+  background-color: var(--t-primary-container, rgba(79,109,245,.16));
+  color: var(--t-on-primary-container, var(--t-on-surface));
 }
-.t-sync-btn:active { transform: scale(0.98); }
-.t-sync-btn:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
-.t-sync-btn.is-ghost {
-  background-color: var(--t-view-tonal, var(--t-surface-tonal));
-  color: var(--t-card-ink, var(--t-on-surface)); box-shadow: none;
+.t-weather-day span { white-space: nowrap; font-size: .62rem; font-weight: 700; color: var(--t-on-surface-muted); }
+.t-weather-day.is-selected span { color: inherit; }
+.t-weather-day b { font-size: .8rem; display: flex; gap: 3px; align-items: baseline; }
+.t-weather-day b small, .t-weather-day > small { font-size: .66rem; color: var(--t-on-surface-muted); font-weight: 600; }
+.t-weather-day.is-selected b small, .t-weather-day.is-selected > small { color: inherit; opacity: .8; }
+.t-weather-empty { margin: 0; font-size: .85rem; line-height: 1.55; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.t-weather-note { margin: 0; font-size: .76rem; line-height: 1.5; color: var(--t-on-surface-muted); }
+.t-weather-attrib { margin: 0; font-size: .68rem; color: var(--t-on-surface-muted); }
+.t-weather-attrib a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.t-weather-search { display: flex; gap: 8px; margin-top: 10px; }
+.t-weather-input {
+  flex: 1; min-width: 0; min-height: 48px; border: none; border-radius: 999px;
+  padding: 10px 16px; font: inherit; font-size: .9rem;
+  background-color: var(--t-surface-tonal, rgba(79,109,245,.10));
+  color: var(--t-on-surface);
 }
-.t-sync-btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
-.t-sync-btnrow .t-sync-btn { font-size: 0.92rem; }
-.t-sync-spin { animation: tSyncSpin 0.9s linear infinite; }
-@keyframes tSyncSpin { to { transform: rotate(360deg); } }
-.t-sync-target {
-  display: flex; align-items: center; gap: 14px; padding: 12px 2px 4px;
-}
-.t-sync-target > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.t-sync-target strong { font-size: 0.98rem; font-weight: 700; }
-.t-sync-target small {
-  font-size: 0.86rem; line-height: 1.45;
-  color: var(--t-card-muted, var(--t-on-surface-muted));
-}
-.t-sync-target select {
-  max-width: 46%; min-height: 48px; padding: 10px 14px;
-  border: none; border-radius: 16px; cursor: pointer;
-  background-color: var(--t-view-tonal, var(--t-surface-tonal));
-  color: var(--t-card-ink, var(--t-on-surface));
-  font-family: var(--t-font-body); font-size: 0.92rem; font-weight: 700;
-}
-.t-sync-seg {
-  display: flex; gap: 5px; padding: 5px; margin: 14px 0 12px;
-  border-radius: 9999px;
-  background-color: var(--t-view-tonal, var(--t-surface-tonal));
-}
-.t-sync-seg button {
-  flex: 1; min-height: 46px; padding: 10px 8px; border: none; border-radius: 9999px;
-  background: transparent; cursor: pointer;
-  color: var(--t-card-muted, var(--t-on-surface-muted));
-  font-family: var(--t-font-display); font-size: 0.92rem; font-weight: 700;
-  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
-  transition: transform 140ms ease, background-color 180ms ease, color 180ms ease;
-}
-.t-sync-seg button.is-on {
-  background-color: var(--t-card-accent, var(--t-primary)); color: #FFFFFF;
-  box-shadow: 0 8px 18px -8px rgba(30, 30, 70, 0.55);
-}
-.t-sync-seg button:active { transform: scale(0.97); }
-@media (prefers-reduced-motion: reduce) {
-  .t-sync-bar-fill.is-running, .t-sync-spin { animation: none; }
-}
+.t-weather-input:focus-visible { outline: 2px solid var(--t-primary, #4f6df5); outline-offset: 2px; }

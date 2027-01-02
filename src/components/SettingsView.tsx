@@ -23,6 +23,14 @@ import { triggerHaptic } from '../lib/haptics';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { DisplayLayers } from './CalendarGrid';
 import { ThemesAndIconsView } from './ThemesAndIconsView';
+import {
+  OPEN_METEO_ATTRIBUTION,
+  OPEN_METEO_URL,
+  placeLabel,
+  searchWeatherPlaces,
+  type WeatherPlace,
+} from '../lib/weather';
+import type { StorageStatus } from '../lib/sqliteStore';
 
 export type SplitRatio = '70-30' | '50-50' | '90-10';
 
@@ -68,6 +76,11 @@ interface SettingsViewProps {
   onOpenExactAlarmSettings: () => void;
   onImportEvents: (newEvents: CalendarEvent[]) => void;
   onToast: (msg: string) => void;
+  weatherEnabled: boolean;
+  weatherPlace: WeatherPlace | null;
+  onToggleWeather: () => void;
+  onSelectWeatherPlace: (place: WeatherPlace | null) => void;
+  storageStatus: StorageStatus | null;
 }
 
 /** Baris setelan lega: judul + subjudul, kontrol di kanan. Tanpa garis/border. */
@@ -158,12 +171,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenExactAlarmSettings,
   onImportEvents,
   onToast,
+  weatherEnabled,
+  weatherPlace,
+  onToggleWeather,
+  onSelectWeatherPlace,
+  storageStatus,
 }) => {
   const t = UI_TEXT[lang];
   const fileRef = useRef<HTMLInputElement>(null);
   const themesRef = useRef<HTMLDivElement>(null);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [weatherQuery, setWeatherQuery] = useState('');
+  const [weatherResults, setWeatherResults] = useState<WeatherPlace[]>([]);
+  const [weatherSearching, setWeatherSearching] = useState(false);
+  const [weatherSearchError, setWeatherSearchError] = useState('');
+
+  const handleWeatherSearch = async () => {
+    const q = weatherQuery.trim();
+    if (q.length < 2 || weatherSearching) return;
+    setWeatherSearching(true);
+    setWeatherSearchError('');
+    try {
+      const results = await searchWeatherPlaces(q, lang);
+      setWeatherResults(results);
+      if (results.length === 0) setWeatherSearchError('Kota tidak ditemukan. Coba nama lain.');
+    } catch {
+      setWeatherResults([]);
+      setWeatherSearchError('Pencarian kota gagal. Periksa koneksi lalu coba lagi.');
+    } finally {
+      setWeatherSearching(false);
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -390,6 +429,83 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         />
       </Section>
 
+      <Section label="Cuaca (opsional)">
+        <Row
+          title="Tampilkan cuaca"
+          subtitle={
+            weatherEnabled
+              ? weatherPlace
+                ? placeLabel(weatherPlace)
+                : 'Pilih kota di bawah agar kartu cuaca tampil'
+              : 'Mati — tidak ada permintaan jaringan untuk cuaca'
+          }
+          subtitleAccent={weatherEnabled && !!weatherPlace}
+          right={<Toggle on={weatherEnabled} label="Tampilkan cuaca" onToggle={onToggleWeather} />}
+        >
+          {weatherEnabled && (
+            <>
+              <div className="t-weather-search">
+                <input
+                  type="search"
+                  className="t-weather-input"
+                  placeholder="Nama kota, mis. Malang"
+                  aria-label="Cari kota untuk cuaca"
+                  value={weatherQuery}
+                  onChange={(e) => setWeatherQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleWeatherSearch();
+                  }}
+                />
+                <button
+                  type="button"
+                  className="t-set-action"
+                  disabled={weatherSearching || weatherQuery.trim().length < 2}
+                  onClick={() => void handleWeatherSearch()}
+                >
+                  {weatherSearching ? 'Mencari…' : 'Cari kota'}
+                </button>
+              </div>
+              {weatherSearchError && <p className="t-set-note" role="status">{weatherSearchError}</p>}
+              {weatherResults.length > 0 && (
+                <div className="t-set-chips">
+                  {weatherResults.map((place) => (
+                    <button
+                      key={`${place.latitude},${place.longitude},${place.name}`}
+                      type="button"
+                      className={`t-option-pill${weatherPlace && placeLabel(weatherPlace) === placeLabel(place) ? ' is-active' : ''}`}
+                      aria-pressed={!!weatherPlace && placeLabel(weatherPlace) === placeLabel(place)}
+                      onClick={() => {
+                        onSelectWeatherPlace(place);
+                        setWeatherResults([]);
+                        onToast(`Cuaca: ${placeLabel(place)}`);
+                      }}
+                    >
+                      {placeLabel(place)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {weatherPlace && (
+                <div className="t-set-chips">
+                  <button
+                    type="button"
+                    className="t-option-pill"
+                    onClick={() => onSelectWeatherPlace(null)}
+                  >
+                    Hapus kota
+                  </button>
+                </div>
+              )}
+              <p className="t-set-note">
+                Cuaca hanya dimuat setelah kamu menyalakannya dan memilih kota sendiri — tanpa
+                izin lokasi/GPS dan tanpa akun. Prakiraan terakhir disimpan di perangkat agar
+                tetap terbaca saat offline. <a href={OPEN_METEO_URL} target="_blank" rel="noreferrer">{OPEN_METEO_ATTRIBUTION}</a>
+              </p>
+            </>
+          )}
+        </Row>
+      </Section>
+
       <Section label="Pengingat">
         <Row
           title="Izin notifikasi"
@@ -494,6 +610,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </Section>
 
       <Section label="Data & cadangan">
+        <Row
+          title="Penyimpanan acara"
+          subtitle={
+            storageStatus === null
+              ? 'Memeriksa penyimpanan…'
+              : storageStatus.mode === 'sqlite'
+                ? `SQLite di perangkat · ${storageStatus.eventCount} acara · ${storageStatus.calendarCount} kalender${storageStatus.lastSavedAt ? ` · terakhir disimpan ${new Date(storageStatus.lastSavedAt).toLocaleString('id-ID')}` : ''}`
+                : storageStatus.mode === 'checking'
+                  ? 'Memeriksa penyimpanan…'
+                  : `Penyimpanan lokal perangkat · ${storageStatus.eventCount} acara · ${storageStatus.calendarCount} kalender`
+          }
+          subtitleAccent={storageStatus?.mode === 'sqlite'}
+        >
+          {storageStatus?.message ? (
+            <p className="t-set-note" role="status">{storageStatus.message}</p>
+          ) : storageStatus?.mode === 'sqlite' ? (
+            <p className="t-set-note">
+              Acara dan kalender tersimpan di SQLite; salinan cadangan lokal tetap ditulis agar
+              data bisa dipulihkan bila SQLite bermasalah.
+            </p>
+          ) : null}
+        </Row>
         <Row title="Backup & sinkronisasi .ics" subtitle={`${events.length} acara tersimpan di perangkat ini`}>
           <div className="t-set-chips">
             <button
@@ -539,7 +677,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <Section label="Tentang & pembaruan">
         <Row
           title={`Tanggalan v${APP_VERSION_NAME}`}
-          subtitle="100% offline-first · tanpa login, iklan, dan pelacakan"
+          subtitle="Offline-first · tanpa login, iklan, dan pelacakan · cuaca opsional bila dinyalakan"
         />
         <Row
           title="Pembaruan otomatis"

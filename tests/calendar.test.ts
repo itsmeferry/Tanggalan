@@ -41,6 +41,22 @@ import {
 } from '../src/lib/attachments';
 import { MELAR, rubberBandCollapse, settleCollapseTarget, stretchProgress } from '../src/lib/collapse';
 import { buildLauncherIconSvgString, buildMonochromeIconSvgString } from '../src/lib/icons';
+import {
+  SQLITE_SCHEMA,
+  ensureCalendarsForEvents,
+  normalizeSnapshot,
+  snapshotChecksum,
+  verifySnapshot,
+} from '../src/lib/sqliteStore';
+import {
+  buildForecastUrl,
+  buildGeocodingUrl,
+  isCacheFresh,
+  parseForecast,
+  parseGeocodingResults,
+  weatherCodeLabel,
+  weatherIconKind,
+} from '../src/lib/weather';
 
 function luminance(hex: string): number {
   const c = hex.replace('#', '');
@@ -638,99 +654,6 @@ test('Fondasi data: recurrence count/endDate/exceptions/interval diekspansi bena
   assert.equal((stamped as unknown as Record<string, unknown>).fieldLain, 'tetap');
 });
 
-test('Detail poin 4: ubah satu kejadian memisah dari seri via EXDATE', () => {
-  const series: CalendarEvent = {
-    id: 'pengajian', uid: 'pengajian@tanggalan.fsw', title: 'Pengajian Rutin',
-    date: '2027-01-01', time: '19:30', endTime: '21:00',
-    category: 'tradition', repeat: 'weekly',
-    recurrence: { freq: 'weekly' },
-    attachments: [{ id: 'att-1', name: 'kitab.pdf', size: 2048, type: 'application/pdf' }],
-    completedDates: ['2027-01-08'],
-  };
-  // Kejadian multi-hari: ketukan hari ke-2 menunjuk mulai kejadiannya.
-  const multi: CalendarEvent = { ...series, id: 'retret', date: '2027-01-01', endDate: '2027-01-03' };
-  assert.equal(occurrenceStartForDate(multi, '2027-01-09'), '2027-01-08');
-  assert.equal(occurrenceStartForDate(series, '2027-01-09'), null);
-
-  const edited: CalendarEvent = {
-    ...series,
-    title: 'Pengajian Rutin (pindah tempat)',
-    date: '2027-01-08',
-    location: 'Masjid RT 17',
-    attachments: [
-      { id: 'att-1', name: 'kitab.pdf', size: 2048, type: 'application/pdf' },
-      { id: 'att-baru', name: 'catatan.txt', size: 12 },
-    ],
-  };
-  const { series: updated, detached, attachmentCopies } = splitOccurrenceEdit(
-    series, edited, '2027-01-08', 'ev-lepas', new Date('2027-01-02T00:00:00.000Z')
-  );
-  // Seri utuh kecuali EXDATE; kejadian 8 Jan hilang, 1 & 15 Jan tetap.
-  assert.deepEqual(updated.recurrence?.exceptions, ['2027-01-08']);
-  assert.equal(updated.title, 'Pengajian Rutin');
-  assert.equal(getEventsForDate([updated], '2027-01-08').length, 0);
-  assert.equal(getEventsForDate([updated], '2027-01-15').length, 1);
-  // Acara lepas: id/uid baru, tidak berulang, tanda selesai kejadian itu ikut.
-  assert.equal(detached.id, 'ev-lepas');
-  assert.equal(detached.uid, 'ev-lepas@tanggalan.fsw');
-  assert.equal(detached.repeat, 'none');
-  assert.equal(detached.recurrence, undefined);
-  assert.equal(detached.date, '2027-01-08');
-  assert.deepEqual(detached.completedDates, ['2027-01-08']);
-  // Lampiran warisan seri dapat id baru + rencana salin blob; yang baru tetap.
-  assert.equal(attachmentCopies.length, 1);
-  assert.equal(attachmentCopies[0].from, 'att-1');
-  assert.equal(detached.attachments?.[0].id, attachmentCopies[0].to);
-  assert.equal(detached.attachments?.[1].id, 'att-baru');
-
-  // Hapus satu kejadian = EXDATE saja, seri tidak masuk Sampah.
-  const afterDelete = withOccurrenceException(series, '2027-01-15');
-  assert.equal(afterDelete.deletedAt, undefined);
-  assert.equal(getEventsForDate([afterDelete], '2027-01-15').length, 0);
-  assert.equal(getEventsForDate([afterDelete], '2027-01-22').length, 1);
-});
-
-test('Detail poin 4: undangan .ics METHOD:REQUEST hanya ke alamat email', () => {
-  const ev: CalendarEvent = {
-    id: 'rapat', uid: 'rapat@tanggalan.fsw', title: 'Rapat Warga, RT 17',
-    date: '2027-01-01', time: '19:30', endTime: '21:00',
-    category: 'personal', repeat: 'weekly',
-    recurrence: { freq: 'weekly', exceptions: ['2027-01-15'] },
-    location: 'Balai RT 17',
-    invitees: ['budi@example.com', 'Pak RT', 'sari@example.co.id', 'budi@example.com'],
-    updatedAt: '2027-01-02T00:00:00.000Z',
-  };
-  assert.deepEqual(inviteeEmails(ev), ['budi@example.com', 'sari@example.co.id']);
-
-  const seriesIcs = buildInviteIcs(ev, { now: new Date('2027-01-02T01:00:00.000Z') });
-  assert.ok(seriesIcs.includes('METHOD:REQUEST'));
-  assert.ok(seriesIcs.includes('UID:rapat@tanggalan.fsw'));
-  assert.ok(seriesIcs.includes('ORGANIZER;CN=Pengguna Tanggalan:mailto:undangan@tanggalan.local'));
-  assert.ok(seriesIcs.includes('ATTENDEE;CN=budi@example.com;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:budi@example.com'));
-  assert.ok(!seriesIcs.includes('Pak RT'));
-  assert.ok(seriesIcs.includes('RRULE:FREQ=WEEKLY'));
-  assert.ok(seriesIcs.includes('EXDATE:20270115T193000'));
-  assert.ok(seriesIcs.includes('SUMMARY:Rapat Warga\\, RT 17'));
-  assert.ok(!seriesIcs.includes('RECURRENCE-ID'));
-
-  // Undangan satu kejadian: RECURRENCE-ID, tanpa RRULE/EXDATE.
-  const occIcs = buildInviteIcs(ev, {
-    occurrenceDateKey: '2027-01-08',
-    now: new Date('2027-01-02T01:00:00.000Z'),
-  });
-  assert.ok(occIcs.includes('DTSTART:20270108T193000'));
-  assert.ok(occIcs.includes('RECURRENCE-ID:20270108T193000'));
-  assert.ok(!occIcs.includes('RRULE'));
-  assert.ok(!occIcs.includes('EXDATE'));
-});
-
-test('Detail poin 4: batas lampiran berkas ditolak dengan alasan jelas', () => {
-  assert.equal(attachmentRejectReason({ name: 'a.pdf', size: 1024 }, 0), null);
-  assert.ok(attachmentRejectReason({ name: 'besar.zip', size: MAX_ATTACHMENT_BYTES + 1 }, 0));
-  assert.ok(attachmentRejectReason({ name: 'a.pdf', size: 1 }, MAX_ATTACHMENTS_PER_EVENT));
-  assert.ok(attachmentRejectReason({ name: '  ', size: 1 }, 0));
-});
-
 /* ---------------- Poin 2: sinkron kalender perangkat ---------------- */
 import {
   applyPushResults,
@@ -922,4 +845,197 @@ test('sinkron perangkat: seharian, selapan, RRULE bolak-balik', () => {
   assert.equal(buildDeviceRrule(weekly), 'FREQ=WEEKLY;COUNT=4');
   // BYDAY di luar pola: diimpor terdekat + ditandai tidak didukung penuh.
   assert.equal(parseDeviceRrule('FREQ=WEEKLY;BYDAY=MO,WE').unsupported, true);
+});
+
+test('Detail poin 4: ubah satu kejadian memisah dari seri via EXDATE', () => {
+  const series: CalendarEvent = {
+    id: 'pengajian', uid: 'pengajian@tanggalan.fsw', title: 'Pengajian Rutin',
+    date: '2027-01-01', time: '19:30', endTime: '21:00',
+    category: 'tradition', repeat: 'weekly',
+    recurrence: { freq: 'weekly' },
+    attachments: [{ id: 'att-1', name: 'kitab.pdf', size: 2048, type: 'application/pdf' }],
+    completedDates: ['2027-01-08'],
+  };
+  // Kejadian multi-hari: ketukan hari ke-2 menunjuk mulai kejadiannya.
+  const multi: CalendarEvent = { ...series, id: 'retret', date: '2027-01-01', endDate: '2027-01-03' };
+  assert.equal(occurrenceStartForDate(multi, '2027-01-09'), '2027-01-08');
+  assert.equal(occurrenceStartForDate(series, '2027-01-09'), null);
+
+  const edited: CalendarEvent = {
+    ...series,
+    title: 'Pengajian Rutin (pindah tempat)',
+    date: '2027-01-08',
+    location: 'Masjid RT 17',
+    attachments: [
+      { id: 'att-1', name: 'kitab.pdf', size: 2048, type: 'application/pdf' },
+      { id: 'att-baru', name: 'catatan.txt', size: 12 },
+    ],
+  };
+  const { series: updated, detached, attachmentCopies } = splitOccurrenceEdit(
+    series, edited, '2027-01-08', 'ev-lepas', new Date('2027-01-02T00:00:00.000Z')
+  );
+  // Seri utuh kecuali EXDATE; kejadian 8 Jan hilang, 1 & 15 Jan tetap.
+  assert.deepEqual(updated.recurrence?.exceptions, ['2027-01-08']);
+  assert.equal(updated.title, 'Pengajian Rutin');
+  assert.equal(getEventsForDate([updated], '2027-01-08').length, 0);
+  assert.equal(getEventsForDate([updated], '2027-01-15').length, 1);
+  // Acara lepas: id/uid baru, tidak berulang, tanda selesai kejadian itu ikut.
+  assert.equal(detached.id, 'ev-lepas');
+  assert.equal(detached.uid, 'ev-lepas@tanggalan.fsw');
+  assert.equal(detached.repeat, 'none');
+  assert.equal(detached.recurrence, undefined);
+  assert.equal(detached.date, '2027-01-08');
+  assert.deepEqual(detached.completedDates, ['2027-01-08']);
+  // Lampiran warisan seri dapat id baru + rencana salin blob; yang baru tetap.
+  assert.equal(attachmentCopies.length, 1);
+  assert.equal(attachmentCopies[0].from, 'att-1');
+  assert.equal(detached.attachments?.[0].id, attachmentCopies[0].to);
+  assert.equal(detached.attachments?.[1].id, 'att-baru');
+
+  // Hapus satu kejadian = EXDATE saja, seri tidak masuk Sampah.
+  const afterDelete = withOccurrenceException(series, '2027-01-15');
+  assert.equal(afterDelete.deletedAt, undefined);
+  assert.equal(getEventsForDate([afterDelete], '2027-01-15').length, 0);
+  assert.equal(getEventsForDate([afterDelete], '2027-01-22').length, 1);
+});
+
+test('Detail poin 4: undangan .ics METHOD:REQUEST hanya ke alamat email', () => {
+  const ev: CalendarEvent = {
+    id: 'rapat', uid: 'rapat@tanggalan.fsw', title: 'Rapat Warga, RT 17',
+    date: '2027-01-01', time: '19:30', endTime: '21:00',
+    category: 'personal', repeat: 'weekly',
+    recurrence: { freq: 'weekly', exceptions: ['2027-01-15'] },
+    location: 'Balai RT 17',
+    invitees: ['budi@example.com', 'Pak RT', 'sari@example.co.id', 'budi@example.com'],
+    updatedAt: '2027-01-02T00:00:00.000Z',
+  };
+  assert.deepEqual(inviteeEmails(ev), ['budi@example.com', 'sari@example.co.id']);
+
+  const seriesIcs = buildInviteIcs(ev, { now: new Date('2027-01-02T01:00:00.000Z') });
+  assert.ok(seriesIcs.includes('METHOD:REQUEST'));
+  assert.ok(seriesIcs.includes('UID:rapat@tanggalan.fsw'));
+  assert.ok(seriesIcs.includes('ORGANIZER;CN=Pengguna Tanggalan:mailto:undangan@tanggalan.local'));
+  assert.ok(seriesIcs.includes('ATTENDEE;CN=budi@example.com;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:budi@example.com'));
+  assert.ok(!seriesIcs.includes('Pak RT'));
+  assert.ok(seriesIcs.includes('RRULE:FREQ=WEEKLY'));
+  assert.ok(seriesIcs.includes('EXDATE:20270115T193000'));
+  assert.ok(seriesIcs.includes('SUMMARY:Rapat Warga\\, RT 17'));
+  assert.ok(!seriesIcs.includes('RECURRENCE-ID'));
+
+  // Undangan satu kejadian: RECURRENCE-ID, tanpa RRULE/EXDATE.
+  const occIcs = buildInviteIcs(ev, {
+    occurrenceDateKey: '2027-01-08',
+    now: new Date('2027-01-02T01:00:00.000Z'),
+  });
+  assert.ok(occIcs.includes('DTSTART:20270108T193000'));
+  assert.ok(occIcs.includes('RECURRENCE-ID:20270108T193000'));
+  assert.ok(!occIcs.includes('RRULE'));
+  assert.ok(!occIcs.includes('EXDATE'));
+});
+
+test('Detail poin 4: batas lampiran berkas ditolak dengan alasan jelas', () => {
+  assert.equal(attachmentRejectReason({ name: 'a.pdf', size: 1024 }, 0), null);
+  assert.ok(attachmentRejectReason({ name: 'besar.zip', size: MAX_ATTACHMENT_BYTES + 1 }, 0));
+  assert.ok(attachmentRejectReason({ name: 'a.pdf', size: 1 }, MAX_ATTACHMENTS_PER_EVENT));
+  assert.ok(attachmentRejectReason({ name: '  ', size: 1 }, 0));
+});
+
+test('SQLite: skema multi-kalender, normalisasi + verifikasi baca-balik, rollback terdeteksi', () => {
+  const schema = SQLITE_SCHEMA.join('\n');
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS calendars/);
+  assert.match(schema, /calendar_id TEXT NOT NULL REFERENCES calendars\(id\)/);
+  assert.match(schema, /idx_events_calendar_date/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS meta/);
+
+  const snapshot = normalizeSnapshot({
+    events: [
+      {
+        id: 'ev-1', title: 'Rapat', date: '2027-01-05', category: 'work', repeat: 'none',
+        // field asing harus utuh lewat payload
+        ...({ customField: 'tetap' } as Record<string, unknown>),
+      } as never,
+      { id: 'ev-2', title: 'Acara kalender hilang', date: '2027-01-06', category: 'hilang', repeat: 'none' },
+      { id: 'ev-3', title: 'Di sampah', date: '2027-01-07', category: 'personal', repeat: 'none', deletedAt: '2027-01-08T00:00:00.000Z' },
+    ],
+    calendars: DEFAULT_CALENDARS,
+    defaultCalendarId: 'work',
+  });
+  // Kalender yang hilang dipulihkan, bukan acara dibuang (multi-kalender utuh).
+  assert.ok(snapshot.calendars.some((c) => c.id === 'hilang'));
+  assert.equal(snapshot.events.length, 3);
+  assert.ok(snapshot.events.every((e) => e.uid));
+  assert.equal((snapshot.events[0] as unknown as Record<string, unknown>).customField, 'tetap');
+
+  // Simulasi baca-balik payload SQLite: JSON round-trip harus lolos verifikasi.
+  const readBack = normalizeSnapshot(JSON.parse(JSON.stringify(snapshot)));
+  assert.deepEqual(verifySnapshot(snapshot, readBack), { ok: true, reason: '' });
+  assert.equal(snapshotChecksum(snapshot), snapshotChecksum(readBack));
+
+  // Korupsi / kehilangan baris harus gagal verifikasi (= rollback, bukan commit).
+  const missing = { ...readBack, events: readBack.events.slice(1) };
+  assert.equal(verifySnapshot(snapshot, missing).ok, false);
+  const tampered = JSON.parse(JSON.stringify(readBack));
+  tampered.events[0].title = 'Diubah diam-diam';
+  assert.equal(verifySnapshot(snapshot, normalizeSnapshot(tampered)).ok, false);
+
+  const ensured = ensureCalendarsForEvents({
+    events: [], calendars: DEFAULT_CALENDARS, defaultCalendarId: 'tidak-ada',
+  });
+  assert.equal(ensured.defaultCalendarId, 'personal');
+});
+
+test('Cuaca Open-Meteo: URL tanpa key, parse prakiraan/geocoding, label WMO, cache segar', () => {
+  const place = { name: 'Malang', admin1: 'Jawa Timur', country: 'Indonesia', latitude: -7.98, longitude: 112.63, timezone: 'Asia/Jakarta' };
+  const forecastUrl = buildForecastUrl(place);
+  assert.match(forecastUrl, /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?/);
+  assert.match(forecastUrl, /current=temperature_2m/);
+  assert.match(forecastUrl, /daily=weather_code/);
+  assert.doesNotMatch(forecastUrl, /apikey|api_key|key=/i);
+  assert.match(buildGeocodingUrl('Malang', 'id'), /geocoding-api\.open-meteo\.com/);
+
+  const parsed = parseForecast({
+    current: {
+      time: '2027-01-02T10:00', temperature_2m: 29.4, apparent_temperature: 33.1,
+      relative_humidity_2m: 70, weather_code: 61, wind_speed_10m: 9.2, is_day: 1,
+    },
+    daily: {
+      time: ['2027-01-02', '2027-01-03'],
+      weather_code: [61, 0],
+      temperature_2m_max: [31, 32],
+      temperature_2m_min: [23, 22],
+      precipitation_probability_max: [80, null],
+    },
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.currentTemp, 29.4);
+  assert.equal(parsed.daily.length, 2);
+  assert.equal(parsed.daily[0].precipProbMax, 80);
+  assert.equal(parsed.daily[1].precipProbMax, null);
+  assert.equal(parseForecast({ current: {} }), null);
+  assert.equal(parseForecast(null), null);
+
+  const places = parseGeocodingResults({
+    results: [
+      { name: 'Malang', admin1: 'Jawa Timur', country: 'Indonesia', latitude: -7.98, longitude: 112.63, timezone: 'Asia/Jakarta' },
+      { name: 'Rusak' },
+    ],
+  });
+  assert.equal(places.length, 1);
+  assert.equal(places[0].name, 'Malang');
+  assert.deepEqual(parseGeocodingResults({}), []);
+
+  assert.equal(weatherCodeLabel(0, 'id'), 'Cerah');
+  assert.equal(weatherCodeLabel(95, 'id'), 'Badai petir');
+  assert.equal(weatherCodeLabel(999, 'id'), 'Tidak diketahui');
+  assert.equal(weatherIconKind(0, true), 'sun');
+  assert.equal(weatherIconKind(0, false), 'moon');
+  assert.equal(weatherIconKind(63, true), 'rain');
+  assert.equal(weatherIconKind(95, true), 'storm');
+
+  const now = new Date('2027-01-02T10:00:00.000Z');
+  const fresh = { placeKey: 'x', fetchedAt: '2027-01-02T09:30:00.000Z', data: parsed };
+  const stale = { placeKey: 'x', fetchedAt: '2027-01-02T07:00:00.000Z', data: parsed };
+  assert.equal(isCacheFresh(fresh, now), true);
+  assert.equal(isCacheFresh(stale, now), false);
+  assert.equal(isCacheFresh(null, now), false);
 });
