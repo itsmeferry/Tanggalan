@@ -58,6 +58,7 @@ import {
   type GlobalThemeId,
 } from './data/palettes';
 import {
+  nativeConsumePendingWidgetAction,
   nativeSetLauncherIconAutoMonthly,
   nativeSetLauncherIconPalette,
   nativeSetStatusBarStyle,
@@ -707,12 +708,24 @@ export default function App() {
 
   const upcomingWidgetInfo = useMemo(() => {
     const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const holidays = [
-      ...getHolidaysForYear(today.getFullYear(), prefs.region),
-      ...getHolidaysForYear(today.getFullYear() + 1, prefs.region),
-    ].filter((h) => h.type === 'national' && h.date >= todayKey);
-    holidays.sort((a, b) => a.date.localeCompare(b.date));
-    const nextHoliday = holidays[0] ?? null;
+    const curYear = today.getFullYear();
+    const curMonth = today.getMonth();
+    const curMonthPrefix = `${curYear}-${String(curMonth + 1).padStart(2, '0')}-`;
+    const allHolidays = [
+      ...getHolidaysForYear(curYear, prefs.region),
+      ...getHolidaysForYear(curYear + 1, prefs.region),
+    ];
+    const nationalHolidays = allHolidays
+      .filter((h) => h.type === 'national' && h.date >= todayKey)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const nextHoliday = nationalHolidays[0] ?? null;
+
+    // Only surface Cuti Bersama when it exists in the current month (per Sesi #16 spec)
+    const monthCutiList = allHolidays
+      .filter((h) => h.type === 'cuti' && h.date.startsWith(curMonthPrefix))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const nextCuti =
+      monthCutiList.find((h) => h.date >= todayKey) ?? monthCutiList[0] ?? null;
 
     const upcomingEvents = events
       .filter((ev) => ev.date >= todayKey && ev.category !== 'reminder')
@@ -729,20 +742,49 @@ export default function App() {
       );
     }
 
+    const monthHolidayDays = new Set<number>();
+    const monthCutiDays = new Set<number>();
+    for (const h of allHolidays) {
+      if (!h.date.startsWith(curMonthPrefix)) continue;
+      const dayNum = Number(h.date.slice(8, 10));
+      if (!Number.isFinite(dayNum)) continue;
+      if (h.type === 'cuti') monthCutiDays.add(dayNum);
+      else monthHolidayDays.add(dayNum);
+    }
+    const monthEventDays = new Set<number>();
+    for (const ev of events) {
+      if (!ev.date.startsWith(curMonthPrefix) || ev.category === 'reminder') continue;
+      const dayNum = Number(ev.date.slice(8, 10));
+      if (Number.isFinite(dayNum)) monthEventDays.add(dayNum);
+    }
+
     const todaySum = getDaySummary(
       today,
       prefs.hijriMethod,
       prefs.hijriOffset,
       prefs.maghribRollover
     );
+    const islamicNoteText =
+      todaySum.hijri.fastingTags[0] ??
+      todaySum.hijri.events[0] ??
+      `${todaySum.hijri.day} ${todaySum.hijri.monthName}`;
+
     return {
       nextHolidayTitle: nextHoliday?.name ?? '',
       nextHolidayDate: nextHoliday?.date ?? '',
       nextHolidayDays,
+      nextCutiTitle: nextCuti?.name ?? '',
+      nextCutiDate: nextCuti?.date ?? '',
       nextEventTitle: nextEvent?.title ?? '',
       nextEventDate: nextEvent?.date ?? '',
+      nextEventTime: nextEvent?.time ?? '',
+      nextEventLocation: nextEvent?.location ?? '',
+      islamicNoteText,
       hijriText: `${todaySum.hijri.day} ${todaySum.hijri.monthName} ${todaySum.hijri.year} H`,
       wetonText: todaySum.javanese.weton,
+      monthHolidaysCsv: Array.from(monthHolidayDays).sort((a, b) => a - b).join(','),
+      monthCutiCsv: Array.from(monthCutiDays).sort((a, b) => a - b).join(','),
+      monthEventsCsv: Array.from(monthEventDays).sort((a, b) => a - b).join(','),
     };
   }, [today, todayKey, prefs.region, prefs.hijriMethod, prefs.hijriOffset, prefs.maghribRollover, events]);
 
@@ -777,7 +819,7 @@ export default function App() {
     }
   }, [prefs.globalTheme, prefs.selectedIconCode, activePalette.code]);
 
-  // Sync live data & palette colors to native home/lock screen RemoteViews widgets (TGL-001, TGL-050)
+  // Sync live data, palette colors & month markers to native home/lock screen widgets (TGL-066, TGL-067)
   useEffect(() => {
     nativeSyncWidgetData({
       themePrimary: activePalette.primary,
@@ -790,13 +832,23 @@ export default function App() {
       dot3: activePalette.dot3,
       nextHolidayTitle: upcomingWidgetInfo.nextHolidayTitle,
       nextHolidayDate: upcomingWidgetInfo.nextHolidayDate,
+      nextCutiTitle: upcomingWidgetInfo.nextCutiTitle,
+      nextCutiDate: upcomingWidgetInfo.nextCutiDate,
       nextEventTitle: upcomingWidgetInfo.nextEventTitle,
       nextEventDate: upcomingWidgetInfo.nextEventDate,
+      nextEventTime: upcomingWidgetInfo.nextEventTime,
+      nextEventLocation: upcomingWidgetInfo.nextEventLocation,
+      islamicNoteText: upcomingWidgetInfo.islamicNoteText,
       hijriText: upcomingWidgetInfo.hijriText,
       wetonText: upcomingWidgetInfo.wetonText,
+      hijriOffset: prefs.hijriOffset,
+      monthHolidaysCsv: upcomingWidgetInfo.monthHolidaysCsv,
+      monthCutiCsv: upcomingWidgetInfo.monthCutiCsv,
+      monthEventsCsv: upcomingWidgetInfo.monthEventsCsv,
+      weekStart: prefs.weekStart,
       isDark: effectiveIsDark,
     });
-  }, [activePalette, effectiveIsDark, upcomingWidgetInfo]);
+  }, [activePalette, effectiveIsDark, upcomingWidgetInfo, prefs.hijriOffset, prefs.weekStart]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -1082,6 +1134,39 @@ export default function App() {
       prev.map((item) => (item.id === ev.id ? toggleReminderDone(item, dateKey) : item))
     );
   }, []);
+
+  // TGL-066: Handle deep-link actions tapped from native Android widgets (+ editor, date, today)
+  useEffect(() => {
+    const applyWidgetAction = (action?: string, dateStr?: string) => {
+      if (!action) return;
+      if (action === 'open_editor') {
+        handleOpenCreate();
+        return;
+      }
+      if (action === 'open_date' && dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        if (y && m && d) {
+          handleJumpToDate(new Date(y, m - 1, d));
+          return;
+        }
+      }
+      if (action === 'open_today') {
+        handleJumpToday();
+      }
+    };
+
+    const onEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ action?: string; date?: string }>).detail;
+      applyWidgetAction(detail?.action, detail?.date);
+    };
+    window.addEventListener('tanggalan:widget-action', onEvent);
+    if (Capacitor.isNativePlatform()) {
+      void nativeConsumePendingWidgetAction().then((pending) => {
+        if (pending?.action) applyWidgetAction(pending.action, pending.date);
+      });
+    }
+    return () => window.removeEventListener('tanggalan:widget-action', onEvent);
+  }, [handleOpenCreate, handleJumpToDate, handleJumpToday]);
 
   // Ketuk kartu acara = buka detail dulu (poin 4), bukan langsung editor.
   const handleOpenDetail = useCallback((ev: CalendarEvent, occurrenceDateKey?: string) => {

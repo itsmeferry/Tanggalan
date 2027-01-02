@@ -3,7 +3,7 @@
     android:id="@+id/widget_countdown_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="4dp">
+    android:padding="2dp">
 
     <ImageView
         android:id="@+id/widget_countdown_bg"
@@ -18,14 +18,14 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="14dp"
+        android:paddingStart="12dp"
         android:paddingTop="10dp"
-        android:paddingEnd="16dp"
+        android:paddingEnd="12dp"
         android:paddingBottom="10dp">
 
         <FrameLayout
-            android:layout_width="60dp"
-            android:layout_height="48dp">
+            android:layout_width="54dp"
+            android:layout_height="54dp">
 
             <ImageView
                 android:id="@+id/widget_countdown_badge_bg"
@@ -35,18 +35,42 @@
                 android:scaleType="fitXY"
                 android:src="@drawable/widget_squircle_rounded" />
 
-            <TextView
-                android:id="@+id/widget_countdown_badge_text"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
-                android:includeFontPadding="false"
-                android:lineSpacingExtra="-1dp"
-                android:maxLines="2"
-                android:text="H-5"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_countdown_day"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:text="2"
+                    android:textColor="#002020"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_countdown_dow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:text="SAB"
+                    android:textColor="#002020"
+                    android:textSize="8sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_countdown_hijri_short"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="24 RJB"
+                    android:textColor="#002020"
+                    android:textSize="7sp" />
+            </LinearLayout>
         </FrameLayout>
 
         <LinearLayout
@@ -61,33 +85,63 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:letterSpacing="0.04"
                 android:maxLines="1"
-                android:text="LIBUR NASIONAL"
-                android:textColor="#B91C1C"
-                android:textSize="9.5sp"
+                android:text="LIBUR TERDEKAT · SABTU WAGE"
+                android:textColor="#006A6A"
+                android:textSize="9sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_countdown_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Isra Mi'raj"
+                android:text="Isra Mikraj Nabi Muhammad SAW"
                 android:textColor="#111827"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_countdown_date"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="5 Jan 2027"
-                android:textColor="#5C6676"
-                android:textSize="11sp" />
+                android:text="Selasa Pahing, 5 Jan · 27 Rajab 1448 H"
+                android:textColor="#4A5A6D"
+                android:textSize="10sp" />
         </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp">
+
+            <ImageView
+                android:id="@+id/widget_countdown_pill_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_pill_rounded" />
+
+            <TextView
+                android:id="@+id/widget_countdown_pill_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingStart="11dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="11dp"
+                android:paddingBottom="6dp"
+                android:text="H-3"
+                android:textColor="#FFFFFF"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </FrameLayout>
     </LinearLayout>
 </FrameLayout>

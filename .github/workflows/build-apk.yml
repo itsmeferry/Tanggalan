@@ -77,9 +77,10 @@ jobs:
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
           rm -f android/app/src/main/res/drawable*/ic_launcher*
           rm -f android/app/src/main/res/drawable*/splash*
-          mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable android/app/src/main/res/values android/app/src/main/res/layout android/app/src/main/res/xml
+          mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable android/app/src/main/res/drawable-nodpi android/app/src/main/res/values android/app/src/main/res/layout android/app/src/main/res/xml
           cp -rf android-native/app/src/main/res/mipmap-* android/app/src/main/res/
           cp -rf android-native/app/src/main/res/drawable/* android/app/src/main/res/drawable/
+          cp -rf android-native/app/src/main/res/drawable-nodpi/* android/app/src/main/res/drawable-nodpi/
           cp -f android-native/app/src/main/res/values/ic_launcher_background.xml android/app/src/main/res/values/ic_launcher_background.xml
           cp -f android-native/app/src/main/res/values/colors_palette_icons.xml android/app/src/main/res/values/colors_palette_icons.xml
           cp -f android-native/app/src/main/res/values/strings_widgets.xml android/app/src/main/res/values/strings_widgets.xml
@@ -252,10 +253,10 @@ jobs:
           ]:
               ET.SubElement(rflt, "action", {f"{ns}name": act_name})
 
-          # Add 3 native RemoteViews home/lock screen widget receivers
+          # Add 3 native RemoteViews home/lock screen widget receivers (all listen to date/time/tz/boot/upgrade)
           widget_specs = [
-              (".widgets.MonthlyCalendarWidgetReceiver", "@string/widget_monthly_label", "@xml/monthly_calendar_widget_info", False),
-              (".widgets.CountdownWidgetReceiver", "@string/widget_countdown_label", "@xml/countdown_widget_info", False),
+              (".widgets.MonthlyCalendarWidgetReceiver", "@string/widget_monthly_label", "@xml/monthly_calendar_widget_info", True),
+              (".widgets.CountdownWidgetReceiver", "@string/widget_countdown_label", "@xml/countdown_widget_info", True),
               (".widgets.DateIconWidgetReceiver", "@string/widget_date_icon_label", "@xml/date_icon_widget_info", True),
           ]
           for wname, wlabel, wxml, extra_date_actions in widget_specs:
@@ -339,9 +340,26 @@ jobs:
               "drawable/widget_bg_rounded.xml",
               "drawable/widget_squircle_rounded.xml",
               "drawable/widget_pill_rounded.xml",
+              "drawable/widget_capsule_top.xml",
+              "drawable/widget_badge_red.xml",
+              "drawable/widget_badge_amber.xml",
+              "drawable/widget_holiday_soft.xml",
+              "drawable/widget_cuti_soft.xml",
+              "drawable/widget_event_solid.xml",
+              "drawable/widget_note_tonal.xml",
+              "drawable/widget_dot_red.xml",
+              "drawable/widget_dot_amber.xml",
+              "drawable/widget_dot_green.xml",
+              "drawable-nodpi/widget_preview_date_icon.png",
+              "drawable-nodpi/widget_preview_countdown.png",
+              "drawable-nodpi/widget_preview_monthly_calendar.png",
               "layout/widget_monthly_calendar.xml",
+              "layout/widget_monthly_calendar_compact.xml",
               "layout/widget_countdown.xml",
               "layout/widget_date_icon.xml",
+              "layout/widget_preview_monthly_calendar.xml",
+              "layout/widget_preview_countdown.xml",
+              "layout/widget_preview_date_icon.xml",
               "xml/monthly_calendar_widget_info.xml",
               "xml/countdown_widget_info.xml",
               "xml/date_icon_widget_info.xml",

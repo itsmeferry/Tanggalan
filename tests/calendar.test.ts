@@ -197,15 +197,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.2.1-beta');
+  assert.equal(pkg.version, '0.2.2-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.2.1-beta"'));
-  assert.ok(gradle.includes('versionCode = 24'));
+  assert.ok(gradle.includes('versionName = "0.2.2-beta"'));
+  assert.ok(gradle.includes('versionCode = 25'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.1-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.2-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -1308,4 +1308,80 @@ test('Sesi 15: pustaka 24 stiker vektor SVG ringan & tautan rapat kustom HTTPS',
   assert.ok(text.includes('Google Meet: https://meet.google.com/abc-defg-hij'));
 });
 
+test('Sesi 16: widget resmi dinamis (previewLayout, borderless, 14 palet, zero-lag cache & CI)', () => {
+  const resRoot = path.resolve('android-native/app/src/main/res');
+  const javaWidgets = path.resolve('android-native/capacitor-java/com/tanggalan/fsw/widgets');
 
+  // 1. Tiga provider widget punya previewLayout, previewImage, updatePeriodMillis="0"
+  const infos = [
+    ['date_icon_widget_info.xml', 'widget_preview_date_icon'],
+    ['countdown_widget_info.xml', 'widget_preview_countdown'],
+    ['monthly_calendar_widget_info.xml', 'widget_preview_monthly_calendar'],
+  ];
+  for (const [file, previewName] of infos) {
+    const xml = fs.readFileSync(path.join(resRoot, 'xml', file), 'utf8');
+    assert.ok(xml.includes(`android:previewLayout="@layout/${previewName}"`), `${file} missing previewLayout`);
+    assert.ok(xml.includes(`android:previewImage="@drawable/${previewName}"`), `${file} missing previewImage`);
+    assert.ok(xml.includes('android:updatePeriodMillis="0"'), `${file} must keep updatePeriodMillis=0`);
+    assert.ok(fs.existsSync(path.join(resRoot, 'layout', `${previewName}.xml`)), `Missing layout/${previewName}.xml`);
+    const pngPath = path.join(resRoot, 'drawable-nodpi', `${previewName}.png`);
+    assert.ok(fs.existsSync(pngPath) && fs.statSync(pngPath).size > 1024, `Missing/empty drawable-nodpi/${previewName}.png`);
+  }
+
+  // 2. Semua 13 drawable widget borderless (tanpa <stroke>)
+  const drawables = [
+    'widget_bg_rounded.xml',
+    'widget_squircle_rounded.xml',
+    'widget_pill_rounded.xml',
+    'widget_capsule_top.xml',
+    'widget_badge_red.xml',
+    'widget_badge_amber.xml',
+    'widget_holiday_soft.xml',
+    'widget_cuti_soft.xml',
+    'widget_event_solid.xml',
+    'widget_note_tonal.xml',
+    'widget_dot_red.xml',
+    'widget_dot_amber.xml',
+    'widget_dot_green.xml',
+  ];
+  for (const d of drawables) {
+    const xml = fs.readFileSync(path.join(resRoot, 'drawable', d), 'utf8');
+    assert.ok(!xml.includes('<stroke'), `Drawable ${d} must remain borderless (no <stroke>)`);
+  }
+
+  // 3. Layout compact + full + countdown lengkap
+  assert.ok(fs.existsSync(path.join(resRoot, 'layout', 'widget_monthly_calendar_compact.xml')));
+  const fullMonthLayout = fs.readFileSync(path.join(resRoot, 'layout', 'widget_monthly_calendar.xml'), 'utf8');
+  assert.ok(fullMonthLayout.includes('widget_event_pill'));
+  assert.ok(fullMonthLayout.includes('widget_note_pill'));
+  assert.ok(fullMonthLayout.includes('widget_month_add_btn'));
+
+  // 4. TanggalanWidgetSpec.java memuat 14 palet, uniform corners, dark contrast, cache & limits
+  const specJava = fs.readFileSync(path.join(javaWidgets, 'TanggalanWidgetSpec.java'), 'utf8');
+  for (let i = 0; i < 14; i++) {
+    const code = String(i).padStart(2, '0');
+    assert.ok(specJava.includes(`m.put("${code}"`), `Missing palette ${code} in TanggalanWidgetSpec.java`);
+  }
+  assert.ok(specJava.includes('LruCache<String, Bitmap>'));
+  assert.ok(specJava.includes('MAX_BITMAP_WIDTH_PX = 720'));
+  assert.ok(specJava.includes('UPDATE_DEBOUNCE_MS = 250L'));
+  assert.ok(specJava.includes('OUT_OF_MONTH_ALPHA_DARK = 0.48f'));
+  assert.ok(specJava.includes('CELL_CORNER_RADIUS_DP_FULL = 13f'));
+  assert.ok(specJava.includes('CELL_CORNER_RADIUS_DP_COMPACT = 10f'));
+
+  // 5. Off-UI-thread, resize dynamic, dan partial update
+  const prefsJava = fs.readFileSync(path.join(javaWidgets, 'WidgetPrefs.java'), 'utf8');
+  assert.ok(prefsJava.includes('Executors.newSingleThreadExecutor'));
+  assert.ok(prefsJava.includes('scheduleRefreshAllWidgets'));
+  const monthJava = fs.readFileSync(path.join(javaWidgets, 'MonthlyCalendarWidgetReceiver.java'), 'utf8');
+  assert.ok(monthJava.includes('onAppWidgetOptionsChanged'));
+  assert.ok(monthJava.includes('ACTION_OPEN_EDITOR'));
+  const countJava = fs.readFileSync(path.join(javaWidgets, 'CountdownWidgetReceiver.java'), 'utf8');
+  assert.ok(countJava.includes('partiallyUpdateAppWidget'));
+
+  // 6. CI workflow menyalin drawable-nodpi & memvalidasi preview PNG
+  const workflowSrc = fs.readFileSync(path.resolve('.github/workflows/build-apk.yml'), 'utf8');
+  assert.ok(workflowSrc.includes('res/drawable-nodpi'));
+  assert.ok(workflowSrc.includes('drawable-nodpi/widget_preview_monthly_calendar.png'));
+  assert.ok(workflowSrc.includes('layout/widget_monthly_calendar_compact.xml'));
+});

@@ -15,17 +15,34 @@ export interface NativeWidgetSyncPayload {
   dot3: string;
   nextHolidayTitle: string;
   nextHolidayDate: string;
+  nextCutiTitle?: string;
+  nextCutiDate?: string;
   nextEventTitle: string;
   nextEventDate: string;
+  nextEventTime?: string;
+  nextEventLocation?: string;
+  islamicNoteText?: string;
   hijriText: string;
   wetonText: string;
+  hijriOffset?: number;
+  monthHolidaysCsv?: string;
+  monthCutiCsv?: string;
+  monthEventsCsv?: string;
+  weekStart?: 'mon' | 'sun';
+  textScale?: 'small' | 'normal' | 'large';
   isDark: boolean;
+}
+
+export interface PendingWidgetAction {
+  action?: string;
+  date?: string;
 }
 
 interface TanggalanBridgePlugin {
   setStatusBarStyle?: (opts: { darkIcons: boolean }) => Promise<void>;
   setWidgetOpacity?: (opts: { opacity: number }) => Promise<{ opacity: number }>;
   syncWidgetData?: (payload: NativeWidgetSyncPayload) => Promise<void>;
+  consumePendingWidgetAction?: () => Promise<PendingWidgetAction>;
   setLauncherIconPalette?: (opts: { code: string }) => Promise<{ mode: string; palette: string; autoMonthly?: boolean; day?: number }>;
   setLauncherIconAutoMonthly?: () => Promise<{ mode: string; palette: string; autoMonthly?: boolean; day?: number }>;
   setLauncherIconDaily?: () => Promise<{ mode: string; palette?: string; autoMonthly?: boolean; day: number }>;
@@ -39,12 +56,22 @@ function getBridgePlugin(): TanggalanBridgePlugin | null {
 }
 
 export function nativeSetWidgetOpacity(opacity: number): void {
-  const clamped = Math.max(0, Math.min(100, Math.round(opacity)));
+  const clamped = Math.max(20, Math.min(100, Math.round(opacity)));
   void getBridgePlugin()?.setWidgetOpacity?.({ opacity: clamped }).catch(() => undefined);
 }
 
 export function nativeSyncWidgetData(payload: NativeWidgetSyncPayload): void {
   void getBridgePlugin()?.syncWidgetData?.(payload).catch(() => undefined);
+}
+
+export async function nativeConsumePendingWidgetAction(): Promise<PendingWidgetAction | null> {
+  try {
+    const res = await getBridgePlugin()?.consumePendingWidgetAction?.();
+    if (res?.action) return res;
+  } catch {
+    // Safe no-op on web/older native wrappers.
+  }
+  return null;
 }
 
 export function nativeSetLauncherIconPalette(code: string): void {

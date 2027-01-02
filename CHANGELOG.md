@@ -2,6 +2,18 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.2.2-beta] - 2027-01-02
+
+- **`versionName`:** `0.2.2-beta` | **`versionCode`:** `25` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Pratinjau Resmi Pemilih Widget (`TGL-065`)**: Menambahkan `android:previewLayout` (API 31+) dan `android:previewImage` PNG fallback (`drawable-nodpi/`, API <= 30) untuk ketiga widget (`date_icon_widget_info.xml` 1×1, `countdown_widget_info.xml` 3×1, dan `monthly_calendar_widget_info.xml` 4×3 default resizable `3×2` ↔ `4×3` ↔ `4×4`).
+- **Spesifikasi Widget Resmi Jawa & Islam (`TGL-066`)**: Menambahkan `TanggalanWidgetSpec.java` (+ mirror `TanggalanWidgetSpec.kt`) dan memperbarui 13 drawable borderless + layout `widget_countdown.xml`, `widget_monthly_calendar.xml`, `widget_monthly_calendar_compact.xml`: sudut **square-circle seragam** (`13dp` penuh / `10dp` ringkas), **pita timeline tanggal berjalan** (tgl 1 → hari ini), kontras tinggi Mode Gelap (`#FFFFFF`, `#CBD5E1`, `primaryInkDark`, `#FF9494`, `#FFE082`, `0.48f`), 14 palet resmi (`00`–`13`), `onAppWidgetOptionsChanged()` otomatis, pill `Libur Nasional` / `Cuti Bersama` (auto-sembunyi bila kosong), pill solid **Event Terdekat** + pill tonal **Catatan Islam** (titik hijau), tombol `+` deep-link langsung ke editor acara, dan perhitungan Hijriah/Pasaran/Weton offline di Java.
+
+### Changed
+- **Mesin Widget Native Zero-Lag (`TGL-067`)**: Memindahkan seluruh render bitmap widget ke thread latar (`Executors.newSingleThreadExecutor()`), menambahkan `LruCache<String, Bitmap>` (batas aman 4 MB, lebar grid `<= 720px`), `partiallyUpdateAppWidget()` untuk pembaruan hitung mundur ringan, debounce `>= 250ms` untuk lonjakan perubahan tema/agenda, serta pendaftaran receiver `DATE_CHANGED`/`TIME_CHANGED`/`TIMEZONE_CHANGED`/`BOOT_COMPLETED`/`MY_PACKAGE_REPLACED` pada ketiga widget.
+- **Pipeline CI & Bridge Sinkron (`TGL-068`)**: Memperbarui `.github/workflows/build-apk.yml` untuk menyalin `drawable-nodpi/*.png` dan memvalidasi seluruh 13 drawable, 3 preview PNG, 7 layout, dan 3 provider XML widget; memperluas payload `syncWidgetData` (`nextCuti*`, `nextEventTime`, `nextEventLocation`, `islamicNoteText`, CSV penanda bulan, `hijriOffset`, `weekStart`) tanpa regresi fitur Sesi #14–#15.
+
 ## [0.2.1-beta] - 2027-01-02
 
 - **`versionName`:** `0.2.1-beta` | **`versionCode`:** `24` (see [`VERSIONING.md`](./VERSIONING.md))

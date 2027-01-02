@@ -106,16 +106,22 @@ public class TanggalanUpdatePlugin extends Plugin {
         call.resolve(result);
     }
 
-    /** Sinkron data tema, warna palet ikon 1x1, Hijriah, Weton, libur/acara ke widget native. */
+    /** Sinkron data tema, warna palet ikon 1x1, Hijriah, Weton, libur/cuti/acara & penanda bulan ke widget native. */
     @PluginMethod
     public void syncWidgetData(PluginCall call) {
         String themePrimary = call.getString("themePrimary", null);
         String nextHolidayTitle = call.getString("nextHolidayTitle", null);
         String nextHolidayDate = call.getString("nextHolidayDate", null);
+        String nextCutiTitle = call.getString("nextCutiTitle", null);
+        String nextCutiDate = call.getString("nextCutiDate", null);
         String nextEventTitle = call.getString("nextEventTitle", null);
         String nextEventDate = call.getString("nextEventDate", null);
+        String nextEventTime = call.getString("nextEventTime", null);
+        String nextEventLocation = call.getString("nextEventLocation", null);
+        String islamicNoteText = call.getString("islamicNoteText", null);
         String hijriText = call.getString("hijriText", null);
         String wetonText = call.getString("wetonText", null);
+        Integer hijriOffset = call.getInt("hijriOffset");
         Boolean isDark = call.getBoolean("isDark");
         String iconPaletteCode = call.getString("iconPaletteCode", null);
         String surface = call.getString("surface", null);
@@ -124,15 +130,26 @@ public class TanggalanUpdatePlugin extends Plugin {
         String dot1 = call.getString("dot1", null);
         String dot2 = call.getString("dot2", null);
         String dot3 = call.getString("dot3", null);
-        WidgetPrefs.saveSyncData(
+        String monthHolidaysCsv = call.getString("monthHolidaysCsv", null);
+        String monthCutiCsv = call.getString("monthCutiCsv", null);
+        String monthEventsCsv = call.getString("monthEventsCsv", null);
+        String weekStart = call.getString("weekStart", null);
+        String textScale = call.getString("textScale", null);
+        WidgetPrefs.saveSyncDataExtended(
                 getContext(),
                 themePrimary,
                 nextHolidayTitle,
                 nextHolidayDate,
+                nextCutiTitle,
+                nextCutiDate,
                 nextEventTitle,
                 nextEventDate,
+                nextEventTime,
+                nextEventLocation,
+                islamicNoteText,
                 hijriText,
                 wetonText,
+                hijriOffset,
                 isDark,
                 iconPaletteCode,
                 surface,
@@ -140,9 +157,29 @@ public class TanggalanUpdatePlugin extends Plugin {
                 primaryContainer,
                 dot1,
                 dot2,
-                dot3
+                dot3,
+                monthHolidaysCsv,
+                monthCutiCsv,
+                monthEventsCsv,
+                weekStart,
+                textScale
         );
         call.resolve();
+    }
+
+    /** Ambil aksi deep-link widget tertunda (open_today, open_date, open_editor) jika aplikasi dibuka dari widget. */
+    @PluginMethod
+    public void consumePendingWidgetAction(PluginCall call) {
+        JSObject result = new JSObject();
+        if (getActivity() instanceof MainActivity) {
+            MainActivity act = (MainActivity) getActivity();
+            String[] pending = act.consumePendingWidgetAction();
+            if (pending != null) {
+                result.put("action", pending[0]);
+                result.put("date", pending[1]);
+            }
+        }
+        call.resolve(result);
     }
 
     /**

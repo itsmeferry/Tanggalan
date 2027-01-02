@@ -9,6 +9,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.2.2-beta',
+    items: [
+      'Pratinjau resmi untuk ketiga widget (Ikon 1×1, Hitung Mundur 3×1, dan Kalender Bulanan) di pemilih widget Android.',
+      'Desain resmi widget baru seragam tanpa garis tepi: sudut square-circle rapi, pita timeline tanggal berjalan, dan kontras tajam Mode Gelap.',
+      'Kalender Bulanan otomatis menyesuaikan ukuran (3×2 Ringkas, 4×3 Penuh, 4×4 Lebar) lengkap dengan tombol +, Event Terdekat, dan Catatan Islam.',
+      'Render widget di luar thread utama dengan cache gambar ringan, debounce halus, serta pembaruan otomatis saat ganti hari atau tema.',
+    ],
+  },
+  {
     version: '0.2.1-beta',
     items: [
       'Tempel & Isi Otomatis jadwal dari teks bebas (Indonesia & Inggris) tanpa izin baca notifikasi.',

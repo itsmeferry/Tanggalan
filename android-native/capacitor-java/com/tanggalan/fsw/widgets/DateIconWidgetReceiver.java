@@ -13,16 +13,17 @@ import android.graphics.Typeface;
 import android.widget.RemoteViews;
 import com.tanggalan.fsw.R;
 import java.util.Calendar;
+import java.util.Locale;
 
 /**
- * TGL-050: 1x1 fully dynamic launcher-style home screen widget.
- * Renders the exact official Tanggalan squircle logo (top capsule, today's
- * date numeral 1..31, and bottom motif ▬ ● ●) using Canvas + Paint synced
- * with all 14 global theme palettes via tanggalan_widget_prefs.
+ * TGL-066 / TGL-067: Official 1x1 Tanggalan dynamic home screen widget.
+ * Off-UI-thread Canvas renderer with LruCache, synced to active palette (00..13),
+ * Light/Dark high-contrast colors, opacity, top capsule, bold date numeral,
+ * compact Hijriah + Pasaran sublabel (e.g. "24 RJB · WAGE"), and bottom motif ▬ ● ●.
  */
 public class DateIconWidgetReceiver extends AppWidgetProvider {
     private static final int REQUEST_CODE_OPEN = 9003;
-    private static final int BITMAP_SIZE_PX = 512;
+    private static final int BITMAP_SIZE_PX = 512; // <= 720px safe IPC size
     private static final float BASE_VIEWPORT = 1024f;
 
     @Override
@@ -41,26 +42,34 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        if (appWidgetIds == null) return;
-        for (int widgetId : appWidgetIds) {
-            updateWidget(context, appWidgetManager, widgetId);
-        }
+        if (appWidgetIds == null || appWidgetIds.length == 0) return;
+        final Context app = context.getApplicationContext();
+        final int[] ids = appWidgetIds.clone();
+        WidgetPrefs.runAsync(() -> {
+            AppWidgetManager mgr = AppWidgetManager.getInstance(app);
+            if (mgr == null) return;
+            for (int id : ids) {
+                updateWidgetSync(app, mgr, id);
+            }
+        });
     }
 
     public static void refreshAll(Context context) {
-        Context app = context.getApplicationContext();
-        try {
-            AppWidgetManager mgr = AppWidgetManager.getInstance(app);
-            if (mgr == null) return;
-            int[] ids = mgr.getAppWidgetIds(new ComponentName(app, DateIconWidgetReceiver.class));
-            if (ids != null && ids.length > 0) {
-                for (int id : ids) {
-                    updateWidget(app, mgr, id);
+        final Context app = context.getApplicationContext();
+        WidgetPrefs.runAsync(() -> {
+            try {
+                AppWidgetManager mgr = AppWidgetManager.getInstance(app);
+                if (mgr == null) return;
+                int[] ids = mgr.getAppWidgetIds(new ComponentName(app, DateIconWidgetReceiver.class));
+                if (ids != null) {
+                    for (int id : ids) {
+                        updateWidgetSync(app, mgr, id);
+                    }
                 }
+            } catch (Exception ignored) {
+                // Safe no-op if launcher widget service is temporarily unavailable.
             }
-        } catch (Exception ignored) {
-            // Safe no-op if launcher widget service is unavailable.
-        }
+        });
     }
 
     public static void updateWidget(
@@ -68,36 +77,68 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         AppWidgetManager appWidgetManager,
         int appWidgetId
     ) {
-        int day = Math.max(1, Math.min(31, Calendar.getInstance().get(Calendar.DAY_OF_MONTH)));
-        int surface = WidgetPrefs.getIconSurfaceColor(context);
-        int primary = WidgetPrefs.getIconPrimaryColor(context);
-        int primaryContainer = WidgetPrefs.getIconPrimaryContainerColor(context);
-        int dot1 = WidgetPrefs.getIconDot1Color(context);
-        int dot2 = WidgetPrefs.getIconDot2Color(context);
-        int dot3 = WidgetPrefs.getIconDot3Color(context);
+        final Context app = context.getApplicationContext();
+        WidgetPrefs.runAsync(() -> updateWidgetSync(app, appWidgetManager, appWidgetId));
+    }
 
-        Bitmap iconBitmap = renderIconBitmap(
-            day, surface, primary, primaryContainer, dot1, dot2, dot3
+    static void updateWidgetSync(
+        Context context,
+        AppWidgetManager appWidgetManager,
+        int appWidgetId
+    ) {
+        Calendar now = Calendar.getInstance();
+        int year = now.get(Calendar.YEAR);
+        int month = now.get(Calendar.MONTH);
+        int day = Math.max(1, Math.min(31, now.get(Calendar.DAY_OF_MONTH)));
+
+        boolean dark = WidgetPrefs.isDark(context);
+        int opacity = WidgetPrefs.getOpacity(context);
+        int textScale = WidgetPrefs.getTextScalePercent(context);
+        TanggalanWidgetSpec.PaletteColors pal = WidgetPrefs.getPalette(context);
+
+        WidgetPrefs.HijriDate hd = WidgetPrefs.computeHijri(
+            year, month, day, WidgetPrefs.getHijriOffset(context)
         );
+        String pasaran = WidgetPrefs.computePasaran(year, month, day).toUpperCase(Locale.US);
+        String subLabel = (hd.day + " " + hd.monthShort() + " · " + pasaran).toUpperCase(Locale.US);
+
+        int dataHash = subLabel.hashCode();
+        String cacheKey = "icon-" + TanggalanWidgetSpec.buildCacheKey(
+            year, month, day, pal.code, dark,
+            TanggalanWidgetSpec.CalendarSizeBucket.COMPACT_3X2,
+            opacity, textScale, dataHash
+        );
+
+        Bitmap iconBitmap = TanggalanWidgetSpec.getCachedBitmap(cacheKey);
+        if (iconBitmap == null) {
+            iconBitmap = renderIconBitmap(
+                day, subLabel, pal, dark, opacity, textScale / 100f
+            );
+            TanggalanWidgetSpec.putCachedBitmap(cacheKey, iconBitmap);
+        }
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_date_icon);
         views.setImageViewBitmap(R.id.widget_date_icon_img, iconBitmap);
-        views.setContentDescription(R.id.widget_date_icon_img, "Tanggalan · " + day);
+        views.setContentDescription(
+            R.id.widget_date_icon_img,
+            "Tanggalan · " + day + " · " + subLabel
+        );
         views.setOnClickPendingIntent(
             R.id.widget_date_icon_root,
-            WidgetPrefs.createLaunchPendingIntent(context, REQUEST_CODE_OPEN)
+            WidgetPrefs.createActionPendingIntent(
+                context, REQUEST_CODE_OPEN, WidgetPrefs.ACTION_OPEN_TODAY, WidgetPrefs.todayIsoKey()
+            )
         );
         appWidgetManager.updateAppWidget(appWidgetId, views);
     }
 
     private static Bitmap renderIconBitmap(
         int day,
-        int surface,
-        int primary,
-        int primaryContainer,
-        int dot1,
-        int dot2,
-        int dot3
+        String subLabel,
+        TanggalanWidgetSpec.PaletteColors pal,
+        boolean dark,
+        int opacityPercent,
+        float textScale
     ) {
         Bitmap bitmap = Bitmap.createBitmap(BITMAP_SIZE_PX, BITMAP_SIZE_PX, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
@@ -107,37 +148,55 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setStyle(Paint.Style.FILL);
 
-        // Outer squircle body (matches official Tanggalan icon proportions, rx=280)
-        paint.setColor(surface);
-        RectF bodyRect = new RectF(32f, 32f, 992f, 992f);
+        // Borderless official squircle body (rx=280) with live opacity & Light/Dark surface
+        int bgColor = TanggalanWidgetSpec.withAlpha(
+            pal.bg(dark), WidgetPrefs.opacityToAlpha(opacityPercent)
+        );
+        paint.setColor(bgColor);
+        RectF bodyRect = new RectF(28f, 28f, 996f, 996f);
         canvas.drawRoundRect(bodyRect, 280f, 280f, paint);
 
-        // Top accent capsule
-        paint.setColor(primaryContainer);
-        RectF capRect = new RectF(210f, 178f, 814f, 294f);
-        canvas.drawRoundRect(capRect, 58f, 58f, paint);
+        // Top accent capsule (primaryContainer in light, translucent luminous primary in dark)
+        int capColor = dark
+            ? TanggalanWidgetSpec.withAlpha(pal.primaryInkDark, 96)
+            : pal.primaryContainer;
+        paint.setColor(capColor);
+        RectF capRect = new RectF(220f, 152f, 804f, 240f);
+        canvas.drawRoundRect(capRect, 44f, 44f, paint);
 
         // Centered bold date numeral (1..31)
-        String text = String.valueOf(day);
-        Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        textPaint.setColor(primary);
-        textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTextSize(day < 10 ? 430f : 386f);
-        Paint.FontMetrics fm = textPaint.getFontMetrics();
-        float centerY = 534f - (fm.ascent + fm.descent) * 0.5f;
-        canvas.drawText(text, 512f, centerY, textPaint);
+        String numText = String.valueOf(day);
+        Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        numPaint.setColor(pal.primaryInk(dark));
+        numPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        numPaint.setTextAlign(Paint.Align.CENTER);
+        float baseNumSize = day < 10 ? 390f : 348f;
+        numPaint.setTextSize(baseNumSize * Math.min(1.06f, Math.max(0.9f, textScale)));
+        Paint.FontMetrics fm = numPaint.getFontMetrics();
+        float numCenterY = 478f - (fm.ascent + fm.descent) * 0.5f;
+        canvas.drawText(numText, 512f, numCenterY, numPaint);
+
+        // Compact Hijriah + Pasaran sublabel (e.g. "24 RJB · WAGE")
+        Paint subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        subPaint.setColor(dark ? TanggalanWidgetSpec.MUTED_DARK : TanggalanWidgetSpec.MUTED_LIGHT);
+        subPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        subPaint.setTextAlign(Paint.Align.CENTER);
+        subPaint.setTextSize(72f * Math.min(1.06f, Math.max(0.9f, textScale)));
+        subPaint.setLetterSpacing(0.03f);
+        Paint.FontMetrics sfm = subPaint.getFontMetrics();
+        float subCenterY = 708f - (sfm.ascent + sfm.descent) * 0.5f;
+        canvas.drawText(subLabel, 512f, subCenterY, subPaint);
 
         // Bottom signature motif: pill + dot + dot (▬ ● ●), optically centered at x=512
-        paint.setColor(dot1);
-        RectF pillRect = new RectF(330f, 756f, 444f, 822f);
-        canvas.drawRoundRect(pillRect, 33f, 33f, paint);
+        paint.setColor(dark ? pal.primaryInkDark : pal.dot1);
+        RectF pillRect = new RectF(344f, 808f, 460f, 868f);
+        canvas.drawRoundRect(pillRect, 30f, 30f, paint);
 
-        paint.setColor(dot2);
-        canvas.drawCircle(526f, 789f, 33f, paint);
+        paint.setColor(pal.dot2);
+        canvas.drawCircle(528f, 838f, 30f, paint);
 
-        paint.setColor(dot3);
-        canvas.drawCircle(644f, 789f, 33f, paint);
+        paint.setColor(pal.dot3);
+        canvas.drawCircle(632f, 838f, 30f, paint);
 
         return bitmap;
     }
