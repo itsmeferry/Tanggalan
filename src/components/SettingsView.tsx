@@ -1,5 +1,19 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Globe, Trash2, Upload } from 'lucide-react';
+import {
+  BellRing,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Flag,
+  Globe,
+  Info,
+  LayoutGrid,
+  Palette,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { HolidayRegion } from '../data/holidays';
 import {
   LANGUAGE_GROUP_PRIMARY,
@@ -19,7 +33,7 @@ import {
   parseIcsEvents,
   type CalendarEvent,
 } from '../lib/events';
-import type { UpdateStatus } from '../lib/updater';
+import { loadUpdateCache, type UpdateStatus } from '../lib/updater';
 import {
   REMINDER_OPTIONS,
   reminderLabel,
@@ -312,15 +326,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const t = UI_TEXT[lang];
   const fileRef = useRef<HTMLInputElement>(null);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [page, setPage] = useState<'main' | 'language'>('main');
+  const [page, setPage] = useState<'main' | 'language' | 'about'>('main');
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [showReminderPicker, setShowReminderPicker] = useState(false);
   const [showMoreDisplay, setShowMoreDisplay] = useState(false);
   const [showMoreNotif, setShowMoreNotif] = useState(false);
-  const [showMoreApp, setShowMoreApp] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const openPage = (next: 'main' | 'language') => {
+  const openPage = (next: 'main' | 'language' | 'about') => {
     setPage(next);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   };
@@ -376,14 +389,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         ? 'Belum aktif · pengingat bisa terlambat beberapa menit'
         : 'Status terbaca di aplikasi Android';
 
-  const updateSubtitle =
-    updateStatus === null
-      ? `Versi v${APP_VERSION_NAME} · Ketuk untuk cek pembaruan`
-      : updateStatus.phase === 'up-to-date'
-        ? `Sudah versi terbaru (v${APP_VERSION_NAME})`
-        : updateStatus.phase === 'checking'
-          ? 'Memeriksa pembaruan…'
-          : (updateStatus.message ?? `Versi v${APP_VERSION_NAME}`);
+  const latestWhatsNew = useMemo(
+    () => WHATS_NEW.find((entry) => entry.version === APP_VERSION_NAME) ?? WHATS_NEW[0],
+    []
+  );
+  const cachedUpdate = useMemo(() => loadUpdateCache(), [updateStatus?.lastCheckedAt]);
+  const lastCheckedTs = updateStatus?.lastCheckedAt ?? cachedUpdate?.checkedAt ?? null;
+  const lastCheckedLabel = useMemo(() => {
+    if (!lastCheckedTs) return 'Belum dicek';
+    try {
+      return new Date(lastCheckedTs).toLocaleString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return 'Baru saja';
+    }
+  }, [lastCheckedTs]);
+  const hasNewUpdate =
+    updateStatus?.phase === 'downloading' ||
+    updateStatus?.phase === 'verifying' ||
+    updateStatus?.phase === 'installer-opened' ||
+    updateStatus?.phase === 'permission-needed';
+  const aboutStatusLabel = hasNewUpdate ? 'Tersedia Pembaruan' : 'Sudah Versi Terbaru';
+  const aboutSubtitle = `Versi v${APP_VERSION_NAME}`;
 
   const clampedOpacity = Math.max(20, Math.min(100, widgetOpacity));
   const previewBgRgb = isDark ? '24, 29, 39' : '255, 255, 255';
@@ -446,6 +478,125 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ))}
               </div>
             </Section>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ---------------- TGL-056: Sub-halaman Tentang Tanggalan (gaya Nashira, tanpa tombol cek) ---------------- */
+  if (page === 'about') {
+    const keyFeatures = [
+      {
+        icon: CalendarDays,
+        text: 'Kalender Masehi, Hijriah (Kemenag / NU / Umm al-Qura), dan Jawa (Pasaran, Weton & Selapan) offline-first.',
+      },
+      {
+        icon: Flag,
+        text: 'Hari Libur Nasional & Cuti Bersama otomatis sesuai wilayah bahasa aktif (ID, MY, SG).',
+      },
+      {
+        icon: LayoutGrid,
+        text: 'Widget Layar Utama & Kunci (Bulanan, Hitung Mundur, dan Ikon 1×1 dinamis).',
+      },
+      {
+        icon: Palette,
+        text: '14 Palet Tema Nusantara, Mode Gelap kontras tinggi, dan ikon tanggal otomatis.',
+      },
+      {
+        icon: RefreshCw,
+        text: 'Sampah 30 hari, Ekspor/Impor .ics, serta Kalkulator Tanggal & Selamatan.',
+      },
+    ];
+
+    return (
+      <div className="t-set-shell">
+        <div className="t-set-header-bar">
+          <div className="t-set-header">
+            <button
+              type="button"
+              className="t-set-back"
+              aria-label={t.backLabel}
+              onClick={() => {
+                triggerHaptic('tick', hapticsEnabled);
+                openPage('main');
+              }}
+            >
+              <ChevronLeft size={24} aria-hidden="true" />
+            </button>
+            <h1 className="t-set-title">Tentang Tanggalan</h1>
+          </div>
+        </div>
+
+        <div ref={scrollRef} className="t-set-scroll">
+          <div className="t-set t-set-subpage t-about-page">
+            {/* Card 1: Info Aplikasi & Pembaruan (tanpa tombol Cek Pembaruan Sekarang) */}
+            <div className="t-about-card">
+              <div className="t-about-hero">
+                <span className="t-about-icon-box" aria-hidden="true">
+                  <Download size={22} />
+                </span>
+                <div className="t-about-hero-copy">
+                  <h2 className="t-about-card-title">Pembaruan Aplikasi</h2>
+                  <p className="t-about-card-sub">Offline-first · Tanpa iklan &amp; pelacakan</p>
+                </div>
+                <span className={`t-about-status-pill${hasNewUpdate ? ' is-update' : ''}`}>
+                  {aboutStatusLabel}
+                </span>
+              </div>
+
+              <div className="t-about-meta">
+                <div className="t-about-meta-row">
+                  <span className="t-about-meta-label">Versi terpasang</span>
+                  <span className="t-about-meta-value tabular-nums">v{APP_VERSION_NAME}</span>
+                </div>
+                <div className="t-about-meta-row">
+                  <span className="t-about-meta-label">Terakhir dicek</span>
+                  <span className="t-about-meta-value">{lastCheckedLabel}</span>
+                </div>
+              </div>
+
+              {latestWhatsNew && (
+                <div className="t-about-whatsnew">
+                  <div className="t-about-whatsnew-head">
+                    <span className="t-about-new-badge">BARU</span>
+                    <span className="t-about-whatsnew-title">
+                      Apa yang Baru (v{latestWhatsNew.version})
+                    </span>
+                  </div>
+                  <ol className="t-about-whatsnew-list">
+                    {latestWhatsNew.items.map((item, idx) => (
+                      <li key={item} className="t-about-whatsnew-item">
+                        <span className="t-about-step-num tabular-nums" aria-hidden="true">
+                          {idx + 1}
+                        </span>
+                        <span className="t-about-step-text">{item}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </div>
+
+            {/* Card 2: Fitur Utama Tanggalan */}
+            <div className="t-about-card">
+              <div className="t-about-section-head">
+                <span className="t-about-section-icon" aria-hidden="true">
+                  <BellRing size={18} />
+                </span>
+                <h2 className="t-about-card-title">Fitur Utama Tanggalan</h2>
+              </div>
+              <ul className="t-about-features">
+                {keyFeatures.map(({ icon: Icon, text }) => (
+                  <li key={text} className="t-about-feature-row">
+                    <span className="t-about-feature-badge" aria-hidden="true">
+                      <Icon size={17} />
+                    </span>
+                    <span className="t-about-feature-text">{text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       </div>
@@ -993,13 +1144,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           className="t-set-row t-set-row-btn"
           onClick={() => {
             triggerHaptic('tick', hapticsEnabled);
-            onCheckUpdate();
+            openPage('about');
           }}
         >
           <div className="t-set-row-main">
-            <div className="t-set-row-text">
-              <span className="t-set-row-title">{t.checkUpdate}</span>
-              <span className="t-set-row-sub is-accent">{updateSubtitle}</span>
+            <div className="t-set-row-lead">
+              <span className="t-set-lead-icon" aria-hidden="true">
+                <Info size={18} />
+              </span>
+              <div className="t-set-row-text">
+                <span className="t-set-row-title">Tentang Tanggalan</span>
+                <span className="t-set-row-sub is-accent tabular-nums">{aboutSubtitle}</span>
+              </div>
             </div>
             <ChevronRight size={18} className="t-set-row-trailing" aria-hidden="true" />
           </div>
@@ -1021,54 +1177,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </Row>
         )}
-
-        <AccordionHeader
-          label={t.advancedApp}
-          open={showMoreApp}
-          onToggle={() => {
-            triggerHaptic('tick', hapticsEnabled);
-            setShowMoreApp((v) => !v);
-          }}
-        />
-
-        <AccordionPanel open={showMoreApp}>
-          <Row
-            title="Penyimpanan acara"
-            subtitle={
-              storageStatus === null
-                ? 'Memeriksa penyimpanan…'
-                : storageStatus.mode === 'sqlite'
-                  ? `SQLite · ${storageStatus.eventCount} acara · ${storageStatus.calendarCount} kalender`
-                  : storageStatus.mode === 'checking'
-                    ? 'Memeriksa penyimpanan…'
-                    : `Penyimpanan lokal · ${storageStatus.eventCount} acara · ${storageStatus.calendarCount} kalender`
-            }
-            subtitleAccent={storageStatus?.mode === 'sqlite'}
-          >
-            {storageStatus?.message ? (
-              <p className="t-set-note" role="status">{storageStatus.message}</p>
-            ) : null}
-          </Row>
-          <Row title={`Tanggalan v${APP_VERSION_NAME}`} subtitle="Offline-first · tanpa login, iklan, dan pelacakan">
-            <div className="t-changelog">
-              {WHATS_NEW.map((entry) => (
-                <div key={entry.version} className="t-changelog-entry">
-                  <div className="t-changelog-head">
-                    <span className="t-changelog-version">v{entry.version}</span>
-                    {entry.version === APP_VERSION_NAME && (
-                      <span className="t-changelog-badge">Terpasang</span>
-                    )}
-                  </div>
-                  <ul className="t-changelog-items">
-                    {entry.items.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </Row>
-        </AccordionPanel>
       </Section>
         </div>
       </div>

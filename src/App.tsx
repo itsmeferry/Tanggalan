@@ -50,7 +50,8 @@ import {
   type GlobalThemeId,
 } from './data/palettes';
 import {
-  nativeSetLauncherIconDaily,
+  nativeSetLauncherIconAutoMonthly,
+  nativeSetLauncherIconPalette,
   nativeSetStatusBarStyle,
   nativeSetWidgetOpacity,
   nativeSyncWidgetData,
@@ -705,6 +706,16 @@ export default function App() {
     nativeSetStatusBarStyle(!effectiveIsDark);
   }, [activePalette, iconPalette, effectiveIsDark]);
 
+  // TGL-054: Keep native main launcher icon (.DayIcon_{code}_{today}) synced with theme choice
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    if (prefs.globalTheme === 'nusantara' && prefs.selectedIconCode === null) {
+      nativeSetLauncherIconAutoMonthly();
+    } else {
+      nativeSetLauncherIconPalette(activePalette.code);
+    }
+  }, [prefs.globalTheme, prefs.selectedIconCode, activePalette.code]);
+
   // Sync live data & palette colors to native home/lock screen RemoteViews widgets (TGL-001, TGL-050)
   useEffect(() => {
     nativeSyncWidgetData({
@@ -787,15 +798,8 @@ export default function App() {
     };
   }, [handleBack]);
 
-  // Swipe kanan dari tepi kiri membuka drawer.
-  // Akar bug v0.0.7 di HP: zona tangkap lama hanya 36px menempel tepi
-  // ekstrem layar — area itu diambil gesture sistem Samsung (Back tepi /
-  // One Hand Operation) dan mudah tertutup elemen lain, jadi sentuhan
-  // tidak pernah sampai ke aplikasi walau uji headless lolos.
-  // Perbaikan: dengarkan pointer di level jendela selebar 72px dari kiri
-  // (di bawah header agar tombol menu tetap bisa diketuk), tentukan niat
-  // horizontal setelah 12px, gerakan vertikal tetap scroll, drawer
-  // mengikuti jari, lepas dengan ambang 40px atau kecepatan.
+  // TGL-057: Reliable global left-edge swipe to open AppDrawer (priority over horizontal month swipe).
+  // startX <= 32px works across the full vertical edge; 33..92px works below header (Samsung-safe).
   const swipeStateRef = useRef({ drawerOpen, editorOpen, searchOpen });
   swipeStateRef.current = { drawerOpen, editorOpen, searchOpen };
   useEffect(() => {
@@ -809,8 +813,9 @@ export default function App() {
       const st = swipeStateRef.current;
       if (st.drawerOpen || st.editorOpen || st.searchOpen) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      // Zona aman lebih lebar (92px) agar tidak bentrok back gesture sistem Samsung
-      if (e.clientX > 92 || e.clientY < headerBottom()) return;
+      const inStrictEdge = e.clientX <= 32;
+      const inSafeEdge = e.clientX <= 92 && e.clientY >= headerBottom();
+      if (!inStrictEdge && !inSafeEdge) return;
       track = {
         id: e.pointerId, startX: e.clientX, startY: e.clientY,
         lastX: e.clientX, lastT: performance.now(), vel: 0,
@@ -822,11 +827,13 @@ export default function App() {
       const dx = e.clientX - track.startX;
       const dy = e.clientY - track.startY;
       if (!track.claimed) {
-        if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+        const strict = track.startX <= 32;
+        if (Math.abs(dy) > (strict ? 22 : 16) && Math.abs(dy) > Math.abs(dx) * 1.25) {
           track = null; // vertikal dominan = scroll / collapse
           return;
         }
-        if (dx < 10 || dx <= Math.abs(dy)) return;
+        const claimDx = strict ? 8 : 10;
+        if (dx < claimDx || dx <= Math.abs(dy)) return;
         track.claimed = true;
       }
       const now = performance.now();
@@ -836,9 +843,11 @@ export default function App() {
       const progress = Math.max(0, Math.min(1, dx / width));
       drawerRef.current?.setDragProgress(progress);
     };
-    const onUp = (e: PointerEvent) => {
-      if (!track || e.pointerId !== track.id) return;
-      const dx = e.clientX - track.startX;
+    const settleSwipe = (e?: PointerEvent) => {
+      if (!track) return;
+      if (e && e.pointerId !== track.id) return;
+      const currentX = e ? e.clientX : track.lastX;
+      const dx = currentX - track.startX;
       const vel = track.vel;
       const claimed = track.claimed;
       if (track.raf) window.cancelAnimationFrame(track.raf);
@@ -849,19 +858,28 @@ export default function App() {
       setDrawerOpen(shouldOpen);
     };
     const onCancel = () => {
-      if (track?.raf) window.cancelAnimationFrame(track.raf);
+      if (!track) return;
+      const claimed = track.claimed;
+      const dx = track.lastX - track.startX;
+      if (track.raf) window.cancelAnimationFrame(track.raf);
       track = null;
-      drawerRef.current?.setDragProgress(null);
+      if (!claimed) return;
+      const width = Math.min(window.innerWidth * 0.86, 340);
+      const shouldOpen = dx / width > 0.45;
+      drawerRef.current?.setDragProgress(shouldOpen ? 1 : 0);
+      setDrawerOpen(shouldOpen);
     };
     window.addEventListener('pointerdown', onDown, { capture: true, passive: true });
     window.addEventListener('pointermove', onMove, { capture: true, passive: true });
-    window.addEventListener('pointerup', onUp, { capture: true, passive: true });
+    window.addEventListener('pointerup', settleSwipe, { capture: true, passive: true });
     window.addEventListener('pointercancel', onCancel, { capture: true, passive: true });
+    window.addEventListener('lostpointercapture', onCancel, { capture: true, passive: true });
     return () => {
       window.removeEventListener('pointerdown', onDown, { capture: true });
       window.removeEventListener('pointermove', onMove, { capture: true });
-      window.removeEventListener('pointerup', onUp, { capture: true });
+      window.removeEventListener('pointerup', settleSwipe, { capture: true });
       window.removeEventListener('pointercancel', onCancel, { capture: true });
+      window.removeEventListener('lostpointercapture', onCancel, { capture: true });
     };
   }, []);
 
@@ -1369,7 +1387,16 @@ export default function App() {
                 onRescheduleEvent={handleRescheduleEvent}
               />
 
-              <div className="t-agenda-zone" {...agendaSwipeHandlers}>
+              <div
+                className="t-agenda-zone is-gpu-agenda"
+                style={{
+                  transform: `translate3d(0, ${-Math.max(0, Math.min(1, collapse)) * 280}px, 0)`,
+                  transition: collapseDragging
+                    ? 'none'
+                    : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+                {...agendaSwipeHandlers}
+              >
                 <MonthAgenda
                   selectedDate={selectedDate}
                   summary={selectedSummary}
@@ -1648,20 +1675,20 @@ export default function App() {
             onSelectPalette={(code) => {
               const pInfo = getPaletteByCode(code);
               setPrefs((p) => ({ ...p, selectedIconCode: pInfo.code }));
-              // TGL-050: Main launcher icon stays dynamic daily (.DayIcon01..31);
-              // palette colors sync live to the 1x1 DateIconWidgetReceiver.
-              nativeSetLauncherIconDaily();
-              showToast('Tema diperbarui');
+              // TGL-054: Main launcher icon switches to .DayIcon_{code}_{today} (auto_monthly = false)
+              nativeSetLauncherIconPalette(pInfo.code);
+              showToast('Tema & ikon diperbarui');
             }}
             onToggleNusantaraAuto={() => {
               setPrefs((p) => {
                 const currentlyAuto = p.globalTheme === 'nusantara' && p.selectedIconCode === null;
-                nativeSetLauncherIconDaily();
                 if (currentlyAuto) {
                   const currentCode = getActivePalette('nusantara', viewMonth).code;
+                  nativeSetLauncherIconPalette(currentCode);
                   showToast('Palet bulan dikunci');
                   return { ...p, selectedIconCode: currentCode };
                 }
+                nativeSetLauncherIconAutoMonthly();
                 showToast('Mode Nusantara aktif');
                 return { ...p, globalTheme: 'nusantara', selectedIconCode: null };
               });
@@ -1938,13 +1965,19 @@ export default function App() {
       )}
 
       {!isOnline && (
-        <div className="t-toast is-offline">
+        <div
+          className={`t-toast is-offline${CARD_TABS.includes(activeTab) && !editorOpen ? ' has-floating-bar' : ' no-floating-bar'}`}
+        >
           Mode offline · Data lokal
         </div>
       )}
 
       {toastMsg && (
-        <div className="t-toast" role="status" aria-live="polite">
+        <div
+          className={`t-toast${CARD_TABS.includes(activeTab) && !editorOpen ? ' has-floating-bar' : ' no-floating-bar'}`}
+          role="status"
+          aria-live="polite"
+        >
           {toastMsg}
         </div>
       )}

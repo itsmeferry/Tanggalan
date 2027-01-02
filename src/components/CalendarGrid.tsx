@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatDateKey, getHolidaysForDate, type HolidayRegion } from '../data/holidays';
 import { WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { getDaySummary, type HijriMethod } from '../lib/calendarMath';
@@ -52,6 +52,23 @@ interface CellItem {
   isSunday: boolean;
 }
 
+interface PreparedCell extends CellItem {
+  dayNum: number;
+  ariaLabel: string;
+  hasNational: boolean;
+  hasCuti: boolean;
+  shouldShadeFullDay: boolean;
+  subLabel: string | null;
+  dotColors: string[];
+  dayEvents: CalendarEvent[];
+}
+
+export const GRID_ROW_HEIGHT = 52;
+export const GRID_ROW_GAP = 4;
+export const GRID_ROW_PITCH = GRID_ROW_HEIGHT + GRID_ROW_GAP; // 56px
+export const GRID_FULL_HEIGHT = GRID_ROW_PITCH * 6 - GRID_ROW_GAP; // 332px
+export const GRID_COLLAPSE_SHIFT = GRID_ROW_PITCH * 5; // 280px
+
 function buildMonthCells(year: number, month: number, weekStart: 'mon' | 'sun' = 'mon'): CellItem[] {
   const first = new Date(year, month, 1);
   const startDow = weekStart === 'sun' ? first.getDay() : (first.getDay() + 6) % 7;
@@ -69,6 +86,136 @@ function buildMonthCells(year: number, month: number, weekStart: 'mon' | 'sun' =
   }
   return cells;
 }
+
+interface DayCellProps {
+  cell: PreparedCell;
+  isSelected: boolean;
+  isToday: boolean;
+  isDragOver: boolean;
+  showPills: boolean;
+  pillProgress: number;
+  pointerMovedRef: React.MutableRefObject<boolean>;
+  hapticsEnabled: boolean;
+  onSelectDate: (date: Date) => void;
+  onDragOverKey: (dateKey: string | null) => void;
+  onRescheduleEvent: (eventId: string, newDateKey: string) => void;
+}
+
+const DayCell = React.memo<DayCellProps>(({
+  cell,
+  isSelected,
+  isToday,
+  isDragOver,
+  showPills,
+  pillProgress,
+  pointerMovedRef,
+  hapticsEnabled,
+  onSelectDate,
+  onDragOverKey,
+  onRescheduleEvent,
+}) => {
+  const classes = ['t-date-cell'];
+  if (!cell.isCurrentMonth) classes.push('is-outside');
+  if (cell.hasNational) classes.push('is-holiday');
+  if (cell.hasCuti) classes.push('is-cuti');
+  if (cell.shouldShadeFullDay) classes.push('is-full-day-shaded');
+  if (cell.isSunday) classes.push('is-sunday');
+  if (isToday) classes.push('is-today');
+  if (isSelected) classes.push('is-selected');
+  if (isDragOver) classes.push('is-drag-over');
+
+  const subOpacity = showPills ? Math.max(0, 1 - pillProgress * 2.6) : 1;
+  const dotsOpacity = showPills ? Math.max(0, 1 - pillProgress * 3.2) : 1;
+
+  return (
+    <button
+      type="button"
+      role="gridcell"
+      aria-selected={isSelected}
+      aria-label={cell.ariaLabel}
+      className={classes.join(' ')}
+      onClick={() => {
+        if (pointerMovedRef.current) return;
+        triggerHaptic('tick', hapticsEnabled);
+        onSelectDate(cell.date);
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        onDragOverKey(cell.dateKey);
+      }}
+      onDragLeave={() => onDragOverKey(null)}
+      onDrop={(e) => {
+        e.preventDefault();
+        onDragOverKey(null);
+        const evId = e.dataTransfer.getData('text/plain');
+        if (evId) {
+          triggerHaptic('confirm', hapticsEnabled);
+          onRescheduleEvent(evId, cell.dateKey);
+        }
+      }}
+    >
+      <span className="t-cell-greg">{cell.dayNum}</span>
+
+      {cell.subLabel && (
+        <span
+          className="t-cell-sub"
+          style={showPills ? { opacity: subOpacity } : undefined}
+        >
+          {cell.subLabel}
+        </span>
+      )}
+
+      <div
+        className="t-cell-dots"
+        aria-hidden="true"
+        style={showPills ? { opacity: dotsOpacity } : undefined}
+      >
+        {cell.dotColors.map((color, idx) => (
+          <span
+            key={`${cell.dateKey}-dot-${idx}`}
+            className="t-marker-dot"
+            style={{ backgroundColor: color }}
+          />
+        ))}
+      </div>
+
+      {showPills && cell.dayEvents.length > 0 && (
+        <span className="t-cell-pills" aria-hidden="true">
+          {cell.dayEvents.slice(0, 2).map((ev, pillIdx) => {
+            const threshold = pillIdx === 0 ? 0.1 : 0.36;
+            const lp = Math.max(0, Math.min(1, (pillProgress - threshold) / 0.28));
+            return (
+              <span
+                key={ev.id}
+                className="t-cell-pill"
+                style={{
+                  backgroundColor: eventColor(ev),
+                  color: eventOnColor(ev),
+                  opacity: lp,
+                  transform: `translate3d(0, ${(1 - lp) * 3}px, 0)`,
+                }}
+              >
+                {ev.emoji ? `${ev.emoji} ` : ''}
+                {ev.title}
+              </span>
+            );
+          })}
+          {cell.dayEvents.length > 2 && (
+            <span
+              className="t-cell-pill is-more"
+              style={{
+                opacity: Math.max(0, Math.min(1, (pillProgress - 0.56) / 0.28)),
+              }}
+            >
+              +{cell.dayEvents.length - 2}
+            </span>
+          )}
+        </span>
+      )}
+    </button>
+  );
+});
+DayCell.displayName = 'DayCell';
 
 export const CalendarGrid: React.FC<CalendarGridProps> = ({
   year,
@@ -126,21 +273,66 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     pendingSnapFromRef.current = null;
     track.style.transition = 'none';
     track.style.transform = `translate3d(calc(-33.333333% + ${startPx}px), 0, 0)`;
-    // Force style flush so the browser transitions smoothly to 0px
     void track.offsetWidth;
     track.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
     track.style.transform = 'translate3d(-33.333333%, 0, 0)';
   }, [year, month]);
 
+  // Precompute all 3 months' metadata once (zero Hijri/Javanese math during vertical drag!)
   const threeMonths = useMemo(() => {
+    const wantHijri = layers.showHijri ?? layers.showHijriPasaran;
+    const wantPasaran = layers.showPasaran ?? layers.showHijriPasaran;
     const prev = new Date(year, month - 1, 1);
     const curr = new Date(year, month, 1);
     const next = new Date(year, month + 1, 1);
-    return [prev, curr, next].map((d) => ({
-      key: `${d.getFullYear()}-${d.getMonth()}`,
-      cells: buildMonthCells(d.getFullYear(), d.getMonth(), weekStart),
-    }));
-  }, [year, month, weekStart]);
+    return [prev, curr, next].map((d) => {
+      const rawCells = buildMonthCells(d.getFullYear(), d.getMonth(), weekStart);
+      const prepared: PreparedCell[] = rawCells.map((cell) => {
+        const summary = getDaySummary(cell.date, hijriMethod, hijriOffset, maghribRollover);
+        const holidays = showHolidays ? getHolidaysForDate(cell.dateKey, region) : [];
+        const hasNational = holidays.some((h) => h.type === 'national');
+        const hasCuti = !hasNational && holidays.some((h) => h.type === 'cuti');
+        const dayEvents = getEventsForDate(events, cell.dateKey);
+        const hasAllDayEvent = dayEvents.some((ev) => !ev.time);
+        const shouldShadeFullDay =
+          layers.highlightFullDayEvents && (hasNational || hasCuti || hasAllDayEvent);
+
+        const subLabel =
+          !wantHijri && !wantPasaran
+            ? null
+            : wantHijri && wantPasaran
+              ? summary.compactCellLabel
+              : wantHijri
+                ? `${summary.hijri.day} H`
+                : summary.javanese.pasaran;
+
+        const dotColors: string[] = [];
+        if (hasNational && layers.showHolidayLabels) dotColors.push('#E05252');
+        if (hasCuti && layers.showHolidayLabels) dotColors.push('#F2B63C');
+        if (layers.showFastingDots && summary.hijri.fastingTags.length > 0) dotColors.push('#39C98E');
+        for (const ev of dayEvents) {
+          if (dotColors.length >= 4) break;
+          dotColors.push(eventColor(ev));
+        }
+
+        return {
+          ...cell,
+          dayNum: cell.date.getDate(),
+          ariaLabel: `${cell.date.getDate()} ${summary.javanese.weton} ${summary.hijri.day} ${summary.hijri.monthName}`,
+          hasNational,
+          hasCuti,
+          shouldShadeFullDay,
+          subLabel,
+          dotColors: dotColors.slice(0, 4),
+          dayEvents,
+        };
+      });
+      return {
+        key: `${d.getFullYear()}-${d.getMonth()}`,
+        cells: prepared,
+      };
+    });
+  }, [year, month, weekStart, hijriMethod, hijriOffset, maghribRollover, showHolidays, region, events, layers]);
 
   const weekdayOrder = weekStart === 'sun' ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0];
   const weekdays = weekdayOrder.map((dow) => ({
@@ -148,20 +340,21 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     isSunday: dow === 0,
   }));
 
-  // Row of the selected date inside the viewed month (for the collapse).
+  // Row of the selected date inside the viewed month (for GPU collapse translate3d).
   const selectedRow = useMemo(() => {
     const cells = threeMonths[1].cells;
     let idx = cells.findIndex((c) => c.dateKey === selectedDateKey);
     if (idx < 0) {
       const dayNum = Number(selectedDateKey.split('-')[2]);
-      idx = cells.findIndex((c) => c.isCurrentMonth && c.date.getDate() === dayNum);
+      idx = cells.findIndex((c) => c.isCurrentMonth && c.dayNum === dayNum);
     }
     return idx < 0 ? 0 : Math.floor(idx / 7);
   }, [threeMonths, selectedDateKey]);
 
-  // Gestur grid satu pintu (pointer): horizontal = ganti bulan mengikuti
-  // jari, vertikal = cell melar (tarik bawah, menetap setelah ambang) /
-  // menciut ke seminggu (tarik atas), sama seperti agenda.
+  const handleDragOverKey = useCallback((k: string | null) => {
+    setDragOverKey(k);
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     gestureRef.current = {
@@ -186,7 +379,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     if (!g.mode) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
       if (Math.abs(dx) > Math.abs(dy)) {
-        // Yield rightward drags inside the left edge zone so AppDrawer opens smoothly
+        // Yield rightward drags inside the left edge zone (incl. startX <= 32px) so AppDrawer opens smoothly
         if (g.inDrawerEdge && dx > 0) {
           gestureRef.current = null;
           return;
@@ -285,17 +478,29 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     onChangeMonth(e.deltaX > 0 ? 1 : -1);
   };
 
-  const ROW_PITCH = 56; // 52px cell + 4px gap
+  // TGL-058: GPU-only vertical collapse using clip-path + translate3d (zero height animation during drag!)
   const prog = stretchProgress(collapse);
-  const rowH = 52 + prog * 26; // max ~78px per baris (TGL-021)
-  const gridHeight =
-    collapse >= 0
-      ? ROW_PITCH * 6 - 4 - ROW_PITCH * 5 * collapse
-      : (rowH + 4) * 6 - 4;
+  const posCollapse = Math.max(0, Math.min(1.06, collapse));
+  const clipBottomPx = Math.max(0, Math.min(GRID_COLLAPSE_SHIFT, posCollapse * GRID_COLLAPSE_SHIFT));
+  const translateGridY = -selectedRow * GRID_ROW_PITCH * Math.max(0, Math.min(1, posCollapse));
+  const snapTransition = collapseDragging
+    ? 'none'
+    : 'clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+  const showPills = prog > 0.08;
+  const quantizedPillProg = showPills ? Math.round(prog * 20) / 20 : 0;
 
   return (
     <div
-      className="t-month-card"
+      className={`t-month-card is-gpu-collapse${showPills ? ' is-stretched' : ''}`}
+      data-collapse-state={collapse > 0.5 ? 'week' : showPills ? 'stretched' : 'month'}
+      style={
+        showPills
+          ? ({ ['--t-stretch-row-h' as string]: `${Math.round(GRID_ROW_HEIGHT + prog * 26)}px` } as React.CSSProperties)
+          : {
+              clipPath: `inset(0px 0px ${clipBottomPx}px 0px round 18px)`,
+              transition: snapTransition,
+            }
+      }
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
@@ -309,14 +514,12 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
         ))}
       </div>
       <div
-        className="t-pager-viewport"
+        className="t-pager-viewport is-gpu-collapse"
         data-collapse={collapse.toFixed(2)}
         onWheel={handleWheel}
         style={{
-          height: gridHeight,
-          transition: collapseDragging
-            ? 'none'
-            : 'height 450ms cubic-bezier(0.3, 0.9, 0.3, 1)',
+          height: showPills ? undefined : GRID_FULL_HEIGHT,
+          overflow: 'hidden',
         }}
       >
         <div
@@ -330,187 +533,31 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           {threeMonths.map((m) => (
             <div key={m.key} className="t-pager-slide">
               <div
-                className="t-calendar-grid"
+                className="t-calendar-grid is-gpu-collapse"
                 role="grid"
                 style={{
-                  transform: `translateY(${-selectedRow * ROW_PITCH * Math.max(0, collapse)}px)`,
-                  gridAutoRows: `${rowH}px`,
+                  transform: `translate3d(0, ${translateGridY}px, 0)`,
                   transition: collapseDragging
                     ? 'none'
-                    : 'transform 450ms cubic-bezier(0.3, 0.9, 0.3, 1)',
+                    : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               >
-              {m.cells.map((cell) => {
-                const summary = getDaySummary(
-                  cell.date,
-                  hijriMethod,
-                  hijriOffset,
-                  maghribRollover
-                );
-                const holidays = showHolidays ? getHolidaysForDate(cell.dateKey, region) : [];
-                const hasNational = holidays.some((h) => h.type === 'national');
-                const hasCuti = !hasNational && holidays.some((h) => h.type === 'cuti');
-                const dayEvents = getEventsForDate(events, cell.dateKey);
-                const isSelected = cell.dateKey === selectedDateKey;
-                const isToday = cell.dateKey === todayKey;
-                const isDragOver = cell.dateKey === dragOverKey;
-
-                const hasAllDayEvent = dayEvents.some((ev) => !ev.time);
-                const shouldShadeFullDay =
-                  layers.highlightFullDayEvents && (hasNational || hasCuti || hasAllDayEvent);
-
-                const classes = ['t-date-cell'];
-                if (!cell.isCurrentMonth) classes.push('is-outside');
-                if (hasNational) classes.push('is-holiday');
-                if (hasCuti) classes.push('is-cuti');
-                if (shouldShadeFullDay) classes.push('is-full-day-shaded');
-                if (cell.isSunday) classes.push('is-sunday');
-                if (isToday) classes.push('is-today');
-                if (isSelected) classes.push('is-selected');
-                if (isDragOver) classes.push('is-drag-over');
-
-                return (
-                  <button
+                {m.cells.map((cell) => (
+                  <DayCell
                     key={cell.dateKey}
-                    type="button"
-                    role="gridcell"
-                    aria-selected={isSelected}
-                    aria-label={`${cell.date.getDate()} ${summary.javanese.weton} ${summary.hijri.day} ${summary.hijri.monthName}`}
-                    className={classes.join(' ')}
-                    style={
-                      prog > 0
-                        ? { height: rowH, minHeight: rowH, justifyContent: 'flex-start', overflow: 'hidden' }
-                        : undefined
-                    }
-                    onClick={() => {
-                      if (pointerMovedRef.current) return;
-                      triggerHaptic('tick', hapticsEnabled);
-                      onSelectDate(cell.date);
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDragOverKey(cell.dateKey);
-                    }}
-                    onDragLeave={() => setDragOverKey(null)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setDragOverKey(null);
-                      const evId = e.dataTransfer.getData('text/plain');
-                      if (evId) {
-                        triggerHaptic('confirm', hapticsEnabled);
-                        onRescheduleEvent(evId, cell.dateKey);
-                      }
-                    }}
-                  >
-                    <span
-                      className="t-cell-greg"
-                      style={
-                        prog > 0
-                          ? { height: 22, lineHeight: '22px' }
-                          : undefined
-                      }
-                    >
-                      {cell.date.getDate()}
-                    </span>
-
-                    {(() => {
-                      const wantHijri = layers.showHijri ?? layers.showHijriPasaran;
-                      const wantPasaran = layers.showPasaran ?? layers.showHijriPasaran;
-                      if ((!wantHijri && !wantPasaran) || prog >= 0.42) return null;
-                      const subLabel =
-                        wantHijri && wantPasaran
-                          ? summary.compactCellLabel
-                          : wantHijri
-                            ? `${summary.hijri.day} H`
-                            : summary.javanese.pasaran;
-                      return (
-                        <span
-                          className="t-cell-sub"
-                          style={{
-                            opacity: Math.max(0, 1 - prog * 2.5),
-                            maxHeight: Math.max(0, 10 * (1 - prog * 2.2)),
-                            overflow: 'hidden',
-                          }}
-                        >
-                          {subLabel}
-                        </span>
-                      );
-                    })()}
-
-                    {(() => {
-                      const dotColors: string[] = [];
-                      if (hasNational && layers.showHolidayLabels) dotColors.push('#E05252');
-                      if (hasCuti && layers.showHolidayLabels) dotColors.push('#F2B63C');
-                      if (layers.showFastingDots && summary.hijri.fastingTags.length > 0) dotColors.push('#39C98E');
-                      for (const ev of dayEvents) {
-                        if (dotColors.length >= 4) break;
-                        dotColors.push(eventColor(ev));
-                      }
-                      const visibleDots = dotColors.slice(0, 4);
-                      return (
-                        <div
-                          className="t-cell-dots"
-                          aria-hidden="true"
-                          style={
-                            prog > 0
-                              ? {
-                                  opacity: Math.max(0, 1 - prog * 3.5),
-                                  maxHeight: Math.max(0, 6 * (1 - prog * 2.5)),
-                                  minHeight: 0,
-                                  marginTop: Math.max(0, 2 * (1 - prog * 2.5)),
-                                  overflow: 'hidden',
-                                }
-                              : undefined
-                          }
-                        >
-                          {visibleDots.map((color, idx) => (
-                            <span
-                              key={`${cell.dateKey}-dot-${idx}`}
-                              className="t-marker-dot"
-                              style={{ backgroundColor: color }}
-                            />
-                          ))}
-                        </div>
-                      );
-                    })()}
-
-                    {prog > 0.08 && dayEvents.length > 0 && (
-                      <span className="t-cell-pills" aria-hidden="true">
-                        {dayEvents.slice(0, 2).map((ev, pillIdx) => {
-                          const threshold = pillIdx === 0 ? 0.1 : 0.36;
-                          const lp = Math.max(0, Math.min(1, (prog - threshold) / 0.28));
-                          return (
-                            <span
-                              key={ev.id}
-                              className="t-cell-pill"
-                              style={{
-                                backgroundColor: eventColor(ev),
-                                color: eventOnColor(ev),
-                                opacity: lp,
-                                transform: `translateY(${(1 - lp) * 3}px)`,
-                              }}
-                            >
-                              {ev.emoji ? `${ev.emoji} ` : ''}
-                              {ev.title}
-                            </span>
-                          );
-                        })}
-                        {dayEvents.length > 2 && (
-                          <span
-                            className="t-cell-pill is-more"
-                            style={{
-                              opacity: Math.max(0, Math.min(1, (prog - 0.56) / 0.28)),
-                              transform: `translateY(${(1 - Math.max(0, Math.min(1, (prog - 0.56) / 0.28))) * 2}px)`,
-                            }}
-                          >
-                            +{dayEvents.length - 2}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                    cell={cell}
+                    isSelected={cell.dateKey === selectedDateKey}
+                    isToday={cell.dateKey === todayKey}
+                    isDragOver={cell.dateKey === dragOverKey}
+                    showPills={showPills}
+                    pillProgress={quantizedPillProg}
+                    pointerMovedRef={pointerMovedRef}
+                    hapticsEnabled={hapticsEnabled}
+                    onSelectDate={onSelectDate}
+                    onDragOverKey={handleDragOverKey}
+                    onRescheduleEvent={onRescheduleEvent}
+                  />
+                ))}
               </div>
             </div>
           ))}

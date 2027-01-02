@@ -9,24 +9,29 @@ import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * TGL-050: Single source of truth for Tanggalan dynamic daily launcher icons.
- * Strictly manages ONLY the 31 .DayIcon01..31 aliases so the main app icon
- * always displays today's date (1..31). Theme-colored icon rendering lives in
- * the 1x1 home screen widget (DateIconWidgetReceiver).
+ * TGL-054: Single source of truth for Tanggalan combined daily + palette launcher icons.
+ * Manages all 14 palettes (00..13) x 31 dates (01..31) = 434 .DayIcon_{code}_{dd} aliases
+ * so the main app icon ALWAYS displays BOTH today's date AND the active theme palette.
+ * Only .DayIcon_00_01 starts enabled="true" in AndroidManifest.xml.
  */
 public final class DynamicDateIconManager {
     public static final String PREFS_NAME = "tanggalan_icon_prefs";
     public static final String KEY_ICON_MODE = "icon_mode";
-    public static final String KEY_ICON_PALETTE = "icon_palette";
-    private static final String KEY_LAST_DAY = "last_synced_day";
+    public static final String KEY_ICON_PALETTE_CODE = "icon_palette_code";
+    private static final String KEY_LEGACY_ICON_PALETTE = "icon_palette";
+    public static final String KEY_AUTO_MONTHLY = "auto_monthly";
+    private static final String KEY_LAST_ALIAS = "last_synced_alias";
 
-    public static final String MODE_DAILY = "daily";
+    public static final String MODE_AUTO = "auto";
+    public static final String MODE_PALETTE = "palette";
+    public static final String DEFAULT_ALIAS = "com.tanggalan.fsw.DayIcon_00_01";
 
     private DynamicDateIconManager() {}
 
-    public static String dayAliasClassName(int day) {
+    public static String aliasClassName(String paletteCode, int day) {
+        String safeCode = normalizePaletteCode(paletteCode);
         int safeDay = Math.max(1, Math.min(31, day));
-        return String.format(Locale.US, "com.tanggalan.fsw.DayIcon%02d", safeDay);
+        return String.format(Locale.US, "com.tanggalan.fsw.DayIcon_%s_%02d", safeCode, safeDay);
     }
 
     public static String normalizePaletteCode(String code) {
@@ -39,69 +44,117 @@ public final class DynamicDateIconManager {
         }
     }
 
-    public static String getIconMode(Context context) {
-        return MODE_DAILY;
+    public static String monthPaletteCode() {
+        int month = Calendar.getInstance().get(Calendar.MONTH) + 1;
+        return String.format(Locale.US, "%02d", Math.max(1, Math.min(12, month)));
     }
 
-    public static String getIconPalette(Context context) {
+    public static boolean isAutoMonthly(Context context) {
         SharedPreferences prefs = context.getApplicationContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        return normalizePaletteCode(prefs.getString(KEY_ICON_PALETTE, "00"));
+        return prefs.getBoolean(KEY_AUTO_MONTHLY, false);
+    }
+
+    public static String getIconMode(Context context) {
+        return isAutoMonthly(context) ? MODE_AUTO : MODE_PALETTE;
+    }
+
+    public static String getStoredPaletteCode(Context context) {
+        SharedPreferences prefs = context.getApplicationContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String saved = prefs.getString(KEY_ICON_PALETTE_CODE, null);
+        if (saved == null) {
+            saved = prefs.getString(KEY_LEGACY_ICON_PALETTE, "00");
+        }
+        return normalizePaletteCode(saved);
+    }
+
+    public static String getEffectivePaletteCode(Context context) {
+        return isAutoMonthly(context) ? monthPaletteCode() : getStoredPaletteCode(context);
+    }
+
+    /** Backwards-compatible getter returning the active palette code ("00".."13"). */
+    public static String getIconPalette(Context context) {
+        return getEffectivePaletteCode(context);
     }
 
     /**
-     * Records the chosen palette code and refreshes the 1x1 dynamic widget
-     * while keeping the main launcher icon in daily date mode (.DayIcon01..31).
+     * Switches to explicit palette mode (auto_monthly = false) and enables
+     * .DayIcon_{code}_{today} immediately, also refreshing the 1x1 widget.
      */
     public static boolean setPaletteMode(Context context, String code) {
         Context appContext = context.getApplicationContext();
         String safeCode = normalizePaletteCode(code);
+        int today = todayDayOfMonth();
+        String targetName = aliasClassName(safeCode, today);
         SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit()
-            .putString(KEY_ICON_MODE, MODE_DAILY)
-            .putString(KEY_ICON_PALETTE, safeCode)
+            .putString(KEY_ICON_MODE, MODE_PALETTE)
+            .putString(KEY_ICON_PALETTE_CODE, safeCode)
+            .putString(KEY_LEGACY_ICON_PALETTE, safeCode)
+            .putBoolean(KEY_AUTO_MONTHLY, false)
             .apply();
         WidgetPrefs.refreshAllWidgets(appContext);
-        return setDailyMode(appContext);
-    }
-
-    /** Ensures today's .DayIcon01..31 alias is active. */
-    public static boolean setDailyMode(Context context) {
-        Context appContext = context.getApplicationContext();
-        int today = todayDayOfMonth();
-        SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit()
-            .putString(KEY_ICON_MODE, MODE_DAILY)
-            .putInt(KEY_LAST_DAY, -1)
-            .apply();
-        boolean changed = applySingleEnabledAlias(appContext, dayAliasClassName(today));
-        prefs.edit().putInt(KEY_LAST_DAY, today).apply();
+        boolean changed = applySingleEnabledAlias(appContext, targetName);
+        prefs.edit().putString(KEY_LAST_ALIAS, targetName).apply();
         return changed;
     }
 
     /**
+     * Switches to Nusantara auto-monthly mode (auto_monthly = true) where the palette
+     * derives from the current month (01..12) and date updates automatically every midnight.
+     */
+    public static boolean setAutoMonthlyMode(Context context) {
+        Context appContext = context.getApplicationContext();
+        String monthCode = monthPaletteCode();
+        int today = todayDayOfMonth();
+        String targetName = aliasClassName(monthCode, today);
+        SharedPreferences prefs = appContext.getApplicationContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit()
+            .putString(KEY_ICON_MODE, MODE_AUTO)
+            .putString(KEY_ICON_PALETTE_CODE, monthCode)
+            .putString(KEY_LEGACY_ICON_PALETTE, monthCode)
+            .putBoolean(KEY_AUTO_MONTHLY, true)
+            .apply();
+        WidgetPrefs.refreshAllWidgets(appContext);
+        boolean changed = applySingleEnabledAlias(appContext, targetName);
+        prefs.edit().putString(KEY_LAST_ALIAS, targetName).apply();
+        return changed;
+    }
+
+    /** Compatibility alias delegating to auto-monthly dynamic date mode. */
+    public static boolean setDailyMode(Context context) {
+        return setAutoMonthlyMode(context);
+    }
+
+    /**
      * Called on launch, resume, midnight worker, date/time/timezone change, boot,
-     * and MY_PACKAGE_REPLACED. Always keeps .DayIconXX aligned with today.
+     * and MY_PACKAGE_REPLACED. Recomputes today + stored paletteCode (or month palette
+     * when auto_monthly == true) so neither color nor date ever reverts.
      */
     public static boolean sync(Context context) {
         Context appContext = context.getApplicationContext();
         SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
+        String effectiveCode = getEffectivePaletteCode(appContext);
         int today = todayDayOfMonth();
-        String targetName = dayAliasClassName(today);
+        String targetName = aliasClassName(effectiveCode, today);
         PackageManager pm = appContext.getPackageManager();
         ComponentName target = new ComponentName(appContext.getPackageName(), targetName);
         int targetState = pm.getComponentEnabledSetting(target);
-        int lastDay = prefs.getInt(KEY_LAST_DAY, -1);
+        String lastAlias = prefs.getString(KEY_LAST_ALIAS, null);
 
-        if (lastDay == today && targetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+        if (targetName.equals(lastAlias) && targetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
             return false;
         }
 
         boolean changed = applySingleEnabledAlias(appContext, targetName);
         prefs.edit()
-            .putString(KEY_ICON_MODE, MODE_DAILY)
-            .putInt(KEY_LAST_DAY, today)
+            .putString(KEY_ICON_MODE, isAutoMonthly(appContext) ? MODE_AUTO : MODE_PALETTE)
+            .putString(KEY_ICON_PALETTE_CODE, effectiveCode)
+            .putString(KEY_LEGACY_ICON_PALETTE, effectiveCode)
+            .putString(KEY_LAST_ALIAS, targetName)
             .apply();
         return changed;
     }
@@ -110,7 +163,7 @@ public final class DynamicDateIconManager {
         return Math.max(1, Math.min(31, Calendar.getInstance().get(Calendar.DAY_OF_MONTH)));
     }
 
-    /** Enables strictly one alias out of the 31 registered (.DayIcon01..31). */
+    /** Enables strictly one alias out of the 434 registered (.DayIcon_00_01..DayIcon_13_31). */
     private static boolean applySingleEnabledAlias(Context appContext, String targetClassName) {
         PackageManager pm = appContext.getPackageManager();
         String pkg = appContext.getPackageName();
@@ -127,13 +180,16 @@ public final class DynamicDateIconManager {
             changed = true;
         }
 
-        // Disable all other daily aliases (.DayIcon01..31)
-        for (int day = 1; day <= 31; day++) {
-            String className = dayAliasClassName(day);
-            if (className.equals(targetClassName)) continue;
-            // Only .DayIcon01 starts enabled="true" in AndroidManifest.xml
-            if (disableIfNeeded(pm, pkg, className, day == 1)) {
-                changed = true;
+        // Disable all other .DayIcon_{code}_{dd} aliases that aren't already disabled.
+        for (int p = 0; p <= 13; p++) {
+            String code = String.format(Locale.US, "%02d", p);
+            for (int day = 1; day <= 31; day++) {
+                String className = aliasClassName(code, day);
+                if (className.equals(targetClassName)) continue;
+                boolean startsEnabled = DEFAULT_ALIAS.equals(className);
+                if (disableIfNeeded(pm, pkg, className, startsEnabled)) {
+                    changed = true;
+                }
             }
         }
 

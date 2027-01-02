@@ -4,7 +4,7 @@
 
 - **Play Store Title:** `Tanggalan: Multi-Calendar`
 - **Short Description:** `Dynamic Material 3 calendar with monthly themes, Hijri, Javanese & holidays.`
-- **Version:** `0.1.8-beta` (offline-first, zero login, zero ads, zero tracking SDKs, zero external API keys; cuaca lokal GPS otomatis)
+- **Version:** `0.1.9-beta` (offline-first, zero login, zero ads, zero tracking SDKs, zero external API keys; cuaca lokal GPS otomatis)
 
 ## Fitur Utama
 
@@ -14,13 +14,13 @@
   3. **Minggu / Hari / Jadwal / Pengingat**: strip pekan + garis waktu per jam blok solid + garis sekarang, hari satu kolom dengan pasaran/Hijriah, agenda mendatang per hari, dan pengingat Lewat/Hari ini/Besok/Minggu ini ber-ring ketuk-selesai tersimpan — gaya kartu borderless smooth mengikuti tema light/dark + palet aktif, data acara asli + filter kategori drawer.
   3. **Holidays (`S04`)**: Daftar libur & *Long Weekend* otomatis mengikuti bahasa aktif (`ID` SKB 3 Menteri, `MY` Cuti Umum, `SG` International).
   4. **Tools (`S06`)**: Selisih tanggal, tambah/kurang hari, hari kerja, **kalkulator usia**, **cek weton & kecocokan neptu**, dan **kalkulator selamatan (3–1000 hari)**.
-  5. **Settings (`S08` + `S07`)**: 5 kartu bersih (`Tema & Ikon Launcher` dengan pratinjau langsung + grid 14 palet, `Tampilan` dengan 3 kartu visual `Mode Layar`, sub-halaman 12 `Bahasa`, & live preview `Rasio Layar Lebar`, `Widget Beranda` dengan slider transparansi `20%–100%` real-time, `Notifikasi & Hari Penting`, `Data & Aplikasi`), lengkap dengan accordion mulus, tanpa scrollbar, metode Hijriah, pengingat, backup `.ics`, Sampah, dan cek pembaruan.
+  5. **Settings (`S08` + `S07`)**: 5 kartu bersih (`Tema & Ikon Launcher` dengan pratinjau langsung + grid 14 palet, `Tampilan` dengan 3 kartu visual `Mode Layar`, sub-halaman 12 `Bahasa`, & live preview `Rasio Layar Lebar`, `Widget Beranda` dengan slider transparansi `20%–100%` real-time, `Notifikasi & Hari Penting`, `Data & Aplikasi`), lengkap dengan accordion mulus, tanpa scrollbar, metode Hijriah, pengingat, backup `.ics`, Sampah, dan halaman **`Tentang Tanggalan`**.
 - **Event Editor (`S05`)**: gaya kartu dengan strip seminggu, baris Seharian/Mulai/Selesai/Ulangi, titik warna kategori, lokasi, pengingat, catatan, tambah cepat alami, aksen emoji, pengulangan **`Selapan (35 hari)`**, dan drag-and-drop pindah jadwal.
 - **Offline Typography & Glass Discipline**: Font `Plus Jakarta Sans` dan `DM Sans` dibundel lokal di `public/fonts/` (tanpa CDN). Edge fade header/footer 3 tahap tanpa `backdrop-filter: blur`.
 - **Penyimpanan SQLite (Android)**: acara + multi-kalender dimigrasi satu kali dari localStorage ke SQLite (`@capacitor-community/sqlite`) dengan backup mentah, verifikasi baca-balik, dan rollback otomatis bila gagal; localStorage tetap ditulis sebagai salinan cadangan. Di web data tetap di peramban.
 - **Cuaca lokal otomatis GPS**: meminta izin lokasi perangkat secara ramah saat pertama kali dipakai (tanpa input kota manual), mengambil prakiraan Open-Meteo lokal, dan menyimpannya offline. Bila ditolak, kartu cuaca disembunyikan tanpa error. Data cuaca [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
 - **Export**: Canvas PNG (**Light & Dark**) siap kirim WhatsApp dan ekspor/impor `.ics`.
-- **Android 17 Native Companion (`android-native/`)**: 3 Widget **RemoteViews** Home & Lock Screen (`MonthlyCalendarWidgetReceiver`, `CountdownWidgetReceiver`, dan `DateIconWidgetReceiver` 1×1 dinamis) yang tersinkron langsung dari WebView, sistem ikon launcher harian murni **`31` `<activity-alias>`** (`.DayIcon01..31`), progres pembaruan otomatis di bilah notifikasi Android (`POST_NOTIFICATIONS`), izin lokasi cuaca otomatis (`ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`), sinkron kalender perangkat dua arah (`READ_CALENDAR` / `WRITE_CALENDAR`), `WorkManager`/`AlarmManager`, serta konfigurasi R8 aman (`android.enableR8.fullMode=false`, `isShrinkResources=false`).
+- **Android 17 Native Companion (`android-native/`)**: 3 Widget **RemoteViews** Home & Lock Screen (`MonthlyCalendarWidgetReceiver`, `CountdownWidgetReceiver`, dan `DateIconWidgetReceiver` 1×1 dinamis) yang tersinkron langsung dari WebView, sistem ikon launcher gabungan tanggal + palet tema **`434` `<activity-alias>`** (`.DayIcon_{code}_{dd}`, dihasilkan saat build lewat `scripts/generate-daily-palette-icons.py`), progres pembaruan otomatis di bilah notifikasi Android (`POST_NOTIFICATIONS`), izin lokasi cuaca otomatis (`ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`), sinkron kalender perangkat dua arah (`READ_CALENDAR` / `WRITE_CALENDAR`), `WorkManager`/`AlarmManager`, serta konfigurasi R8 aman (`android.enableR8.fullMode=false`, `isShrinkResources=false`).
 
 ## 14 Palet Tema Dinamis
 

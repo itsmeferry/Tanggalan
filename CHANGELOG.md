@@ -2,6 +2,17 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.9-beta] - 2027-01-02
+
+- **`versionName`:** `0.1.9-beta` | **`versionCode`:** `21` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Changed
+- **Ikon Launcher Gabungan Tanggal + Palet Tema (`TGL-054`)**: Menambahkan generator `scripts/generate-daily-palette-icons.py` yang menghasilkan **434** variasi `<activity-alias>` `.DayIcon_{code}_{dd}` (14 palet `00`–`13` × 31 tanggal `01`–`31`, hanya `.DayIcon_00_01` `enabled="true"` saat install awal) beserta ikon monokrom `scaleX/Y="0.64"`. `DynamicDateIconManager` & `TanggalanUpdatePlugin` kini menyinkronkan warna tema aktif, Mode Nusantara auto-bulanan, dan tanggal harian langsung pada ikon utama, serta workflow `build-apk.yml` menghasilkan seluruh resource XML saat build CI.
+- **Posisi Toast Global Lebih Dekat Footer (`TGL-055`)**: Menyesuaikan `.t-toast` menjadi `bottom: calc(20px + env(safe-area-inset-bottom, 0px))` pada halaman tanpa bar bawah (`.no-floating-bar`) dan `bottom: calc(74px + env(safe-area-inset-bottom, 0px))` pada halaman dengan bar mengambang (`.has-floating-bar`), tetap dengan animasi murni `transform` + `opacity` tanpa blur.
+- **Halaman `Tentang Tanggalan` (`TGL-056`)**: Menghapus accordion `Detail penyimpanan & riwayat versi` di Setelan, mengganti label `Cek Pembaruan` menjadi **`Tentang Tanggalan`** (subteks `Versi v${APP_VERSION_NAME}`, menyembunyikan `versionCode`), dan menambahkan sub-halaman baru berisi kartu `Pembaruan Aplikasi` (status, versi terpasang, terakhir dicek, `BARU · Apa yang Baru`) serta kartu `Fitur Utama Tanggalan` tanpa tombol `Cek Pembaruan Sekarang`.
+- **Redesign App Drawer & Swipe Tepi Kiri (`TGL-057`)**: Menghapus teks judul `Tanggalan` di kiri atas drawer (menyisakan tombol setelan di kanan atas), menghapus baris `Tema & Ikon` dan `Pengaturan`, menghapus seluruh garis pemisah horizontal, menata ulang menu menjadi 4 kartu tonal lembut (`Tampilan Kalender`, accordion `Ponsel saya` dengan chevron SVG berputar `180°` dan pill status `Aktif`/`Sembunyi` tanpa checklist, `Fitur`, `Data`), serta meningkatkan deteksi swipe tepi kiri (`startX <= 32` penuh + zona aman Samsung `33..92px`) dengan handler `pointerup`/`pointercancel`/`lostpointercapture`.
+- **Swipe Vertikal Kalender Halus Berbasis GPU (`TGL-058`)**: Mengganti animasi `height` per-frame pada collapse kalender bulanan menjadi `clip-path` + `translate3d` + `opacity` (`cubic-bezier(0.22, 1, 0.36, 1)` `260ms`, `touch-action: pan-y`), melakukan memo-isasi `DayCell`, mem-precompute metadata Hijriah/Jawa/libur/acara 3 bulan, dan menjaga sinkronisasi posisi agenda (`280px` shift) tanpa `backdrop-filter: blur`.
+
 ## [0.1.8-beta] - 2027-01-02
 
 - **`versionName`:** `0.1.8-beta` | **`versionCode`:** `20` (see [`VERSIONING.md`](./VERSIONING.md))

@@ -26,8 +26,9 @@ interface TanggalanBridgePlugin {
   setStatusBarStyle?: (opts: { darkIcons: boolean }) => Promise<void>;
   setWidgetOpacity?: (opts: { opacity: number }) => Promise<{ opacity: number }>;
   syncWidgetData?: (payload: NativeWidgetSyncPayload) => Promise<void>;
-  setLauncherIconPalette?: (opts: { code: string }) => Promise<{ mode: string; palette: string }>;
-  setLauncherIconDaily?: () => Promise<{ mode: string; day: number }>;
+  setLauncherIconPalette?: (opts: { code: string }) => Promise<{ mode: string; palette: string; autoMonthly?: boolean; day?: number }>;
+  setLauncherIconAutoMonthly?: () => Promise<{ mode: string; palette: string; autoMonthly?: boolean; day?: number }>;
+  setLauncherIconDaily?: () => Promise<{ mode: string; palette?: string; autoMonthly?: boolean; day: number }>;
 }
 
 function getBridgePlugin(): TanggalanBridgePlugin | null {
@@ -51,8 +52,17 @@ export function nativeSetLauncherIconPalette(code: string): void {
   void getBridgePlugin()?.setLauncherIconPalette?.({ code: safeCode }).catch(() => undefined);
 }
 
+export function nativeSetLauncherIconAutoMonthly(): void {
+  const plugin = getBridgePlugin();
+  if (plugin?.setLauncherIconAutoMonthly) {
+    void plugin.setLauncherIconAutoMonthly().catch(() => undefined);
+    return;
+  }
+  void plugin?.setLauncherIconDaily?.().catch(() => undefined);
+}
+
 export function nativeSetLauncherIconDaily(): void {
-  void getBridgePlugin()?.setLauncherIconDaily?.().catch(() => undefined);
+  nativeSetLauncherIconAutoMonthly();
 }
 
 export function nativeSetStatusBarStyle(darkIcons: boolean): void {

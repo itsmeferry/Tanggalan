@@ -146,36 +146,52 @@ public class TanggalanUpdatePlugin extends Plugin {
     }
 
     /**
-     * TGL-050: Ikon utama selalu mode harian (.DayIcon01..31).
-     * Pemilihan palet tetap disimpan dan menyegarkan Widget Ikon 1x1.
+     * TGL-054: Aktifkan alias gabungan .DayIcon_{code}_{today} dengan auto_monthly = false,
+     * serta segarkan Widget Ikon 1x1.
      */
     @PluginMethod
     public void setLauncherIconPalette(PluginCall call) {
         String code = call.getString("code", "00");
         DynamicDateIconManager.setPaletteMode(getContext(), code);
         JSObject result = new JSObject();
-        result.put("mode", DynamicDateIconManager.MODE_DAILY);
-        result.put("palette", DynamicDateIconManager.normalizePaletteCode(code));
+        result.put("mode", DynamicDateIconManager.MODE_PALETTE);
+        result.put("palette", DynamicDateIconManager.getEffectivePaletteCode(getContext()));
+        result.put("autoMonthly", false);
         result.put("day", Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
         call.resolve(result);
     }
 
-    /** Pastikan mode ikon tanggal otomatis harian (.DayIcon01..31) aktif. */
+    /** Aktifkan mode Nusantara otomatis bulanan (.DayIcon_{monthPalette}_{today}). */
+    @PluginMethod
+    public void setLauncherIconAutoMonthly(PluginCall call) {
+        DynamicDateIconManager.setAutoMonthlyMode(getContext());
+        JSObject result = new JSObject();
+        result.put("mode", DynamicDateIconManager.MODE_AUTO);
+        result.put("palette", DynamicDateIconManager.getEffectivePaletteCode(getContext()));
+        result.put("autoMonthly", true);
+        result.put("day", Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
+        call.resolve(result);
+    }
+
+    /** Alias kompatibilitas: aktifkan mode Nusantara otomatis bulanan + tanggal harian. */
     @PluginMethod
     public void setLauncherIconDaily(PluginCall call) {
-        DynamicDateIconManager.setDailyMode(getContext());
+        DynamicDateIconManager.setAutoMonthlyMode(getContext());
         JSObject result = new JSObject();
-        result.put("mode", DynamicDateIconManager.MODE_DAILY);
+        result.put("mode", DynamicDateIconManager.MODE_AUTO);
+        result.put("palette", DynamicDateIconManager.getEffectivePaletteCode(getContext()));
+        result.put("autoMonthly", true);
         result.put("day", Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
         call.resolve(result);
     }
 
-    /** Baca mode ikon launcher yang sedang aktif di perangkat. */
+    /** Baca mode ikon launcher dan palet yang sedang aktif di perangkat. */
     @PluginMethod
     public void getLauncherIconState(PluginCall call) {
         JSObject result = new JSObject();
         result.put("mode", DynamicDateIconManager.getIconMode(getContext()));
-        result.put("palette", DynamicDateIconManager.getIconPalette(getContext()));
+        result.put("palette", DynamicDateIconManager.getEffectivePaletteCode(getContext()));
+        result.put("autoMonthly", DynamicDateIconManager.isAutoMonthly(getContext()));
         result.put("day", Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
         call.resolve(result);
     }

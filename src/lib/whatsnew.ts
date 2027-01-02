@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.9-beta',
+    items: [
+      'Ikon utama aplikasi kini menggabungkan tanggal hari ini (1–31) dan 14 warna tema aktif secara otomatis.',
+      'Menu samping tampil lebih rapi dalam kartu lembut tanpa garis pemisah, dengan gestur swipe tepi kiri yang lebih responsif.',
+      'Halaman Tentang Tanggalan baru menampilkan status versi, catatan pembaruan terbaru, dan ringkasan fitur utama.',
+      'Posisi notifikasi Toast lebih dekat ke footer agar lebih nyaman terlihat di layar.',
+      'Geser naik-turun kalender ke mode seminggu kini jauh lebih mulus dengan animasi GPU ringan.',
+    ],
+  },
+  {
     version: '0.1.8-beta',
     items: [
       'Scroll Setelan kini mulus penuh dari atas sampai bawah dengan satu header bersih.',

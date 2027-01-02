@@ -5,12 +5,10 @@ import {
   Calendar as CalendarIcon,
   CalendarDays,
   CalendarRange,
-  Check,
-  ChevronUp,
+  ChevronRight,
   Flag,
   LayoutGrid,
   ListTodo,
-  Palette,
   RefreshCw,
   Settings,
   Trash2,
@@ -57,10 +55,11 @@ const SNAP_TRANSITION = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
 const SCRIM_TRANSITION = 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)';
 
 /**
- * GPU-accelerated left navigation drawer (TGL-038):
- * - Always mounted off-screen via translate3d(-100%, 0, 0) for instant zero-jank drag open
- * - Drag updates style.transform & scrim opacity directly via useRef + requestAnimationFrame
- * - Handles pointerup, pointercancel, AND lostpointercapture so drawer NEVER sticks mid-screen
+ * TGL-057: Redesigned borderless Good-Shadow App Drawer:
+ * - No "Tanggalan" wordmark on top-left; Settings gear anchored cleanly top-right
+ * - Removed redundant "Tema & Ikon" and "Pengaturan" menu rows
+ * - Zero horizontal divider lines; grouped in soft tonal cards with generous spacing
+ * - GPU-accelerated translate3d + scrim opacity with pointerup/cancel/lostpointercapture safety
  */
 export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
   open,
@@ -114,7 +113,6 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
     }
   };
 
-  // Sync settled prop changes to DOM transform smoothly
   React.useLayoutEffect(() => {
     if (swipeRef.current?.captured) return;
     const target = open ? 1 : 0;
@@ -245,8 +243,9 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
   };
 
   const toggleCategories = () => {
+    triggerHaptic('tick', hapticsEnabled);
     setCategoriesOpen((prev) => {
-      try { window.localStorage.setItem('tanggalan_drawer_categories_open', prev ? '0' : '1'); } catch { /* abaikan */ }
+      try { window.localStorage.setItem('tanggalan_drawer_categories_open', prev ? '0' : '1'); } catch { /* ignore */ }
       return !prev;
     });
   };
@@ -257,54 +256,45 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
     onClose();
   };
 
-  const viewRow = (
-    label: string,
-    icon: React.ReactNode,
-    tab: DrawerTab | null,
-    note?: string
-  ) => {
-    const active = tab !== null && activeTab === tab;
-    const disabled = tab === null;
+  const viewRow = (label: string, icon: React.ReactNode, tab: DrawerTab) => {
+    const active = activeTab === tab;
     return (
       <button
-        key={label}
+        key={tab}
         type="button"
-        className={`t-drawer-row${active ? ' is-active' : ''}${disabled ? ' is-disabled' : ''}`}
+        className={`t-drawer-row${active ? ' is-active' : ''}`}
         aria-current={active ? 'page' : undefined}
-        aria-disabled={disabled || undefined}
-        onClick={() => {
-          if (tab) go(tab);
-        }}
+        onClick={() => go(tab)}
+      >
+        <span className="t-drawer-row-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <span className="t-drawer-row-grow">{label}</span>
+      </button>
+    );
+  };
+
+  const menuRow = (label: string, note: string, icon: React.ReactNode, tab: DrawerTab) => {
+    const active = activeTab === tab;
+    return (
+      <button
+        key={tab}
+        type="button"
+        className={`t-drawer-row${active ? ' is-active' : ''}`}
+        aria-current={active ? 'page' : undefined}
+        onClick={() => go(tab)}
       >
         <span className="t-drawer-row-icon" aria-hidden="true">
           {icon}
         </span>
         <span className="t-drawer-row-grow">
           {label}
-          {note && <small>{note}</small>}
+          <small>{note}</small>
         </span>
+        <ChevronRight size={17} className="t-drawer-trailing" aria-hidden="true" />
       </button>
     );
   };
-
-  const menuRow = (label: string, note: string, icon: React.ReactNode, tab: DrawerTab, highlight = true) => (
-    <button
-      key={label}
-      type="button"
-      className={`t-drawer-row${highlight && activeTab === tab ? ' is-active' : ''}`}
-      aria-current={highlight && activeTab === tab ? 'page' : undefined}
-      onClick={() => go(tab)}
-    >
-      <span className="t-drawer-row-icon" aria-hidden="true">
-        {icon}
-      </span>
-      <span className="t-drawer-row-grow">
-        {label}
-        <small>{note}</small>
-      </span>
-      <span aria-hidden="true">›</span>
-    </button>
-  );
 
   return (
     <div
@@ -313,7 +303,7 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
       role="dialog"
       aria-modal={open ? 'true' : undefined}
       aria-hidden={!open}
-      aria-label="Menu Tanggalan"
+      aria-label="Menu navigasi"
       style={{
         opacity: open ? 1 : 0,
         pointerEvents: open ? 'auto' : 'none',
@@ -325,150 +315,149 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
     >
       <aside
         ref={panelRef}
-        className="t-drawer-panel is-gpu-layer"
+        className="t-drawer-panel is-gpu-layer t-drawer-redesign"
         style={{
           transform: open ? 'translate3d(0, 0, 0)' : 'translate3d(-100%, 0, 0)',
           touchAction: 'pan-y',
         }}
         {...swipeHandlers}
       >
-        <div className="t-drawer-head">
-          <span className="font-display font-extrabold text-lg" style={{ color: 'var(--t-primary-ink)' }}>
-            Tanggalan
-          </span>
+        <div className="t-drawer-head is-gear-only">
           <button
             type="button"
             className="t-drawer-gear"
             aria-label="Pengaturan"
             onClick={() => go('settings')}
           >
-            <Settings size={22} />
+            <Settings size={21} />
           </button>
         </div>
 
-        <div className="t-drawer-sep" aria-hidden="true" />
+        <div className="t-drawer-scroll">
+          {/* Group 1: Tampilan Kalender */}
+          <nav className="t-drawer-card" aria-label="Tampilan kalender">
+            {viewRow('Tahun', <LayoutGrid size={19} />, 'year')}
+            {viewRow('Bulan', <CalendarIcon size={19} />, 'calendar')}
+            {viewRow('Minggu', <CalendarRange size={19} />, 'week')}
+            {viewRow('Hari', <CalendarDays size={19} />, 'day')}
+            {viewRow('Jadwal', <ListTodo size={19} />, 'schedule')}
+            {viewRow('Pengingat', <Bell size={19} />, 'reminders')}
+          </nav>
 
-        <nav aria-label="Tampilan kalender">
-          {viewRow('Tahun', <LayoutGrid size={21} />, 'year')}
-          {viewRow('Bulan', <CalendarIcon size={21} />, 'calendar')}
-          {viewRow('Minggu', <CalendarRange size={21} />, 'week')}
-          {viewRow('Hari', <CalendarDays size={21} />, 'day')}
-          {viewRow('Jadwal', <ListTodo size={21} />, 'schedule')}
-          {viewRow('Pengingat', <Bell size={21} />, 'reminders')}
-        </nav>
+          {/* Group 2: Ponsel saya (kalender lokal, tanpa checkmark) */}
+          <div className="t-drawer-card">
+            <button
+              type="button"
+              className="t-drawer-group-head t-drawer-group-toggle"
+              aria-expanded={categoriesOpen}
+              aria-controls="t-drawer-categories"
+              onClick={toggleCategories}
+            >
+              <span>Ponsel saya</span>
+              <span
+                className={`t-drawer-chevron-pill${categoriesOpen ? ' is-open' : ''}`}
+                aria-hidden="true"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M6 9.5l6 6 6-6" />
+                </svg>
+              </span>
+            </button>
 
-        <div className="t-drawer-sep" aria-hidden="true" />
-
-        <button
-          type="button"
-          className="t-drawer-group-head t-drawer-group-toggle"
-          aria-expanded={categoriesOpen}
-          aria-controls="t-drawer-categories"
-          onClick={toggleCategories}
-        >
-          <span>Ponsel saya</span>
-          <span
-            className="t-drawer-chevron"
-            style={{ transform: categoriesOpen ? 'rotate(0deg)' : 'rotate(180deg)' }}
-            aria-hidden="true"
-          >
-            <ChevronUp size={20} />
-          </span>
-        </button>
-
-        <div
-          id="t-drawer-categories"
-          className={`t-drawer-collapse${categoriesOpen ? ' is-open' : ''}`}
-          aria-hidden={!categoriesOpen}
-        >
-          <div className="t-drawer-collapse-inner" role="group" aria-label="Kalender lokal">
-            {calendars.map((cal) => {
-              const category = cal.id;
-              const visible = visibleCategories[category];
-              return (
+            <div
+              id="t-drawer-categories"
+              className={`t-drawer-collapse${categoriesOpen ? ' is-open' : ''}`}
+              aria-hidden={!categoriesOpen}
+            >
+              <div className="t-drawer-collapse-inner" role="group" aria-label="Kalender lokal">
+                {calendars.map((cal) => {
+                  const visible = visibleCategories[cal.id] !== false;
+                  return (
+                    <button
+                      key={cal.id}
+                      type="button"
+                      className={`t-drawer-row t-drawer-cal-row${visible ? '' : ' is-muted'}`}
+                      aria-pressed={visible}
+                      onClick={() => {
+                        triggerHaptic('tick', hapticsEnabled);
+                        onToggleCategory(cal.id);
+                      }}
+                    >
+                      <span
+                        className="t-drawer-swatch"
+                        style={{
+                          backgroundColor: visible ? cal.color : 'var(--t-surface-muted)',
+                          boxShadow: visible ? `0 2px 8px ${cal.color}55` : 'none',
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span className="t-drawer-row-grow">{cal.label}</span>
+                      <span className={`t-drawer-state-pill${visible ? ' is-on' : ''}`}>
+                        {visible ? 'Aktif' : 'Sembunyi'}
+                      </span>
+                    </button>
+                  );
+                })}
                 <button
-                  key={category}
                   type="button"
-                  className="t-drawer-row"
-                  aria-pressed={visible}
+                  className={`t-drawer-row t-drawer-cal-row${showHolidays ? '' : ' is-muted'}`}
+                  aria-pressed={showHolidays}
                   onClick={() => {
                     triggerHaptic('tick', hapticsEnabled);
-                    onToggleCategory(category);
+                    onToggleHolidays();
                   }}
                 >
                   <span
-                    className="t-drawer-check"
-                    style={
-                      visible
-                        ? { backgroundColor: cal.color, borderColor: cal.color, color: '#FFFFFF' }
-                        : { borderColor: cal.color, color: 'transparent' }
-                    }
+                    className="t-drawer-swatch"
+                    style={{
+                      backgroundColor: showHolidays ? 'var(--t-holiday-ink)' : 'var(--t-surface-muted)',
+                    }}
                     aria-hidden="true"
-                  >
-                    <Check size={14} strokeWidth={3.2} />
+                  />
+                  <span className="t-drawer-row-grow">Libur</span>
+                  <span className={`t-drawer-state-pill${showHolidays ? ' is-on' : ''}`}>
+                    {showHolidays ? 'Aktif' : 'Sembunyi'}
                   </span>
-                  <span className="t-drawer-row-grow">{cal.label}</span>
                 </button>
-              );
-            })}
-            <button
-              type="button"
-              className="t-drawer-row"
-              aria-pressed={showHolidays}
-              onClick={() => {
-                triggerHaptic('tick', hapticsEnabled);
-                onToggleHolidays();
-              }}
-            >
-              <span
-                className="t-drawer-check"
-                style={
-                  showHolidays
-                    ? {
-                        backgroundColor: 'var(--t-holiday-ink)',
-                        borderColor: 'var(--t-holiday-ink)',
-                        color: '#FFFFFF',
-                      }
-                    : { borderColor: 'var(--t-holiday-ink)', color: 'transparent' }
-                }
-                aria-hidden="true"
-              >
-                <Check size={14} strokeWidth={3.2} />
-              </span>
-              <span className="t-drawer-row-grow">Libur</span>
-            </button>
+              </div>
+            </div>
           </div>
+
+          {/* Group 3: Fitur */}
+          <div className="t-drawer-card" role="group" aria-label="Fitur">
+            {menuRow('Libur & Long Weekend', 'ID · MY · SG', <Flag size={19} />, 'holidays')}
+            {menuRow('Tools', 'Weton, selamatan, selisih tanggal', <Calculator size={19} />, 'tools')}
+          </div>
+
+          {/* Group 4: Data */}
+          <div className="t-drawer-card" role="group" aria-label="Data">
+            {menuRow(
+              'Sampah',
+              trashCount > 0 ? `${trashCount} peristiwa · 30 hari` : 'Kosong · 30 hari',
+              <Trash2 size={19} />,
+              'trash'
+            )}
+            {menuRow('Sinkronkan sekarang', syncSubtitle, <RefreshCw size={19} />, 'sync')}
+          </div>
+
+          <button
+            type="button"
+            className={`t-drawer-manage${activeTab === 'manage' ? ' is-active' : ''}`}
+            aria-current={activeTab === 'manage' ? 'page' : undefined}
+            onClick={() => go('manage')}
+          >
+            Kelola kalender
+          </button>
         </div>
-
-        <div className="t-drawer-sep" aria-hidden="true" />
-
-        <div role="group" aria-label="Menu Tanggalan">
-          {menuRow('Libur & Long Weekend', 'ID · MY · SG', <Flag size={21} />, 'holidays')}
-          {menuRow('Tools', 'Weton, selamatan, selisih tanggal', <Calculator size={21} />, 'tools')}
-          {menuRow('Tema & Ikon', 'Di dalam Pengaturan', <Palette size={21} />, 'settings', false)}
-          {menuRow('Pengaturan', 'Bahasa, Hijriah, notifikasi', <Settings size={21} />, 'settings')}
-        </div>
-
-        <div className="t-drawer-sep" aria-hidden="true" />
-
-        <div aria-label="Sampah dan sinkronisasi">
-          {menuRow(
-            'Sampah',
-            trashCount > 0 ? `${trashCount} peristiwa · 30 hari` : 'Kosong · 30 hari',
-            <Trash2 size={21} />,
-            'trash'
-          )}
-          {menuRow('Sinkronkan sekarang', syncSubtitle, <RefreshCw size={21} />, 'sync')}
-        </div>
-
-        <button
-          type="button"
-          className={`t-drawer-manage${activeTab === 'manage' ? ' is-active' : ''}`}
-          aria-current={activeTab === 'manage' ? 'page' : undefined}
-          onClick={() => go('manage')}
-        >
-          Kelola kalender
-        </button>
       </aside>
     </div>
   );

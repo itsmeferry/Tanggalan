@@ -5763,4 +5763,441 @@ html.dark[data-mode="dark"] .t-seg-btn.is-active {
   }
 }
 
+/* ==========================================================================
+   SESI #12 (TGL-055 s/d TGL-058)
+   No border, Good Shadow, Material Android 17 Expressive, zero blur, no scrollbars
+   ========================================================================== */
 
+/* ---------- TGL-055: Toast closer to footer (dynamic floating bar awareness) ---------- */
+.t-toast,
+.t-toast.no-floating-bar {
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  padding: 7px 15px;
+  min-height: 32px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: none;
+  border-radius: 9999px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  will-change: transform, opacity;
+  animation: tToastS12In 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.t-toast.has-floating-bar {
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+}
+@keyframes tToastS12In {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, 10px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+@media (min-width: 1024px) {
+  .t-toast,
+  .t-toast.no-floating-bar {
+    bottom: 24px;
+  }
+  .t-toast.has-floating-bar {
+    bottom: 78px;
+  }
+}
+
+/* ---------- TGL-056: Tentang Tanggalan sub-page (Nashira style, no Check button) ---------- */
+.t-about-page {
+  gap: 16px;
+}
+.t-about-card {
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  border: none;
+  border-radius: 26px;
+  padding: 18px 18px 18px;
+  box-shadow: var(--t-card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.t-about-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.t-about-icon-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.t-about-hero-copy {
+  min-width: 0;
+  flex: 1;
+}
+.t-about-card-title {
+  margin: 0;
+  font-family: var(--t-font-display);
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--t-on-surface);
+}
+.t-about-card-sub {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  color: var(--t-on-surface-muted);
+  line-height: 1.3;
+}
+.t-about-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink);
+  font-family: var(--t-font-display);
+  font-size: 0.68rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.t-about-status-pill.is-update {
+  background-color: var(--t-primary);
+  color: #FFFFFF;
+}
+.t-about-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background-color: var(--t-surface-tonal);
+}
+.t-about-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.82rem;
+}
+.t-about-meta-label {
+  color: var(--t-on-surface-muted);
+  font-weight: 600;
+}
+.t-about-meta-value {
+  color: var(--t-on-surface);
+  font-family: var(--t-font-display);
+  font-weight: 700;
+  text-align: right;
+}
+.t-about-whatsnew {
+  border-radius: 20px;
+  background-color: var(--t-primary-soft);
+  padding: 14px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+html.dark[data-mode="dark"] .t-about-whatsnew {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+.t-about-whatsnew-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.t-about-new-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  background-color: var(--t-primary);
+  color: #FFFFFF;
+  font-family: var(--t-font-display);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+.t-about-whatsnew-title {
+  font-family: var(--t-font-display);
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--t-primary-ink);
+}
+.t-about-whatsnew-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.t-about-whatsnew-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.t-about-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background-color: var(--t-surface-elevated);
+  color: var(--t-primary-ink);
+  font-family: var(--t-font-display);
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+.t-about-step-text {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--t-on-surface);
+}
+.t-about-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.t-about-section-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.t-about-features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.t-about-feature-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.t-about-feature-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-primary-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.t-about-feature-text {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--t-on-surface);
+  padding-top: 5px;
+}
+
+/* ---------- TGL-057: Redesigned App Drawer (borderless tonal cards, zero dividers, gear-only head) ---------- */
+.t-drawer-panel.t-drawer-redesign {
+  display: flex;
+  flex-direction: column;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 14px calc(20px + env(safe-area-inset-bottom, 0px));
+  background-color: var(--t-surface);
+  color: var(--t-on-surface);
+  overflow: hidden;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+.t-drawer-head.is-gear-only {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 2px 2px 10px;
+  flex-shrink: 0;
+}
+.t-drawer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 2px 28px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 24px), transparent 100%);
+}
+.t-drawer-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.t-drawer-card {
+  background-color: var(--t-surface-elevated);
+  border: none;
+  border-radius: 22px;
+  padding: 6px;
+  box-shadow: var(--t-card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.t-drawer-redesign .t-drawer-row {
+  margin: 0;
+  min-height: 48px;
+  padding: 8px 10px;
+  gap: 12px;
+  border: none;
+  border-radius: 16px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  background-color: transparent;
+  color: var(--t-on-surface);
+}
+.t-drawer-redesign .t-drawer-row.is-active {
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink);
+  font-weight: 700;
+}
+.t-drawer-redesign .t-drawer-row-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface);
+}
+.t-drawer-redesign .t-drawer-row.is-active .t-drawer-row-icon {
+  background-color: var(--t-surface-elevated);
+  color: var(--t-primary-ink);
+}
+.t-drawer-redesign .t-drawer-trailing {
+  color: var(--t-on-surface-muted);
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+.t-drawer-redesign .t-drawer-group-head {
+  padding: 8px 10px;
+  min-height: 44px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--t-on-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.t-drawer-chevron-pill {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t-drawer-chevron-pill.is-open {
+  transform: rotate(180deg);
+}
+.t-drawer-cal-row.is-muted {
+  opacity: 0.56;
+}
+.t-drawer-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  margin: 0 4px 0 8px;
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+.t-drawer-state-pill {
+  font-family: var(--t-font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 9999px;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface-muted);
+  white-space: nowrap;
+}
+.t-drawer-state-pill.is-on {
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink);
+}
+.t-drawer-redesign button.t-drawer-manage {
+  margin-top: 2px;
+  min-height: 50px;
+  border: none;
+  border-radius: 9999px;
+  background-color: var(--t-surface-elevated);
+  color: var(--t-primary-ink);
+  box-shadow: var(--t-card-shadow);
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+.t-drawer-redesign button.t-drawer-manage.is-active {
+  background-color: var(--t-primary);
+  color: #FFFFFF;
+}
+
+/* ---------- TGL-058: GPU-only Calendar Collapse & Agenda Motion ---------- */
+.t-month-card.is-gpu-collapse {
+  will-change: clip-path;
+  touch-action: pan-y;
+}
+.t-month-card .t-pager-viewport.is-gpu-collapse {
+  touch-action: pan-y;
+  overflow: hidden;
+}
+.t-month-card .t-calendar-grid.is-gpu-collapse {
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.t-month-card.is-stretched .t-calendar-grid {
+  grid-auto-rows: var(--t-stretch-row-h, 78px);
+}
+.t-month-card.is-stretched .t-date-cell {
+  height: var(--t-stretch-row-h, 78px);
+  min-height: var(--t-stretch-row-h, 78px);
+  justify-content: flex-start;
+  overflow: hidden;
+}
+.t-month-card .t-date-cell {
+  will-change: auto;
+}
+.t-agenda-zone.is-gpu-agenda {
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  touch-action: pan-y;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-drawer-chevron-pill,
+  .t-month-card.is-gpu-collapse,
+  .t-month-card .t-calendar-grid.is-gpu-collapse,
+  .t-agenda-zone.is-gpu-agenda {
+    transition: none !important;
+  }
+}

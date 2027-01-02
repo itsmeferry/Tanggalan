@@ -197,37 +197,60 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.1.8-beta');
+  assert.equal(pkg.version, '0.1.9-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.1.8-beta"'));
-  assert.ok(gradle.includes('versionCode = 20'));
+  assert.ok(gradle.includes('versionName = "0.1.9-beta"'));
+  assert.ok(gradle.includes('versionCode = 21'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.8-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.9-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
   // Ensure Sesi 10 manual holiday/city UI removals stay removed
   assert.ok(!settingsSrc.includes('Nama kota, mis. Malang'));
   assert.ok(!settingsSrc.includes('Cari kota'));
+  // Ensure Sesi 12 Tentang Tanggalan subpage replaces Check Update & removes showMoreApp accordion
+  assert.ok(settingsSrc.includes('Tentang Tanggalan'));
+  assert.ok(!settingsSrc.includes('showMoreApp'));
+  assert.ok(!settingsSrc.includes('Detail penyimpanan & riwayat versi'));
+  assert.ok(!settingsSrc.match(/>\s*Cek Pembaruan Sekarang\s*</));
   const workflowSrc = fs.readFileSync(path.resolve('.github/workflows/build-apk.yml'), 'utf8');
   assert.ok(workflowSrc.includes('android.permission.ACCESS_COARSE_LOCATION'));
   assert.ok(workflowSrc.includes('android.permission.ACCESS_FINE_LOCATION'));
   assert.ok(workflowSrc.includes('android.permission.POST_NOTIFICATIONS'));
   assert.ok(workflowSrc.includes('android.permission.REQUEST_INSTALL_PACKAGES'));
-  assert.ok(workflowSrc.includes('assert len(aliases) == 31'));
+  assert.ok(workflowSrc.includes('scripts/generate-daily-palette-icons.py'));
+  assert.ok(workflowSrc.includes('assert len(aliases) == 434'));
+  assert.ok(workflowSrc.includes('assert enabled == [".DayIcon_00_01"]'));
   assert.ok(workflowSrc.includes('.widgets.DateIconWidgetReceiver'));
   assert.ok(!workflowSrc.includes('f".LauncherIcon{cc}"'));
 
-  // Ensure Sesi 11 in-app update progress banner is removed
+  // Ensure Sesi 11 in-app update progress banner is removed & Sesi 12 toast/drawer/swipe guards
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
   assert.ok(!appSrc.includes('t-update-banner'));
   assert.ok(appSrc.includes("activeTab !== 'settings'"));
+  assert.ok(appSrc.includes('has-floating-bar'));
+  assert.ok(appSrc.includes('no-floating-bar'));
+  assert.ok(appSrc.includes('is-gpu-agenda'));
 
-  // Verify Tanggalan Android adaptive, monochrome, splash, widgets, palette & 31 daily icons are present
+  const drawerSrc = fs.readFileSync(path.resolve('src/components/AppDrawer.tsx'), 'utf8');
+  assert.ok(drawerSrc.includes('t-drawer-redesign'));
+  assert.ok(!drawerSrc.includes('t-drawer-sep'));
+  assert.ok(!drawerSrc.match(/>\s*Tanggalan\s*</));
+  assert.ok(!drawerSrc.match(/>\s*Tema & Ikon\s*</));
+  assert.ok(!drawerSrc.match(/>\s*Pengaturan\s*</));
+
+  const gridSrc = fs.readFileSync(path.resolve('src/components/CalendarGrid.tsx'), 'utf8');
+  assert.ok(gridSrc.includes('GRID_ROW_HEIGHT = 52'));
+  assert.ok(gridSrc.includes('GRID_COLLAPSE_SHIFT = GRID_ROW_PITCH * 5'));
+  assert.ok(gridSrc.includes('clipPath'));
+
+  // Verify Tanggalan Android adaptive, monochrome, splash, widgets, palette, generator & 31 base daily icons
   for (const rel of [
+    'scripts/generate-daily-palette-icons.py',
     'android-native/app/src/main/res/values/ic_launcher_background.xml',
     'android-native/app/src/main/res/values/colors_palette_icons.xml',
     'android-native/app/src/main/res/values/strings_widgets.xml',
@@ -286,7 +309,11 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
     path.resolve('android-native/app/src/main/AndroidManifest.xml'),
     'utf8'
   );
-  assert.equal((manifest.match(/<activity-alias/g) || []).length, 31);
+  assert.equal((manifest.match(/<activity-alias/g) || []).length, 434);
+  const enabledAliases = [...manifest.matchAll(/android:name="(\.DayIcon_\d{2}_\d{2})"[\s\S]*?android:enabled="(true|false)"/g)]
+    .filter((m) => m[2] === 'true')
+    .map((m) => m[1]);
+  assert.deepEqual(enabledAliases, ['.DayIcon_00_01']);
   assert.ok(!manifest.includes('.LauncherIcon'));
   assert.ok(manifest.includes('.widgets.DateIconWidgetReceiver'));
   assert.ok(manifest.includes('.widgets.MonthlyCalendarWidgetReceiver'));
