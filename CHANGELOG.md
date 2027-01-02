@@ -2,6 +2,18 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.2.1-beta] - 2027-01-02
+
+- **`versionName`:** `0.2.1-beta` | **`versionCode`:** `24` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Smart Event Parse Offline (`TGL-007`)**: Menambahkan parser jadwal bilingual Indonesia & Inggris (`src/lib/smartParse.ts`) yang mengekstrak judul, tanggal (`hari ini`, `besok`, `lusa`, nama hari, `12 Jan`, `12/01/2027`), jam mulai/selesai (`jam 9`, `09.30`, `14:00-15:30`, `pukul 7 malam`), dan lokasi (`di <tempat>`) tanpa izin baca notifikasi. Terintegrasi via pill **Tempel & Isi Otomatis** + deteksi paste judul dengan konfirmasi **Terapkan** di `QuickAddModal` serta preview 1 baris di `BottomQuickBar`.
+- **Tautan Rapat Kustom & Undangan Peserta Dinamis (`TGL-008`)**: Mengganti tombol Jitsi tunggal menjadi pilihan cepat **Google Meet**, **Zoom**, **Jitsi**, dan **Tautan Lain** (validasi `https://`), tombol **Gabung Rapat** & **Bagikan Undangan** (`navigator.share` / salin teks) di `EventDetailSheet`, input peserta berbasis chip dinamis, dukungan **Contact Picker API**, serta riwayat peserta lokal di `localStorage`.
+- **Pustaka 24 Stiker Vektor SVG Ringan (`TGL-009`)**: Menambahkan `src/data/stickers.ts` & `src/components/StickerPicker.tsx` (24 stiker inline SVG dalam 4 kategori, tanpa PNG/animasi berat agar tetap 60/120fps) dengan field `stickerId?: string` backward-compatible pada `CalendarEvent`, tampil di sel bulan normal, mode melar, agenda timeline, dan detail acara.
+
+### Changed
+- **Verifikasi `TGL-005`/`TGL-006` & Sinkronisasi `README.md` (`TGL-010`)**: Memperketat penanganan error dengan toast bahasa Indonesia yang jelas pada `deviceSync.ts` / `DeviceSyncView.tsx` (`openDeviceSyncAppSettings` mengembalikan boolean, toast saat izin ditolak/gagal baca) dan `attachments.ts` (`openAttachmentSafe` / `downloadAttachmentSafe`), serta menyinkronkan `README.md` dengan arsitektur APK aktual.
+
 ## [0.2.0-beta] - 2027-01-02
 
 - **`versionName`:** `0.2.0-beta` | **`versionCode`:** `23` (see [`VERSIONING.md`](./VERSIONING.md); rollover resmi dari `0.1.10-beta` ke `0.2.0-beta`)

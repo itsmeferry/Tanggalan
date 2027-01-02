@@ -23,6 +23,7 @@ import { CalendarViews, type CalendarViewKind } from './components/CalendarViews
 import { QuickAddModal } from './components/QuickAddModal';
 import { EventDetailSheet } from './components/EventDetailSheet';
 import { BottomQuickBar } from './components/BottomQuickBar';
+import { smartParseEventText } from './lib/smartParse';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio, type ThemeMode, type WeekStart } from './components/SettingsView';
 import { WeatherCard } from './components/WeatherCard';
@@ -1158,6 +1159,7 @@ export default function App() {
   const handleQuickAdd = useCallback(
     (text: string) => {
       const parsed = parseNaturalLanguageEvent(text, selectedDate);
+      const smart = smartParseEventText(text, selectedDate);
       const category =
         activeTab === 'reminders' ? 'reminder' : parsed.category === 'personal' ? defaultCalendarId : parsed.category;
       const reminders =
@@ -1165,9 +1167,11 @@ export default function App() {
       handleSaveEvent(
         {
           id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          title: parsed.title,
-          date: parsed.date,
-          time: parsed.time,
+          title: smart?.hasSignal ? smart.title : parsed.title,
+          date: smart?.date ?? parsed.date,
+          time: smart?.time ?? parsed.time,
+          endTime: smart?.endTime,
+          location: smart?.location,
           category,
           repeat: parsed.repeat,
           reminderMinutes: reminders[0],
@@ -1925,6 +1929,7 @@ export default function App() {
       {CARD_TABS.includes(activeTab) && (
         <BottomQuickBar
           dateLabel={`${selectedDate.getDate()} ${MONTH_NAMES[prefs.lang][selectedDate.getMonth()].slice(0, 3)}`}
+          selectedDate={selectedDate}
           hapticsEnabled={prefs.hapticsEnabled}
           editorOpen={editorOpen}
           onQuickAdd={handleQuickAdd}

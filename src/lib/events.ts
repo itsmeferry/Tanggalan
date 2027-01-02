@@ -35,6 +35,8 @@ export interface CalendarEvent {
   category: EventCategory;
   repeat: EventRepeat;
   emoji?: string;
+  /** ID stiker vektor SVG ringan opsional dari pustaka lokal (TGL-009). */
+  stickerId?: string;
   location?: string;
   /** Legacy single reminder (minutes before start), kept in sync with remindersMinutes[0]. */
   reminderMinutes?: number;
@@ -326,7 +328,7 @@ export function migrateStoredEvents(input: unknown): MigrationResult<CalendarEve
       repaired++;
     }
     for (const key of [
-      'emoji', 'location', 'notes', 'color', 'conferenceUrl', 'timezone',
+      'emoji', 'stickerId', 'location', 'notes', 'color', 'conferenceUrl', 'timezone',
       'uid', 'source', 'externalId',
     ] as const) {
       if (out[key] !== undefined && !nonEmptyString(out[key])) {
@@ -1227,6 +1229,109 @@ export function isEmailAddress(value: string): boolean {
 /** Undangan yang benar-benar alamat email; nama saja tidak bisa diemail. */
 export function inviteeEmails(ev: CalendarEvent): string[] {
   return [...new Set((ev.invitees ?? []).map((s) => s.trim()).filter(isEmailAddress))];
+}
+
+/* ------------------------------------------------------------------ */
+/* Tautan rapat kustom, riwayat peserta & teks berbagi (TGL-008)       */
+/* ------------------------------------------------------------------ */
+
+export type MeetingProvider = 'meet' | 'zoom' | 'jitsi' | 'other';
+
+/**
+ * Validasi dan normalisasi URL rapat ke skema `https://` yang aman.
+ * Menolak skema tidak aman (javascript:, data:, http:, dsb.).
+ */
+export function normalizeMeetingUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https:\/\//i.test(trimmed)) {
+    return null;
+  }
+  const withScheme = /^https:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname || !parsed.hostname.includes('.')) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function detectMeetingProvider(url?: string): MeetingProvider | null {
+  if (!url) return null;
+  const lower = url.toLowerCase();
+  if (lower.includes('meet.google.com')) return 'meet';
+  if (lower.includes('zoom.us') || lower.includes('zoom.com')) return 'zoom';
+  if (lower.includes('meet.jit.si')) return 'jitsi';
+  return 'other';
+}
+
+export function meetingProviderLabel(provider: MeetingProvider | null): string {
+  switch (provider) {
+    case 'meet':
+      return 'Google Meet';
+    case 'zoom':
+      return 'Zoom';
+    case 'jitsi':
+      return 'Jitsi';
+    default:
+      return 'Tautan Rapat';
+  }
+}
+
+export function buildShareInviteText(ev: CalendarEvent, whenLabel?: string): string {
+  const when =
+    whenLabel ??
+    `${ev.date}${ev.time ? ` · ${ev.time.replace(':', '.')}${ev.endTime ? `–${ev.endTime.replace(':', '.')}` : ''}` : ' · Seharian'}`;
+  const lines = [
+    `Undangan: ${ev.emoji ? `${ev.emoji} ` : ''}${ev.title}`,
+    `Waktu: ${when}`,
+  ];
+  if (ev.location) lines.push(`Lokasi: ${ev.location}`);
+  if (ev.conferenceUrl) {
+    const label = meetingProviderLabel(detectMeetingProvider(ev.conferenceUrl));
+    lines.push(`${label}: ${ev.conferenceUrl}`);
+  }
+  if (ev.notes) lines.push(`Catatan: ${ev.notes}`);
+  lines.push('', 'Dibagikan dari Tanggalan.');
+  return lines.join('\n');
+}
+
+const RECENT_INVITEES_KEY = 'tanggalan_recent_invitees_v1';
+const MAX_RECENT_INVITEES = 12;
+
+export function loadRecentInvitees(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_INVITEES_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(nonEmptyString).slice(0, MAX_RECENT_INVITEES);
+  } catch {
+    return [];
+  }
+}
+
+export function rememberInvitees(entries: string[]): void {
+  if (typeof window === 'undefined' || entries.length === 0) return;
+  try {
+    const prev = loadRecentInvitees();
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of [...entries, ...prev]) {
+      const clean = raw.trim();
+      const key = clean.toLowerCase();
+      if (!clean || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(clean);
+      if (merged.length >= MAX_RECENT_INVITEES) break;
+    }
+    window.localStorage.setItem(RECENT_INVITEES_KEY, JSON.stringify(merged));
+  } catch {
+    // Abaikan kuota penyimpanan lokal.
+  }
 }
 
 export interface InviteIcsOptions {

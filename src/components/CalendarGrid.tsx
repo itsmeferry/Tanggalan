@@ -9,6 +9,7 @@ import {
   settleCollapseTarget,
 } from '../lib/collapse';
 import { triggerHaptic } from '../lib/haptics';
+import { StickerIcon } from './StickerPicker';
 
 export interface DisplayLayers {
   showHijriPasaran: boolean;
@@ -61,6 +62,7 @@ interface PreparedCell extends CellItem {
   shouldShadeFullDay: boolean;
   subLabel: string | null;
   dotColors: string[];
+  stickerId?: string;
   dayEvents: CalendarEvent[];
 }
 
@@ -159,6 +161,12 @@ const DayCell = React.memo<DayCellProps>(({
     >
       <span className="t-cell-greg">{cell.dayNum}</span>
 
+      {cell.stickerId && (
+        <span className="t-cell-sticker-mini" aria-hidden="true">
+          <StickerIcon stickerId={cell.stickerId} size={13} badge />
+        </span>
+      )}
+
       {cell.subLabel && (
         <span className="t-cell-sub t-cell-sub-stretch">{cell.subLabel}</span>
       )}
@@ -184,7 +192,17 @@ const DayCell = React.memo<DayCellProps>(({
                 color: eventOnColor(ev),
               }}
             >
-              {ev.emoji ? `${ev.emoji} ` : ''}
+              {ev.stickerId ? (
+                <StickerIcon
+                  stickerId={ev.stickerId}
+                  size={9}
+                  badge={false}
+                  monoColor={eventOnColor(ev)}
+                  className="t-cell-pill-sticker"
+                />
+              ) : ev.emoji ? (
+                `${ev.emoji} `
+              ) : null}
               {ev.title}
             </span>
           ))}
@@ -310,6 +328,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           shouldShadeFullDay,
           subLabel,
           dotColors: dotColors.slice(0, 4),
+          stickerId: dayEvents.find((ev) => Boolean(ev.stickerId))?.stickerId,
           dayEvents,
         };
       });

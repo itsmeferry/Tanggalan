@@ -1,10 +1,12 @@
-import React, { useRef, useState } from 'react';
-import { Check, Plus } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Check, Plus, Sparkles } from 'lucide-react';
 import { triggerHaptic } from '../lib/haptics';
+import { smartParseEventText } from '../lib/smartParse';
 
 interface BottomQuickBarProps {
   /** Label tanggal terpilih untuk placeholder, mis. "1 Jan". */
   dateLabel: string;
+  selectedDate?: Date;
   hapticsEnabled: boolean;
   editorOpen: boolean;
   onQuickAdd: (text: string) => void;
@@ -20,6 +22,7 @@ const CHIPS = ['19.30', 'Balai RT', 'Ingatkan 15 mnt'];
  */
 export const BottomQuickBar: React.FC<BottomQuickBarProps> = ({
   dateLabel,
+  selectedDate,
   hapticsEnabled,
   editorOpen,
   onQuickAdd,
@@ -29,6 +32,12 @@ export const BottomQuickBar: React.FC<BottomQuickBarProps> = ({
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const open = focused || text.trim().length > 0;
+
+  const smartPreview = useMemo(() => {
+    if (!open || text.trim().length < 4) return null;
+    const parsed = smartParseEventText(text, selectedDate);
+    return parsed?.hasSignal ? parsed : null;
+  }, [open, text, selectedDate]);
 
   const submit = () => {
     const value = text.trim();
@@ -45,6 +54,12 @@ export const BottomQuickBar: React.FC<BottomQuickBarProps> = ({
   return (
     <div className={`t-bottom-bar${editorOpen ? ' is-editor-open' : ''}`}>
       <div className={`t-quick-pill${open ? ' is-open' : ''}`}>
+        {smartPreview && (
+          <div className="t-quick-smart" aria-live="polite">
+            <Sparkles size={12} aria-hidden="true" />
+            <span>{smartPreview.summary}</span>
+          </div>
+        )}
         <div className="t-quick-row">
           <input
             ref={inputRef}

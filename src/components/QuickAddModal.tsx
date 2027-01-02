@@ -3,39 +3,51 @@ import {
   Bell,
   CalendarDays,
   ChevronDown,
+  ClipboardPaste,
   Clock,
+  Contact,
+  Download,
+  Eye,
   Globe,
+  Link2,
   MapPin,
   NotebookPen,
   Paperclip,
+  Plus,
   Repeat,
   Smile,
+  Sparkles,
   Tag,
-  Download,
-  Eye,
   Trash2,
   UserPlus,
   Video,
+  X,
 } from 'lucide-react';
 import { MONTH_NAMES, UI_TEXT, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { formatDateKey, parseDateKey } from '../data/holidays';
 import {
   CALENDAR_COLOR_OPTIONS,
   calendarMeta,
+  detectMeetingProvider,
   EVENT_CATEGORY_META,
   isEmailAddress,
+  loadRecentInvitees,
+  meetingProviderLabel,
+  normalizeMeetingUrl,
+  rememberInvitees,
   shiftDateKey,
   type CalendarEvent,
   type EditScope,
   type EventAttachment,
   type EventCategory,
   type EventRepeat,
+  type MeetingProvider,
 } from '../lib/events';
 import {
   attachmentRejectReason,
   deleteAttachmentBlob,
-  downloadAttachment,
-  openAttachment,
+  downloadAttachmentSafe,
+  openAttachmentSafe,
   storeAttachmentFile,
 } from '../lib/attachments';
 import { triggerHaptic } from '../lib/haptics';
@@ -45,6 +57,9 @@ import {
   eventReminders,
   reminderLabel,
 } from '../lib/notifications';
+import { smartParseEventText, type SmartParseResult } from '../lib/smartParse';
+import { getStickerById } from '../data/stickers';
+import { StickerIcon, StickerPicker } from './StickerPicker';
 
 interface QuickAddModalProps {
   defaultDate: Date;
@@ -153,6 +168,8 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   );
   const [repeat, setRepeat] = useState<EventRepeat>(editingEvent?.repeat ?? 'none');
   const [emoji, setEmoji] = useState<string>(editingEvent?.emoji ?? '');
+  const [stickerId, setStickerId] = useState<string | undefined>(editingEvent?.stickerId);
+  const [showStickerPicker, setShowStickerPicker] = useState(false);
   const [color, setColor] = useState<string | undefined>(editingEvent?.color);
   const [location, setLocation] = useState(editingEvent?.location ?? '');
   const [reminders, setReminders] = useState<number[]>(() =>
@@ -172,14 +189,24 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const [conferenceUrl, setConferenceUrl] = useState<string | undefined>(
     editingEvent?.conferenceUrl
   );
+  const [meetingProvider, setMeetingProvider] = useState<MeetingProvider | null>(() =>
+    detectMeetingProvider(editingEvent?.conferenceUrl)
+  );
+  const [meetingDraft, setMeetingDraft] = useState<string>(editingEvent?.conferenceUrl ?? '');
+  const [meetingError, setMeetingError] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<EventAttachment[]>(
     editingEvent?.attachments ?? []
   );
-  const [inviteesText, setInviteesText] = useState((editingEvent?.invitees ?? []).join(', '));
+  const [invitees, setInvitees] = useState<string[]>(editingEvent?.invitees ?? []);
+  const [inviteeInput, setInviteeInput] = useState('');
+  const [recentInvitees] = useState<string[]>(() => loadRecentInvitees());
   const [timezone, setTimezone] = useState(editingEvent?.timezone ?? defaultTimezone());
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [smartSuggestion, setSmartSuggestion] = useState<SmartParseResult | null>(null);
+  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [pasteBoxText, setPasteBoxText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   // Isi berkas baru langsung masuk IndexedDB; bila editor dibatalkan, blob
   // baru dibuang lagi. Blob lama yang dihapus dari daftar baru benar-benar
@@ -188,6 +215,11 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const addedBlobIdsRef = useRef<string[]>([]);
   const removedBlobIdsRef = useRef<string[]>([]);
   const [storingFiles, setStoringFiles] = useState(false);
+
+  const supportsContactPicker =
+    typeof navigator !== 'undefined' &&
+    typeof (navigator as Navigator & { contacts?: { select?: unknown } }).contacts?.select ===
+      'function';
 
   const effectiveColor = (color ?? calendarMeta(category).solid).toLowerCase();
 
@@ -231,11 +263,153 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     );
   };
 
-  const toggleConference = () => {
+  const selectMeetingProvider = (provider: MeetingProvider) => {
     triggerHaptic('tick', hapticsEnabled);
-    setConferenceUrl((prev) =>
-      prev ? undefined : `https://meet.jit.si/tanggalan-${eventIdRef.current}`
+    setMeetingError(null);
+    if (meetingProvider === provider && provider !== 'jitsi') {
+      setMeetingProvider(null);
+      return;
+    }
+    setMeetingProvider(provider);
+    if (provider === 'jitsi') {
+      const url = `https://meet.jit.si/tanggalan-${eventIdRef.current}`;
+      setConferenceUrl(url);
+      setMeetingDraft(url);
+    } else if (detectMeetingProvider(conferenceUrl) !== provider) {
+      setMeetingDraft('');
+    } else if (conferenceUrl) {
+      setMeetingDraft(conferenceUrl);
+    }
+  };
+
+  const applyMeetingDraft = (raw: string) => {
+    setMeetingDraft(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setConferenceUrl(undefined);
+      setMeetingError(null);
+      return;
+    }
+    const normalized = normalizeMeetingUrl(trimmed);
+    if (!normalized) {
+      setMeetingError('Gunakan tautan https:// yang valid (mis. meet.google.com/abc-defg-hij).');
+      return;
+    }
+    setMeetingError(null);
+    setConferenceUrl(normalized);
+  };
+
+  const clearMeeting = () => {
+    triggerHaptic('tick', hapticsEnabled);
+    setMeetingProvider(null);
+    setConferenceUrl(undefined);
+    setMeetingDraft('');
+    setMeetingError(null);
+  };
+
+  const addInviteeToken = (raw: string) => {
+    const clean = raw.trim().replace(/^,+|,+$/g, '');
+    if (!clean) return;
+    setInvitees((prev) =>
+      prev.some((x) => x.toLowerCase() === clean.toLowerCase()) ? prev : [...prev, clean]
     );
+  };
+
+  const handleInviteeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      if (inviteeInput.trim()) {
+        triggerHaptic('tick', hapticsEnabled);
+        inviteeInput.split(',').forEach(addInviteeToken);
+        setInviteeInput('');
+      }
+    }
+  };
+
+  const handlePickContacts = async () => {
+    triggerHaptic('tick', hapticsEnabled);
+    const nav = navigator as Navigator & {
+      contacts?: {
+        select?: (
+          props: string[],
+          opts?: { multiple?: boolean }
+        ) => Promise<Array<{ name?: string[]; email?: string[] }>>;
+      };
+    };
+    if (typeof nav.contacts?.select !== 'function') return;
+    try {
+      const picked = await nav.contacts.select(['name', 'email'], { multiple: true });
+      const additions: string[] = [];
+      for (const c of picked) {
+        const email = c.email?.[0]?.trim();
+        const name = c.name?.[0]?.trim();
+        if (email) additions.push(email);
+        else if (name) additions.push(name);
+      }
+      if (additions.length > 0) {
+        additions.forEach(addInviteeToken);
+      }
+    } catch {
+      setErrorMsg('Kontak tidak dapat dibuka. Ketik nama atau email secara manual.');
+    }
+  };
+
+  const runSmartParse = (raw: string) => {
+    const res = smartParseEventText(raw, parseDateKey(date));
+    if (res?.hasSignal) {
+      setSmartSuggestion(res);
+      return true;
+    }
+    setSmartSuggestion(null);
+    return false;
+  };
+
+  const handleSmartPasteButton = async () => {
+    triggerHaptic('tick', hapticsEnabled);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+        const clip = await navigator.clipboard.readText();
+        if (clip.trim()) {
+          if (!runSmartParse(clip)) {
+            setPasteBoxText(clip);
+            setShowPasteBox(true);
+            setErrorMsg('Belum ditemukan tanggal, jam, atau lokasi dari teks tempelan.');
+          } else {
+            setShowPasteBox(false);
+          }
+          return;
+        }
+      }
+    } catch {
+      // Jatuh ke kotak tempel manual di bawah
+    }
+    setShowPasteBox((v) => !v);
+  };
+
+  const applySmartSuggestion = () => {
+    if (!smartSuggestion) return;
+    triggerHaptic('confirm', hapticsEnabled);
+    if (smartSuggestion.title) setTitle(smartSuggestion.title);
+    if (smartSuggestion.date) {
+      setDate(smartSuggestion.date);
+      if (endDate < smartSuggestion.date) setEndDate(smartSuggestion.date);
+    }
+    if (smartSuggestion.time) {
+      setAllDay(false);
+      setTime(smartSuggestion.time);
+      if (smartSuggestion.endTime) {
+        setEndTime(smartSuggestion.endTime);
+      } else {
+        const [hh, mm] = smartSuggestion.time.split(':').map(Number);
+        const endH = ((hh ?? 0) + 1) % 24;
+        setEndTime(`${String(endH).padStart(2, '0')}:${String(mm ?? 0).padStart(2, '0')}`);
+      }
+    }
+    if (smartSuggestion.location) setLocation(smartSuggestion.location);
+    setSmartSuggestion(null);
+    setShowPasteBox(false);
+    setPasteBoxText('');
+    setErrorMsg(null);
   };
 
   const handleFiles = async (files: FileList | null) => {
@@ -277,12 +451,12 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   };
 
   const openOrDownload = async (att: EventAttachment, mode: 'open' | 'download') => {
-    const ok = mode === 'open' ? await openAttachment(att) : await downloadAttachment(att);
-    if (!ok) {
+    const res =
+      mode === 'open' ? await openAttachmentSafe(att) : await downloadAttachmentSafe(att);
+    if (!res.ok) {
       setErrorMsg(
-        mode === 'open'
-          ? `Isi "${att.name}" tidak tersimpan di perangkat ini atau penampil diblokir. Coba Unduh.`
-          : `Isi "${att.name}" tidak tersimpan di perangkat ini (hanya nama berkasnya).`
+        res.message ??
+          `Isi "${att.name}" tidak tersimpan di perangkat ini (hanya nama berkasnya).`
       );
     }
   };
@@ -311,6 +485,16 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       setErrorMsg('Jam selesai harus setelah jam mulai.');
       return;
     }
+    let finalConferenceUrl = conferenceUrl;
+    if (meetingDraft.trim()) {
+      const normalized = normalizeMeetingUrl(meetingDraft);
+      if (!normalized) {
+        setMeetingError('Gunakan tautan https:// yang valid.');
+        setErrorMsg('Tautan rapat tidak valid. Pastikan memakai https://.');
+        return;
+      }
+      finalConferenceUrl = normalized;
+    }
     triggerHaptic('confirm', hapticsEnabled);
     if (!occurrenceMode) {
       for (const id of removedBlobIdsRef.current) {
@@ -319,10 +503,19 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     }
     removedBlobIdsRef.current = [];
     addedBlobIdsRef.current = [];
-    const invitees = inviteesText
+    const pendingTokens = inviteeInput
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const mergedInvitees = [...invitees];
+    for (const tok of pendingTokens) {
+      if (!mergedInvitees.some((x) => x.toLowerCase() === tok.toLowerCase())) {
+        mergedInvitees.push(tok);
+      }
+    }
+    if (mergedInvitees.length > 0) {
+      rememberInvitees(mergedInvitees);
+    }
     onSave(
       {
         // Field yang tidak dikenal editor (uid/source/externalId/recurrence/
@@ -337,14 +530,15 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         category,
         repeat: occurrenceMode ? 'none' : repeat,
         emoji: emoji || undefined,
+        stickerId,
         color,
         location: location.trim() || undefined,
         reminderMinutes: reminders.length > 0 ? reminders[0] : undefined,
         remindersMinutes: reminders.length > 0 ? reminders : undefined,
         notes: notes.trim() || undefined,
-        conferenceUrl,
+        conferenceUrl: finalConferenceUrl,
         attachments: attachments.length > 0 ? attachments : undefined,
-        invitees: invitees.length > 0 ? invitees : undefined,
+        invitees: mergedInvitees.length > 0 ? mergedInvitees : undefined,
         timezone,
         completedDates: editingEvent?.completedDates,
       },
@@ -397,6 +591,73 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         <div className="t-editor-scroll-wrap">
           <div className="t-editor-top-fade" aria-hidden="true" />
           <div className="t-editor-scroll">
+            {/* TGL-007: Pill Tempel & Isi Otomatis ringkas */}
+            <div className="t-smart-bar">
+              <button
+                type="button"
+                className="t-smart-pill"
+                onClick={() => void handleSmartPasteButton()}
+              >
+                <ClipboardPaste size={14} aria-hidden="true" />
+                Tempel &amp; Isi Otomatis
+              </button>
+              <button
+                type="button"
+                className={`t-smart-pill${stickerId || showStickerPicker ? ' is-active' : ''}`}
+                aria-expanded={showStickerPicker}
+                onClick={() => {
+                  triggerHaptic('tick', hapticsEnabled);
+                  setShowStickerPicker((v) => !v);
+                  setShowEmojiPicker(false);
+                }}
+              >
+                {stickerId ? (
+                  <StickerIcon stickerId={stickerId} size={16} badge />
+                ) : (
+                  <Sparkles size={14} aria-hidden="true" />
+                )}
+                {stickerId ? getStickerById(stickerId)?.label ?? 'Stiker' : 'Stiker'}
+              </button>
+            </div>
+
+            {showPasteBox && (
+              <div className="t-smart-pastebox">
+                <input
+                  type="text"
+                  className="t-editor-rowinput"
+                  placeholder="Contoh: Rapat RT besok jam 19.30 di balai warga"
+                  aria-label="Tempel teks jadwal"
+                  value={pasteBoxText}
+                  onChange={(e) => {
+                    setPasteBoxText(e.target.value);
+                    runSmartParse(e.target.value);
+                  }}
+                />
+              </div>
+            )}
+
+            {smartSuggestion && (
+              <div className="t-smart-preview" role="status" aria-live="polite">
+                <Sparkles size={14} className="t-smart-icon" aria-hidden="true" />
+                <span className="t-smart-summary">{smartSuggestion.summary}</span>
+                <button
+                  type="button"
+                  className="t-smart-apply"
+                  onClick={applySmartSuggestion}
+                >
+                  Terapkan
+                </button>
+                <button
+                  type="button"
+                  className="t-smart-dismiss"
+                  aria-label="Tutup saran"
+                  onClick={() => setSmartSuggestion(null)}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
             <div className="t-editor-titlerow">
               <input
                 id="ev-title"
@@ -409,13 +670,22 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                   setTitle(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData?.getData('text');
+                  if (pasted && pasted.trim().length >= 5) {
+                    runSmartParse(pasted);
+                  }
+                }}
               />
               <button
                 type="button"
                 className="t-editor-emojibtn-main"
                 aria-label="Emoji acara"
                 aria-expanded={showEmojiPicker}
-                onClick={() => setShowEmojiPicker((v) => !v)}
+                onClick={() => {
+                  setShowEmojiPicker((v) => !v);
+                  setShowStickerPicker(false);
+                }}
               >
                 {emoji || <Smile size={20} aria-hidden="true" />}
               </button>
@@ -425,6 +695,16 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               <p className="t-scope-banner" role="note">
                 Hanya kejadian ini yang diubah. Kejadian lain dalam seri tetap seperti semula.
               </p>
+            )}
+
+            {showStickerPicker && (
+              <StickerPicker
+                selectedId={stickerId}
+                onSelect={(id) => {
+                  triggerHaptic('tick', hapticsEnabled);
+                  setStickerId(id);
+                }}
+              />
             )}
 
             {showEmojiPicker && (
@@ -711,24 +991,73 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
             {/* Secondary Details: Konferensi video, Lampiran, Undangan, Zona waktu */}
             <div className="t-editor-group">
-              <div className="t-editor-row">
+              <div className="t-editor-row is-meeting-row">
                 <span className="t-editor-icon" aria-hidden="true">
                   <Video size={18} />
                 </span>
-                <span className="t-editor-rowvalue">
-                  Konferensi video
-                  {conferenceUrl && <small className="t-editor-rowsub">{conferenceUrl}</small>}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={Boolean(conferenceUrl)}
-                  aria-label="Konferensi video"
-                  className={`t-switch${conferenceUrl ? ' is-on' : ''}`}
-                  onClick={toggleConference}
-                >
-                  <span className="t-switch-thumb" />
-                </button>
+                <div className="t-meeting-block">
+                  <span className="t-editor-rowvalue">
+                    Tautan rapat
+                    {conferenceUrl && (
+                      <small className="t-editor-rowsub">
+                        {meetingProviderLabel(detectMeetingProvider(conferenceUrl))} · {conferenceUrl}
+                      </small>
+                    )}
+                  </span>
+                  <div className="t-meeting-pills" role="group" aria-label="Pilih penyedia rapat">
+                    {(
+                      [
+                        { id: 'meet', label: 'Google Meet' },
+                        { id: 'zoom', label: 'Zoom' },
+                        { id: 'jitsi', label: 'Jitsi' },
+                        { id: 'other', label: 'Tautan Lain' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`t-reminder-chip${meetingProvider === opt.id ? ' is-active' : ''}`}
+                        aria-pressed={meetingProvider === opt.id}
+                        onClick={() => selectMeetingProvider(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                    {conferenceUrl && (
+                      <button
+                        type="button"
+                        className="t-reminder-chip"
+                        onClick={clearMeeting}
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                  {meetingProvider && (
+                    <div className="t-meeting-inputwrap">
+                      <Link2 size={15} aria-hidden="true" />
+                      <input
+                        id="ev-meeting-url"
+                        type="url"
+                        inputMode="url"
+                        className="t-editor-rowinput"
+                        placeholder={
+                          meetingProvider === 'meet'
+                            ? 'meet.google.com/abc-defg-hij'
+                            : meetingProvider === 'zoom'
+                              ? 'zoom.us/j/123456789'
+                              : meetingProvider === 'jitsi'
+                                ? 'https://meet.jit.si/...'
+                                : 'https://tautan-rapat.com/...'
+                        }
+                        aria-label="URL tautan rapat"
+                        value={meetingDraft}
+                        onChange={(e) => applyMeetingDraft(e.target.value)}
+                      />
+                    </div>
+                  )}
+                  {meetingError && <p className="t-editor-error">{meetingError}</p>}
+                </div>
               </div>
 
               <button
@@ -799,41 +1128,109 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                 </div>
               )}
 
-              <div className="t-editor-row">
+              <div className="t-editor-row is-invite-row">
                 <span className="t-editor-icon" aria-hidden="true">
                   <UserPlus size={18} />
                 </span>
-                <input
-                  id="ev-invitees"
-                  type="text"
-                  className="t-editor-rowinput"
-                  placeholder="Undangan (email, pisahkan koma)"
-                  aria-label="Undangan, alamat email pisahkan dengan koma"
-                  value={inviteesText}
-                  onChange={(e) => setInviteesText(e.target.value)}
-                />
-              </div>
+                <div className="t-invite-block">
+                  <div className="t-invite-inputrow">
+                    <input
+                      id="ev-invitees"
+                      type="text"
+                      className="t-editor-rowinput"
+                      placeholder="Tambah nama atau email peserta"
+                      aria-label="Tambah peserta undangan"
+                      value={inviteeInput}
+                      onChange={(e) => setInviteeInput(e.target.value)}
+                      onKeyDown={handleInviteeKeyDown}
+                    />
+                    {inviteeInput.trim() && (
+                      <button
+                        type="button"
+                        className="t-invite-addbtn"
+                        aria-label="Tambah peserta"
+                        onClick={() => {
+                          triggerHaptic('tick', hapticsEnabled);
+                          inviteeInput.split(',').forEach(addInviteeToken);
+                          setInviteeInput('');
+                        }}
+                      >
+                        <Plus size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                    {supportsContactPicker && (
+                      <button
+                        type="button"
+                        className="t-invite-addbtn"
+                        aria-label="Pilih dari kontak"
+                        onClick={() => void handlePickContacts()}
+                      >
+                        <Contact size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
 
-              {inviteesText.trim() !== '' && (
-                <div className="t-editor-expand">
-                  <p className="t-editor-hint">
-                    {(() => {
-                      const parts = inviteesText.split(',').map((x) => x.trim()).filter(Boolean);
-                      const emails = parts.filter(isEmailAddress);
-                      const names = parts.length - emails.length;
-                      return [
-                        emails.length > 0
-                          ? `${emails.length} alamat email bisa dikirimi undangan .ics dari detail acara.`
-                          : 'Belum ada alamat email yang valid.',
-                        names > 0 ? `${names} nama tanpa email hanya tersimpan sebagai catatan.` : '',
-                        'Tanggalan tidak mengirim email sendiri — kamu yang menekan Kirim di aplikasi email.',
-                      ]
-                        .filter(Boolean)
-                        .join(' ');
-                    })()}
-                  </p>
+                  {invitees.length > 0 && (
+                    <div className="t-invite-chips" role="list" aria-label="Daftar peserta">
+                      {invitees.map((person) => (
+                        <span key={person} className="t-invite-chip" role="listitem">
+                          <span className="t-invite-chiptext">{person}</span>
+                          <button
+                            type="button"
+                            aria-label={`Hapus peserta ${person}`}
+                            onClick={() => {
+                              triggerHaptic('tick', hapticsEnabled);
+                              setInvitees((prev) => prev.filter((p) => p !== person));
+                            }}
+                          >
+                            <X size={12} aria-hidden="true" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {recentInvitees.filter(
+                    (r) => !invitees.some((p) => p.toLowerCase() === r.toLowerCase())
+                  ).length > 0 && (
+                    <div className="t-invite-recent">
+                      {recentInvitees
+                        .filter((r) => !invitees.some((p) => p.toLowerCase() === r.toLowerCase()))
+                        .slice(0, 5)
+                        .map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            className="t-reminder-chip"
+                            onClick={() => {
+                              triggerHaptic('tick', hapticsEnabled);
+                              addInviteeToken(r);
+                            }}
+                          >
+                            + {r}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+
+                  {invitees.length > 0 && (
+                    <p className="t-editor-hint">
+                      {(() => {
+                        const emails = invitees.filter(isEmailAddress);
+                        const names = invitees.length - emails.length;
+                        return [
+                          emails.length > 0
+                            ? `${emails.length} email siap dikirimi undangan .ics.`
+                            : 'Belum ada alamat email valid.',
+                          names > 0 ? `${names} nama disimpan sebagai catatan.` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ');
+                      })()}
+                    </p>
+                  )}
                 </div>
-              )}
+              </div>
 
               <div className="t-editor-row">
                 <span className="t-editor-icon" aria-hidden="true">

@@ -3,6 +3,7 @@ import { WEEKDAY_FULL, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
 import { formatDateKey, type HolidayItem } from '../data/holidays';
 import type { DaySummary } from '../lib/calendarMath';
 import { calendarMeta, eventColor, type CalendarEvent } from '../lib/events';
+import { StickerIcon } from './StickerPicker';
 
 interface MonthAgendaProps {
   selectedDate: Date;
@@ -116,9 +117,19 @@ const MonthAgendaInner: React.FC<MonthAgendaProps> = ({
                     {timeLabel}
                     {ev.repeat !== 'none' ? ' · berulang' : ''}
                   </small>
-                  <b>
-                    {ev.emoji ? `${ev.emoji} ` : ''}
-                    {ev.title}
+                  <b className="t-tl-card-title">
+                    {ev.stickerId && (
+                      <StickerIcon
+                        stickerId={ev.stickerId}
+                        size={16}
+                        badge={false}
+                        monoColor="#FFFFFF"
+                      />
+                    )}
+                    <span>
+                      {ev.emoji ? `${ev.emoji} ` : ''}
+                      {ev.title}
+                    </span>
                   </b>
                   {sub && <span>{sub}</span>}
                 </button>

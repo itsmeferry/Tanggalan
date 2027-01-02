@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Bell,
   Download,
+  ExternalLink,
   Eye,
   Mail,
   MapPin,
@@ -9,22 +10,32 @@ import {
   Paperclip,
   Pencil,
   Repeat,
+  Share2,
   Trash2,
   UserPlus,
   Video,
   X,
 } from 'lucide-react';
 import {
+  buildShareInviteText,
   calendarMeta,
+  detectMeetingProvider,
   handOffInvite,
   inviteeEmails,
   isRecurringEvent,
+  meetingProviderLabel,
+  normalizeMeetingUrl,
   repeatLabel,
   type CalendarEvent,
   type EventAttachment,
 } from '../lib/events';
-import { downloadAttachment, hasAttachmentBlob, openAttachment } from '../lib/attachments';
+import {
+  downloadAttachmentSafe,
+  hasAttachmentBlob,
+  openAttachmentSafe,
+} from '../lib/attachments';
 import { eventReminders, reminderLabel } from '../lib/notifications';
+import { StickerIcon } from './StickerPicker';
 
 export interface EventDetailBodyProps {
   ev: CalendarEvent;
@@ -122,8 +133,44 @@ export const EventDetailBody: React.FC<EventDetailBodyProps> = ({
   };
 
   const handleAttachmentAction = async (att: EventAttachment, mode: 'open' | 'download') => {
-    const ok = mode === 'open' ? await openAttachment(att) : await downloadAttachment(att);
-    if (!ok) onToast('Berkas tidak tersimpan lokal');
+    const res =
+      mode === 'open' ? await openAttachmentSafe(att) : await downloadAttachmentSafe(att);
+    if (!res.ok) onToast(res.message ?? 'Berkas tidak tersimpan lokal');
+  };
+
+  const safeConferenceUrl = ev.conferenceUrl ? normalizeMeetingUrl(ev.conferenceUrl) : null;
+  const meetingLabel = meetingProviderLabel(detectMeetingProvider(safeConferenceUrl ?? ev.conferenceUrl));
+
+  const handleJoinMeeting = () => {
+    if (!safeConferenceUrl) {
+      onToast('Tautan rapat tidak valid');
+      return;
+    }
+    const win = window.open(safeConferenceUrl, '_blank', 'noopener,noreferrer');
+    if (!win) {
+      onToast('Gagal membuka tautan rapat');
+    }
+  };
+
+  const handleShareInvite = async () => {
+    const text = buildShareInviteText(ev, occurrenceDateKey);
+    const nav = navigator as Navigator & {
+      share?: (data: ShareData) => Promise<void>;
+    };
+    if (typeof nav.share === 'function') {
+      try {
+        await nav.share({ title: ev.title, text });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      onToast('Teks undangan disalin');
+    } catch {
+      onToast('Gagal menyalin undangan');
+    }
   };
 
   const doDelete = (occurrenceOnly: boolean) => {
@@ -139,9 +186,19 @@ export const EventDetailBody: React.FC<EventDetailBodyProps> = ({
           <span className="t-detail-icon" aria-hidden="true">
             {row.icon}
           </span>
-          <span className="min-w-0">
+          <span className="min-w-0 flex-1">
             <small>{row.label}</small>
             <b>{row.value}</b>
+            {row.label === 'Konferensi video' && safeConferenceUrl && (
+              <button
+                type="button"
+                className="t-option-pill is-active-tonal t-detail-joinbtn"
+                onClick={handleJoinMeeting}
+              >
+                <ExternalLink size={14} aria-hidden="true" />
+                Gabung Rapat · {meetingLabel}
+              </button>
+            )}
           </span>
         </div>
       ))}
@@ -265,23 +322,33 @@ export const EventDetailBody: React.FC<EventDetailBodyProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex gap-2" style={{ marginTop: 10 }}>
+        <div className="flex flex-col gap-2" style={{ marginTop: 10 }}>
           <button
             type="button"
-            className="t-option-pill is-active flex-1"
+            className="t-option-pill is-active-tonal"
             style={{ fontSize: '0.82rem' }}
-            onClick={() => onEdit(ev, occurrenceDateKey)}
+            onClick={() => void handleShareInvite()}
           >
-            <Pencil size={14} /> Ubah acara
+            <Share2 size={14} aria-hidden="true" /> Bagikan Undangan
           </button>
-          <button
-            type="button"
-            className="t-option-pill flex-1"
-            style={{ fontSize: '0.82rem' }}
-            onClick={() => setConfirmDelete(true)}
-          >
-            <Trash2 size={14} /> Hapus
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="t-option-pill is-active flex-1"
+              style={{ fontSize: '0.82rem' }}
+              onClick={() => onEdit(ev, occurrenceDateKey)}
+            >
+              <Pencil size={14} /> Ubah acara
+            </button>
+            <button
+              type="button"
+              className="t-option-pill flex-1"
+              style={{ fontSize: '0.82rem' }}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 size={14} /> Hapus
+            </button>
+          </div>
         </div>
       )}
 
@@ -348,9 +415,14 @@ export const EventDetailSheet: React.FC<EventDetailSheetProps> = ({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="t-detail-when">{whenLabel}</p>
-              <h3>
-                {ev.emoji ? `${ev.emoji} ` : ''}
-                {ev.title}
+              <h3 className="t-detail-title-row">
+                {ev.stickerId && (
+                  <StickerIcon stickerId={ev.stickerId} size={24} badge={false} monoColor="#FFFFFF" />
+                )}
+                <span>
+                  {ev.emoji ? `${ev.emoji} ` : ''}
+                  {ev.title}
+                </span>
               </h3>
               <span className="t-detail-chip">{meta.label}</span>
               {repeatLabel(ev) && <span className="t-detail-chip">{repeatLabel(ev)}</span>}

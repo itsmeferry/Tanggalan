@@ -126,31 +126,86 @@ export async function copyAttachmentBlob(fromId: string, toId: string): Promise<
   return true;
 }
 
+export interface AttachmentActionResult {
+  ok: boolean;
+  reason?: 'missing' | 'blocked' | 'error';
+  message?: string;
+}
+
+/**
+ * Buka isi berkas dengan penanganan error aman agar tidak ada kegagalan senyap.
+ */
+export async function openAttachmentSafe(att: EventAttachment): Promise<AttachmentActionResult> {
+  try {
+    const stored = await getStoredAttachment(att.id);
+    if (!stored) {
+      return {
+        ok: false,
+        reason: 'missing',
+        message: `Isi "${att.name}" tidak tersimpan di perangkat ini (hanya nama berkasnya).`,
+      };
+    }
+    const url = URL.createObjectURL(stored.blob);
+    const opened = window.open(url, '_blank', 'noopener');
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    if (!opened) {
+      return {
+        ok: false,
+        reason: 'blocked',
+        message: `Penampil "${att.name}" diblokir. Gunakan tombol Unduh.`,
+      };
+    }
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      reason: 'error',
+      message: `Gagal membuka lampiran "${att.name}". Coba unduh ulang.`,
+    };
+  }
+}
+
+/**
+ * Unduh isi berkas dengan penanganan error aman agar tidak ada kegagalan senyap.
+ */
+export async function downloadAttachmentSafe(att: EventAttachment): Promise<AttachmentActionResult> {
+  try {
+    const stored = await getStoredAttachment(att.id);
+    if (!stored) {
+      return {
+        ok: false,
+        reason: 'missing',
+        message: `Isi "${att.name}" tidak tersimpan di perangkat ini (hanya nama berkasnya).`,
+      };
+    }
+    const url = URL.createObjectURL(stored.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = att.name || stored.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      reason: 'error',
+      message: `Gagal mengunduh lampiran "${att.name}".`,
+    };
+  }
+}
+
 /**
  * Buka isi berkas di tab/aplikasi penampil. Mengembalikan false bila isi
  * tidak tersimpan di perangkat ini atau jendela diblokir, supaya pemanggil
  * bisa menawarkan unduh sebagai gantinya.
  */
 export async function openAttachment(att: EventAttachment): Promise<boolean> {
-  const stored = await getStoredAttachment(att.id);
-  if (!stored) return false;
-  const url = URL.createObjectURL(stored.blob);
-  const opened = window.open(url, '_blank', 'noopener');
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return opened !== null;
+  return (await openAttachmentSafe(att)).ok;
 }
 
 /** Unduh isi berkas dengan nama aslinya. False bila isi tidak ada di perangkat. */
 export async function downloadAttachment(att: EventAttachment): Promise<boolean> {
-  const stored = await getStoredAttachment(att.id);
-  if (!stored) return false;
-  const url = URL.createObjectURL(stored.blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = att.name || stored.name;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return true;
+  return (await downloadAttachmentSafe(att)).ok;
 }

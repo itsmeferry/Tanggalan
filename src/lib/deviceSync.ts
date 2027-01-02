@@ -738,13 +738,14 @@ export async function requestDeviceSyncPermission(): Promise<DeviceSyncPermissio
   }
 }
 
-export async function openDeviceSyncAppSettings(): Promise<void> {
+export async function openDeviceSyncAppSettings(): Promise<boolean> {
   const plugin = getNativeCalendarPlugin();
-  if (!plugin) return;
+  if (!plugin) return false;
   try {
     await plugin.openAppSettings();
+    return true;
   } catch {
-    // Pengaturan tidak terbuka: status di layar tetap menjelaskan langkahnya.
+    return false;
   }
 }
 

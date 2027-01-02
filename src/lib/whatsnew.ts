@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.2.1-beta',
+    items: [
+      'Tempel & Isi Otomatis jadwal dari teks bebas (Indonesia & Inggris) tanpa izin baca notifikasi.',
+      '24 stiker vektor ringan (4 kategori) yang tampil halus di tanggal, mode melar, agenda, dan detail acara.',
+      'Tautan rapat kustom: Google Meet, Zoom, Jitsi otomatis, atau tautan HTTPS lain dengan tombol Gabung Rapat.',
+      'Undangan peserta berbasis chip dinamis, dukungan Contact Picker, riwayat peserta, dan tombol Bagikan Undangan.',
+      'Pesan gagal yang lebih jelas saat izin kalender ditolak atau lampiran tidak tersedia di perangkat.',
+    ],
+  },
+  {
     version: '0.2.0-beta',
     items: [
       'Mode melar kalender kini langsung mengikuti jari 1:1 sejak sentuhan pertama tanpa loncat dan tanpa overlap tanggal.',

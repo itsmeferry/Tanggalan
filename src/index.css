@@ -6298,3 +6298,286 @@ html.dark[data-mode="dark"] .t-about-whatsnew {
     transition: none !important;
   }
 }
+
+/* ---------- Sesi #15: Smart Parse, Sticker Library, Custom Meetings & Invite Chips ---------- */
+.t-smart-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 8px;
+  flex-wrap: wrap;
+}
+.t-smart-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 9999px;
+  padding: 7px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-primary-ink, var(--t-primary));
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+.t-smart-pill:active {
+  transform: scale(0.96);
+}
+.t-smart-pill.is-active {
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink, var(--t-primary));
+}
+.t-smart-pastebox {
+  margin: 0 2px 8px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background-color: var(--t-surface-tonal);
+}
+.t-smart-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 8px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 16px;
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink, var(--t-primary));
+  font-size: 0.76rem;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.t-smart-icon {
+  flex-shrink: 0;
+}
+.t-smart-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-smart-apply {
+  border: none;
+  border-radius: 9999px;
+  padding: 5px 11px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  background-color: var(--t-primary);
+  color: #FFFFFF;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.t-smart-dismiss {
+  border: none;
+  background: transparent;
+  color: inherit;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.t-quick-smart {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--t-primary-ink, var(--t-primary));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Lightweight SVG Sticker Badge & Picker (TGL-009) */
+.t-sticker-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.t-cell-sticker-mini {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  pointer-events: none;
+  line-height: 0;
+}
+.t-cell-pill-sticker {
+  display: inline-block;
+  vertical-align: -1px;
+  margin-right: 2px;
+}
+.t-tl-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.t-detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.t-sticker-picker {
+  margin: 4px 0 10px;
+  padding: 10px;
+  border-radius: 18px;
+  background-color: var(--t-surface-tonal);
+  box-shadow: var(--t-shadow-card, 0 2px 10px rgba(0, 0, 0, 0.06));
+}
+.t-sticker-cats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 10px;
+}
+.t-sticker-cats::-webkit-scrollbar {
+  display: none;
+}
+.t-sticker-cat {
+  border: none;
+  border-radius: 9999px;
+  padding: 5px 11px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.t-sticker-cat.is-active {
+  background-color: var(--t-primary);
+  color: #FFFFFF;
+}
+.t-sticker-cat.is-clear {
+  background-color: rgba(220, 38, 38, 0.14);
+  color: #DC2626;
+}
+.t-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.t-sticker-item {
+  border: none;
+  border-radius: 14px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+.t-sticker-item:active {
+  transform: scale(0.95);
+}
+.t-sticker-item.is-active {
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink, var(--t-primary));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
+/* Custom Meeting Provider Pills & Dynamic Attendee Chips (TGL-008) */
+.t-editor-row.is-meeting-row,
+.t-editor-row.is-invite-row {
+  align-items: flex-start;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.t-meeting-block,
+.t-invite-block {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.t-meeting-pills,
+.t-invite-chips,
+.t-invite-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.t-meeting-inputwrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface-muted);
+}
+.t-invite-inputrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.t-invite-addbtn {
+  border: none;
+  border-radius: 9999px;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink, var(--t-primary));
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.t-invite-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 5px 8px 5px 10px;
+  border-radius: 9999px;
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink, var(--t-primary));
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.t-invite-chiptext {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-invite-chip button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+.t-detail-joinbtn {
+  margin-top: 8px;
+  font-size: 0.78rem;
+  padding: 7px 13px;
+}
+html.dark[data-mode="dark"] .t-sticker-item.is-active,
+html.dark[data-mode="dark"] .t-smart-preview,
+html.dark[data-mode="dark"] .t-invite-chip {
+  color: var(--t-primary-ink);
+}
+

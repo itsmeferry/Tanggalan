@@ -121,10 +121,12 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
           });
         }
       } catch {
-        setErrorLabel('Gagal membaca daftar kalender perangkat. Coba lagi.');
+        const msg = 'Gagal membaca daftar kalender perangkat. Coba lagi.';
+        setErrorLabel(msg);
+        onToast(msg);
       }
     },
-    [persist]
+    [persist, onToast]
   );
 
   useEffect(() => {
@@ -154,6 +156,7 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
       setErrorLabel(
         'Izin kalender ditolak. Tanggalan tetap jalan offline penuh; sinkron perangkat mati sampai izin diberikan di pengaturan Android.'
       );
+      onToast('Izin kalender ditolak');
     }
   };
 
@@ -209,10 +212,11 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
         setErrorLabel(
           'Izin kalender belum diberikan, sinkron tidak dijalankan. Beri izin dulu, lalu coba lagi.'
         );
+        onToast('Izin kalender belum diberikan');
       } else {
-        setErrorLabel(
-          err instanceof Error ? err.message : 'Sinkron gagal. Coba lagi.'
-        );
+        const msg = err instanceof Error ? err.message : 'Sinkron gagal. Coba lagi.';
+        setErrorLabel(msg);
+        onToast(msg);
       }
       setPhaseLabel(null);
     } finally {
@@ -324,7 +328,11 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
               <button
                 type="button"
                 className="t-sync-btn is-ghost"
-                onClick={() => void openDeviceSyncAppSettings()}
+                onClick={() =>
+                  void openDeviceSyncAppSettings().then((ok) => {
+                    if (!ok) onToast('Gagal membuka pengaturan aplikasi');
+                  })
+                }
               >
                 <ShieldAlert size={18} aria-hidden="true" />
                 Buka pengaturan aplikasi

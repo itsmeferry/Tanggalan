@@ -197,15 +197,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.2.0-beta');
+  assert.equal(pkg.version, '0.2.1-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.2.0-beta"'));
-  assert.ok(gradle.includes('versionCode = 23'));
+  assert.ok(gradle.includes('versionName = "0.2.1-beta"'));
+  assert.ok(gradle.includes('versionCode = 24'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.0-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.1-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -1195,4 +1195,117 @@ test('Sesi 10: 12 bahasa terbagi 2 grup & pemetaan wilayah libur otomatis', () =
     assert.ok(UI_TEXT[opt.code].settingsTitle.length > 0);
   }
 });
+
+import { smartParseEventText } from '../src/lib/smartParse';
+import { getStickerById, STICKER_CATEGORIES, STICKERS } from '../src/data/stickers';
+import {
+  buildShareInviteText,
+  detectMeetingProvider,
+  normalizeMeetingUrl,
+} from '../src/lib/events';
+
+test('Sesi 15: smartParseEventText mengekstrak jadwal Indonesia & Inggris (8 skenario)', () => {
+  // Base: Jumat, 1 Januari 2027
+  const base = new Date(2027, 0, 1);
+
+  // 1. Indonesia relatif + jam titik + lokasi
+  const s1 = smartParseEventText('Rapat RT besok jam 19.30 di balai warga', base);
+  assert.ok(s1 && s1.hasSignal);
+  assert.equal(s1.title, 'Rapat RT');
+  assert.equal(s1.date, '2027-01-02');
+  assert.equal(s1.time, '19:30');
+  assert.equal(s1.location, 'balai warga');
+
+  // 2. Rentang jam + lusa + lokasi
+  const s2 = smartParseEventText('Workshop Desain lusa 14:00-15:30 di ruang kreativitas', base);
+  assert.ok(s2 && s2.hasSignal);
+  assert.equal(s2.title, 'Workshop Desain');
+  assert.equal(s2.date, '2027-01-03');
+  assert.equal(s2.time, '14:00');
+  assert.equal(s2.endTime, '15:30');
+  assert.equal(s2.location, 'ruang kreativitas');
+
+  // 3. Pukul malam (meridiem Indonesia) + hari ini
+  const s3 = smartParseEventText('Pengajian hari ini pukul 7 malam di musholla', base);
+  assert.ok(s3 && s3.hasSignal);
+  assert.equal(s3.title, 'Pengajian');
+  assert.equal(s3.date, '2027-01-01');
+  assert.equal(s3.time, '19:00');
+  assert.equal(s3.location, 'musholla');
+
+  // 4. Nama hari bahasa Indonesia (Senin dari Jumat 1 Jan -> 4 Jan 2027)
+  const s4 = smartParseEventText('Evaluasi Tim Senin jam 9', base);
+  assert.ok(s4 && s4.hasSignal);
+  assert.equal(s4.title, 'Evaluasi Tim');
+  assert.equal(s4.date, '2027-01-04');
+  assert.equal(s4.time, '09:00');
+
+  // 5. Format tanggal DD Mon + jam
+  const s5 = smartParseEventText('Kontrol Dokter 12 Jan 09.30 di RSUD', base);
+  assert.ok(s5 && s5.hasSignal);
+  assert.equal(s5.title, 'Kontrol Dokter');
+  assert.equal(s5.date, '2027-01-12');
+  assert.equal(s5.time, '09:30');
+  assert.equal(s5.location, 'RSUD');
+
+  // 6. Format DD/MM/YYYY
+  const s6 = smartParseEventText('Bayar listrik 20/01/2027', base);
+  assert.ok(s6 && s6.hasSignal);
+  assert.equal(s6.title, 'Bayar listrik');
+  assert.equal(s6.date, '2027-01-20');
+
+  // 7. Bahasa Inggris tomorrow + pm range
+  const s7 = smartParseEventText('Sprint Sync tomorrow 2pm-3pm @ Zoom Room', base);
+  assert.ok(s7 && s7.hasSignal);
+  assert.equal(s7.title, 'Sprint Sync');
+  assert.equal(s7.date, '2027-01-02');
+  assert.equal(s7.time, '14:00');
+  assert.equal(s7.endTime, '15:00');
+  assert.equal(s7.location, 'Zoom Room');
+
+  // 8. Bahasa Inggris nama hari + at 8 am
+  const s8 = smartParseEventText('Coffee Catchup Saturday at 8 am', base);
+  assert.ok(s8 && s8.hasSignal);
+  assert.equal(s8.title, 'Coffee Catchup');
+  assert.equal(s8.date, '2027-01-02');
+  assert.equal(s8.time, '08:00');
+
+  // Teks polos tanpa tanggal/jam/lokasi -> hasSignal false
+  const plain = smartParseEventText('Beli buah segar', base);
+  assert.ok(plain && plain.hasSignal === false);
+});
+
+test('Sesi 15: pustaka 24 stiker vektor SVG ringan & tautan rapat kustom HTTPS', () => {
+  assert.ok(STICKERS.length >= 20 && STICKERS.length <= 24);
+  assert.equal(STICKER_CATEGORIES.length, 4);
+  const uniqueIds = new Set(STICKERS.map((s) => s.id));
+  assert.equal(uniqueIds.size, STICKERS.length);
+  assert.ok(getStickerById('meeting'));
+  assert.equal(getStickerById('non-existent'), undefined);
+
+  assert.equal(normalizeMeetingUrl('meet.google.com/abc-defg-hij'), 'https://meet.google.com/abc-defg-hij');
+  assert.equal(normalizeMeetingUrl('https://zoom.us/j/123456789'), 'https://zoom.us/j/123456789');
+  assert.equal(normalizeMeetingUrl('http://insecure.example.com'), null);
+  assert.equal(normalizeMeetingUrl('javascript:alert(1)'), null);
+  assert.equal(detectMeetingProvider('https://meet.google.com/abc'), 'meet');
+  assert.equal(detectMeetingProvider('https://zoom.us/j/123'), 'zoom');
+  assert.equal(detectMeetingProvider('https://meet.jit.si/tanggalan-x'), 'jitsi');
+  assert.equal(detectMeetingProvider('https://teams.microsoft.com/l/meetup'), 'other');
+
+  const text = buildShareInviteText({
+    id: 'm1',
+    title: 'Rapat Produk',
+    date: '2027-01-05',
+    time: '10:00',
+    endTime: '11:00',
+    category: 'work',
+    repeat: 'none',
+    location: 'Kantor Pusat',
+    conferenceUrl: 'https://meet.google.com/abc-defg-hij',
+  });
+  assert.ok(text.includes('Rapat Produk'));
+  assert.ok(text.includes('Kantor Pusat'));
+  assert.ok(text.includes('Google Meet: https://meet.google.com/abc-defg-hij'));
+});
+
 
