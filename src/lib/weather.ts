@@ -296,3 +296,44 @@ export async function fetchWeather(place: WeatherPlace): Promise<WeatherCache> {
   saveWeatherCache(cache);
   return cache;
 }
+
+export function buildGpsWeatherPlace(latitude: number, longitude: number, lang: string): WeatherPlace {
+  return {
+    name: lang === 'en' ? 'Local weather' : 'Cuaca sekitar',
+    latitude: Number(latitude.toFixed(3)),
+    longitude: Number(longitude.toFixed(3)),
+    timezone: 'auto',
+  };
+}
+
+/**
+ * TGL-046: Friendly one-shot device geolocation lookup for automatic local weather.
+ * Returns null cleanly if denied, unavailable, or timed out (never throws).
+ */
+export function resolveGpsWeatherPlace(lang: string, timeoutMs = 9000): Promise<WeatherPlace | null> {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (place: WeatherPlace | null) => {
+      if (!settled) {
+        settled = true;
+        resolve(place);
+      }
+    };
+    const timer = window.setTimeout(() => finish(null), timeoutMs + 500);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        window.clearTimeout(timer);
+        finish(buildGpsWeatherPlace(pos.coords.latitude, pos.coords.longitude, lang));
+      },
+      () => {
+        window.clearTimeout(timer);
+        finish(null);
+      },
+      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 30 * 60 * 1000 }
+    );
+  });
+}
+

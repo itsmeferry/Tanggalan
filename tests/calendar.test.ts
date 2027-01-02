@@ -197,18 +197,24 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.1.6-beta');
+  assert.equal(pkg.version, '0.1.7-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.1.6-beta"'));
-  assert.ok(gradle.includes('versionCode = 18'));
+  assert.ok(gradle.includes('versionName = "0.1.7-beta"'));
+  assert.ok(gradle.includes('versionCode = 19'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.6-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.7-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
+  // Ensure Sesi 10 manual holiday/city UI removals stay removed
+  assert.ok(!settingsSrc.includes('Nama kota, mis. Malang'));
+  assert.ok(!settingsSrc.includes('Cari kota'));
+  const workflowSrc = fs.readFileSync(path.resolve('.github/workflows/build-apk.yml'), 'utf8');
+  assert.ok(workflowSrc.includes('android.permission.ACCESS_COARSE_LOCATION'));
+  assert.ok(workflowSrc.includes('android.permission.ACCESS_FINE_LOCATION'));
 
   // Verify Tanggalan Android adaptive, monochrome, splash, widgets, palette & 31 daily icons are present
   for (const rel of [
@@ -1085,3 +1091,25 @@ test('Hijriah tiga metode: Kemenag default, NU ikhbar, Umm al-Qura', () => {
   const ramadanNu = getDaySummary(new Date(2027, 1, 8), 'nu');
   assert.equal(ramadanNu.hijri.isEstimate, true);
 });
+
+import {
+  LANGUAGE_GROUP_PRIMARY,
+  LANGUAGE_GROUP_REGIONAL,
+  LANGUAGE_OPTIONS,
+  UI_TEXT,
+  getHolidayRegionForLang,
+} from '../src/data/i18n';
+
+test('Sesi 10: 12 bahasa terbagi 2 grup & pemetaan wilayah libur otomatis', () => {
+  assert.equal(LANGUAGE_OPTIONS.length, 12);
+  assert.equal(LANGUAGE_GROUP_PRIMARY.length, 3);
+  assert.equal(LANGUAGE_GROUP_REGIONAL.length, 9);
+  assert.equal(getHolidayRegionForLang('ms'), 'MY');
+  assert.equal(getHolidayRegionForLang('en'), 'SG');
+  assert.equal(getHolidayRegionForLang('id'), 'ID');
+  for (const opt of LANGUAGE_GROUP_REGIONAL) {
+    assert.equal(getHolidayRegionForLang(opt.code), 'ID', `${opt.code} must map to ID`);
+    assert.ok(UI_TEXT[opt.code].settingsTitle.length > 0);
+  }
+});
+

@@ -19,7 +19,7 @@ import { BottomQuickBar } from './components/BottomQuickBar';
 import { SearchModal } from './components/SearchModal';
 import { SettingsView, type SplitRatio, type ThemeMode, type WeekStart } from './components/SettingsView';
 import { WeatherCard } from './components/WeatherCard';
-import { clearWeatherCache, type WeatherPlace } from './lib/weather';
+import { resolveGpsWeatherPlace, type WeatherPlace } from './lib/weather';
 import {
   initSqliteStore,
   saveSqliteSnapshot,
@@ -34,7 +34,15 @@ import {
   getHolidaysForYear,
   type HolidayRegion,
 } from './data/holidays';
-import { MONTH_NAMES, UI_TEXT, WEEKDAY_FULL, type LangCode } from './data/i18n';
+import {
+  LANGUAGE_OPTIONS,
+  MONTH_NAMES,
+  UI_TEXT,
+  WEEKDAY_FULL,
+  getHolidayRegionForLang,
+  isValidLangCode,
+  type LangCode,
+} from './data/i18n';
 import {
   buildCssVariables,
   getActivePalette,
@@ -193,16 +201,20 @@ function loadPrefs(): SavedPrefs {
           ? 'dark'
           : 'light';
     const weekStart: WeekStart = parsed.weekStart === 'sun' ? 'sun' : 'mon';
+    const safeLang: LangCode = isValidLangCode(parsed.lang) ? parsed.lang : DEFAULT_PREFS.lang;
+    const autoRegion = getHolidayRegionForLang(safeLang);
     const mergedLayers = { ...DEFAULT_PREFS.layers, ...(parsed.layers ?? {}) };
     return {
       ...DEFAULT_PREFS,
       ...parsed,
+      lang: safeLang,
+      region: autoRegion,
       themeMode,
       weekStart,
       showIslamicNotes: parsed.showIslamicNotes !== false,
       weatherPlace,
       hijriMethod: normalizeHijriMethod(parsed.hijriMethod),
-      weatherEnabled: parsed.weatherEnabled === true,
+      weatherEnabled: parsed.weatherEnabled !== false,
       layers: {
         ...mergedLayers,
         showHijri: mergedLayers.showHijri ?? mergedLayers.showHijriPasaran,
@@ -489,6 +501,43 @@ export default function App() {
       cleanupAttachmentBlobs(prev, kept);
       return kept.length === prev.length ? prev : kept;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // TGL-046: Minta izin lokasi ramah sekali saat pertama kali dipakai untuk cuaca GPS otomatis.
+  // Bila ditolak atau tidak tersedia, kartu cuaca disembunyikan diam-diam tanpa error.
+  useEffect(() => {
+    let active = true;
+    const GPS_ASKED_KEY = 'tanggalan_gps_asked_v1';
+    let alreadyAsked = false;
+    try {
+      alreadyAsked = window.localStorage.getItem(GPS_ASKED_KEY) === '1';
+    } catch {
+      alreadyAsked = false;
+    }
+    if (alreadyAsked && !prefs.weatherPlace) return;
+    if (prefs.weatherPlace && !alreadyAsked) {
+      try {
+        window.localStorage.setItem(GPS_ASKED_KEY, '1');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    void resolveGpsWeatherPlace(prefs.lang).then((place) => {
+      if (!active) return;
+      try {
+        window.localStorage.setItem(GPS_ASKED_KEY, '1');
+      } catch {
+        // ignore
+      }
+      if (place) {
+        setPrefs((p) => ({ ...p, weatherEnabled: true, weatherPlace: place }));
+      }
+    });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1564,18 +1613,10 @@ export default function App() {
               );
             }}
             onChangeLang={(lang) => {
-              setPrefs((p) => ({ ...p, lang }));
-              showToast(
-                lang === 'jv'
-                  ? 'Basa Jawa aktif'
-                  : lang === 'id'
-                  ? 'Bahasa Indonesia aktif'
-                  : 'English active'
-              );
-            }}
-            onChangeRegion={(region) => {
-              setPrefs((p) => ({ ...p, region }));
-              showToast(`Wilayah libur: ${region}`);
+              const autoRegion = getHolidayRegionForLang(lang);
+              const opt = LANGUAGE_OPTIONS.find((o) => o.code === lang);
+              setPrefs((p) => ({ ...p, lang, region: autoRegion }));
+              showToast(`${opt?.label ?? lang.toUpperCase()} · ${UI_TEXT[lang].langActive}`);
             }}
             onSelectPalette={(code) => {
               const pInfo = getPaletteByCode(code);
@@ -1647,16 +1688,6 @@ export default function App() {
               void runAutoUpdate(setUpdateStatus);
             }}
             onToast={showToast}
-            weatherEnabled={prefs.weatherEnabled}
-            weatherPlace={prefs.weatherPlace}
-            onToggleWeather={() => {
-              setPrefs((p) => ({ ...p, weatherEnabled: !p.weatherEnabled }));
-              showToast(prefs.weatherEnabled ? 'Cuaca dimatikan' : 'Cuaca dinyalakan — pilih kota');
-            }}
-            onSelectWeatherPlace={(weatherPlace) => {
-              if (!weatherPlace) clearWeatherCache();
-              setPrefs((p) => ({ ...p, weatherPlace }));
-            }}
             storageStatus={storageStatus}
           />
         )}

@@ -5,6 +5,7 @@ import {
   type GlobalThemeId,
   type PaletteDefinition,
 } from '../data/palettes';
+import { UI_TEXT, type LangCode } from '../data/i18n';
 import { triggerHaptic } from '../lib/haptics';
 
 interface DynamicSquircleProps {
@@ -54,6 +55,7 @@ export const DynamicSquircle: React.FC<DynamicSquircleProps> = ({
 };
 
 interface ThemesAndIconsViewProps {
+  lang?: LangCode;
   globalTheme: GlobalThemeId;
   activePalette: PaletteDefinition;
   selectedIconCode: string | null;
@@ -67,6 +69,7 @@ interface ThemesAndIconsViewProps {
  * separate theme & 14-icon download studio blocks.
  */
 export const ThemesAndIconsView: React.FC<ThemesAndIconsViewProps> = ({
+  lang = 'id',
   globalTheme,
   activePalette,
   selectedIconCode,
@@ -74,6 +77,7 @@ export const ThemesAndIconsView: React.FC<ThemesAndIconsViewProps> = ({
   onSelectPalette,
   onToggleNusantaraAuto,
 }) => {
+  const t = UI_TEXT[lang];
   const isAutoMonthly = globalTheme === 'nusantara' && selectedIconCode === null;
   const previewPalette = selectedIconCode
     ? getPaletteByCode(selectedIconCode)
@@ -81,19 +85,19 @@ export const ThemesAndIconsView: React.FC<ThemesAndIconsViewProps> = ({
   const todayNum = new Date().getDate();
 
   return (
-    <section className="t-set-section" aria-label="Tema dan Ikon Launcher">
-      <h2 className="t-set-section-label">Tema &amp; Ikon Launcher</h2>
+    <section className="t-set-section" aria-label={t.secTheme}>
+      <h2 className="t-set-section-label">{t.secTheme}</h2>
       <div className="t-set-group t-theme-hero">
         <div className="t-theme-hero-top">
           <DynamicSquircle palette={previewPalette} dayNumber={todayNum} size="hero" />
           <div className="t-theme-hero-meta">
             <div className="t-theme-hero-name">{previewPalette.name}</div>
             <p className="t-theme-hero-sub">
-              {previewPalette.region} · Ikon otomatis ikut tema &amp; tanggal hari ini.
+              {previewPalette.region} · {t.themeHeroNote}
             </p>
             <span className="t-sync-badge">
               <span className="t-sync-badge-dot" aria-hidden="true" />
-              Sinkron otomatis
+              {t.syncAuto}
             </span>
           </div>
         </div>
@@ -101,16 +105,14 @@ export const ThemesAndIconsView: React.FC<ThemesAndIconsViewProps> = ({
         <div className="t-set-row t-theme-auto-row">
           <div className="t-set-row-main">
             <div className="t-set-row-text">
-              <span className="t-set-row-title">Mode Nusantara (Auto Bulanan)</span>
-              <span className="t-set-row-sub">
-                Otomatis berganti palet daerah tiap bulan (01–12)
-              </span>
+              <span className="t-set-row-title">{t.nusantaraAuto}</span>
+              <span className="t-set-row-sub">{t.nusantaraAutoDesc}</span>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={isAutoMonthly}
-              aria-label="Mode Nusantara Auto Bulanan"
+              aria-label={t.nusantaraAuto}
               className={`t-switch${isAutoMonthly ? ' is-on' : ''}`}
               onClick={() => {
                 triggerHaptic('confirm', hapticsEnabled);
@@ -122,7 +124,7 @@ export const ThemesAndIconsView: React.FC<ThemesAndIconsViewProps> = ({
           </div>
         </div>
 
-        <div className="t-palette-grid" role="group" aria-label="Pilih palet warna global">
+        <div className="t-palette-grid" role="group" aria-label={t.secTheme}>
           {PALETTES.map((p) => {
             const isActive = previewPalette.code === p.code;
             return (

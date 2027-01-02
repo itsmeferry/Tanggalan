@@ -2,6 +2,20 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.7-beta] - 2027-01-02
+
+- **`versionName`:** `0.1.7-beta` | **`versionCode`:** `19` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Kartu Visual `Mode Layar` (`TGL-043`)**: Mengubah pemilih mode tampilan menjadi 3 kartu mini-kalender sejajar (`Terang`, `Gelap`, `Sistem` diagonal) tanpa border dan tanpa checklist.
+- **Sub-halaman `Bahasa` 12 Bahasa (`TGL-044`)**: Menambahkan 2 grup kartu bahasa (`Indonesia & Internasional`: `ID`, `EN`, `MS`; `Bahasa Daerah Nusantara`: `JV`, `SU`, `MA`, `MI`, `BJ`, `BA`, `BT`, `SA`, `BU`) dengan badge kode bulat, pill `Aktif`, serta pembaruan teks global langsung.
+- **Pratinjau Hidup `Rasio Layar Lebar` (`TGL-047`)**: Memperluas dukungan split-screen landscape/tablet (`50:50`, `70:30`, `90:10`) dan menambahkan diagram mini interaktif (`Kalender` | `Agenda`) di Setelan.
+
+### Changed
+- **Wilayah Hari Libur Otomatis (`TGL-045`)**: Menghapus pilihan manual wilayah libur; otomatis mengikuti bahasa aktif (`ID` & bahasa daerah → Indonesia SKB 3 Menteri, `MS` → Malaysia, `EN` → Singapore/International) dengan baris info read-only di opsi lanjutan.
+- **Cuaca Lokal Otomatis GPS (`TGL-046`)**: Menghapus pencarian kota manual di Setelan, menambahkan izin `ACCESS_COARSE_LOCATION` & `ACCESS_FINE_LOCATION` di patcher `build-apk.yml`, serta lookup GPS ramah satu kali saat pertama pakai (disembunyikan tanpa error bila ditolak).
+- **Polish Accordion, Scrollbar & Feel Touch (`TGL-048`)**: Mengganti chevron menjadi SVG membulat di dalam pill lingkaran berputar `180°`, animasi `grid-template-rows: 0fr -> 1fr`, menyembunyikan seluruh scrollbar di Setelan, serta menjaga efek tekan responsif dan fade 3 tahap tanpa blur.
+
 ## [0.1.6-beta] - 2027-01-02
 
 - **`versionName`:** `0.1.6-beta` | **`versionCode`:** `18` (see [`VERSIONING.md`](./VERSIONING.md))

@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.7-beta',
+    items: [
+      'Kartu visual Mode Layar (Terang, Gelap, Sistem) tanpa border dan tanpa checklist.',
+      'Sub-halaman Bahasa berisi 12 bahasa Indonesia, Internasional, dan Daerah Nusantara.',
+      'Wilayah hari libur dan cuaca lokal GPS kini berjalan otomatis tanpa input manual.',
+      'Pratinjau hidup Rasio Layar Lebar (50:50, 70:30, 90:10) saat berpindah ukuran.',
+      'Animasi accordion lebih mulus, ikon chevron membulat, dan scroll tanpa scrollbar.',
+    ],
+  },
+  {
     version: '0.1.6-beta',
     items: [
       'Widget Beranda & Layar Kunci kini aktif di APK: Kalender harian dan Hitung Mundur H-X.',

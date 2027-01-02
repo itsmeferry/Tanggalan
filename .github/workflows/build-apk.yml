@@ -151,14 +151,17 @@ jobs:
           root = tree.getroot()
 
           # Ensure RECEIVE_BOOT_COMPLETED + REQUEST_INSTALL_PACKAGES +
-          # READ_CALENDAR + WRITE_CALENDAR permissions exist
+          # READ_CALENDAR + WRITE_CALENDAR + LOCATION permissions exist
           # (REQUEST_INSTALL_PACKAGES: pembaruan otomatis membuka installer Android;
-          #  READ/WRITE_CALENDAR: sinkron kalender perangkat poin 2)
+          #  READ/WRITE_CALENDAR: sinkron kalender perangkat poin 2;
+          #  ACCESS_*_LOCATION: cuaca lokal otomatis GPS TGL-046)
           required_perms = [
               "android.permission.RECEIVE_BOOT_COMPLETED",
               "android.permission.REQUEST_INSTALL_PACKAGES",
               "android.permission.READ_CALENDAR",
               "android.permission.WRITE_CALENDAR",
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.ACCESS_FINE_LOCATION",
           ]
           perms = {p.get(f"{ns}name") for p in root.findall("uses-permission")}
           for perm_name in required_perms:
