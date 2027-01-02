@@ -1039,3 +1039,26 @@ test('Cuaca Open-Meteo: URL tanpa key, parse prakiraan/geocoding, label WMO, cac
   assert.equal(isCacheFresh(stale, now), false);
   assert.equal(isCacheFresh(null, now), false);
 });
+
+test('Hijriah tiga metode: Kemenag default, NU ikhbar, Umm al-Qura', () => {
+  const jan1Kemenag = getDaySummary(new Date(2027, 0, 1), 'kemenag');
+  assert.equal(jan1Kemenag.hijri.day, 23);
+  assert.equal(jan1Kemenag.hijri.month, 7);
+  assert.equal(jan1Kemenag.javanese.weton, 'Jumat Pon');
+  assert.equal(jan1Kemenag.hijri.isEstimate, false);
+  const jan1Nu = getDaySummary(new Date(2027, 0, 1), 'nu');
+  assert.equal(jan1Nu.hijri.day, 22);
+  assert.equal(jan1Nu.hijri.month, 7);
+  assert.equal(jan1Nu.hijri.isEstimate, false);
+  const jan1Umm = getDaySummary(new Date(2027, 0, 1), 'umm-al-qura');
+  assert.equal(jan1Umm.hijri.day, 23);
+  assert.equal(jan1Umm.hijri.month, 7);
+  // 1 Sya'ban: Kemenag 9 Jan, NU 10 Jan 2027
+  assert.equal(getDaySummary(new Date(2027, 0, 9), 'kemenag').hijri.day, 1);
+  assert.equal(getDaySummary(new Date(2027, 0, 9), 'kemenag').hijri.month, 8);
+  assert.equal(getDaySummary(new Date(2027, 0, 10), 'nu').hijri.day, 1);
+  assert.equal(getDaySummary(new Date(2027, 0, 10), 'nu').hijri.month, 8);
+  // Ramadan 1448 belum ada ikhbar NU: perkiraan mengikuti Kemenag
+  const ramadanNu = getDaySummary(new Date(2027, 1, 8), 'nu');
+  assert.equal(ramadanNu.hijri.isEstimate, true);
+});
