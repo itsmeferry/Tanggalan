@@ -37,9 +37,11 @@ interface CalendarGridProps {
   hapticsEnabled: boolean;
   /** MELAR (-0.55) = cell melar pill event terlihat, 0 = bulan penuh, 1 = seminggu. */
   collapse?: number;
+  collapseRef?: React.MutableRefObject<number>;
   collapseDragging?: boolean;
   onCollapseChange?: (collapse: number, dragging: boolean) => void;
   onSpringCollapse?: (target: number, velocityPerSec?: number) => void;
+  onSelectedRowChange?: (row: number) => void;
   onSelectDate: (date: Date) => void;
   onChangeMonth: (delta: number) => void;
   onRescheduleEvent: (eventId: string, newDateKey: string) => void;
@@ -233,9 +235,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   layers,
   hapticsEnabled,
   collapse = 0,
+  collapseRef: externalCollapseRef,
   collapseDragging = false,
   onCollapseChange,
   onSpringCollapse,
+  onSelectedRowChange,
   onSelectDate,
   onChangeMonth,
   onRescheduleEvent,
@@ -247,8 +251,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const pendingSnapFromRef = useRef<number | null>(null);
   const pointerMovedRef = useRef(false);
   const lastWheelRef = useRef<number>(0);
-  const collapseRef = useRef(collapse);
-  collapseRef.current = collapse;
+  const internalCollapseRef = useRef(collapse);
+  const collapseRef = externalCollapseRef ?? internalCollapseRef;
+  if (!externalCollapseRef) {
+    internalCollapseRef.current = collapse;
+  }
   const gestureRef = useRef<{
     id: number;
     startX: number;
@@ -351,6 +358,10 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     return idx < 0 ? 0 : Math.floor(idx / 7);
   }, [threeMonths, selectedDateKey]);
 
+  useEffect(() => {
+    onSelectedRowChange?.(selectedRow);
+  }, [selectedRow, onSelectedRowChange]);
+
   const handleDragOverKey = useCallback((k: string | null) => {
     setDragOverKey(k);
   }, []);
@@ -376,14 +387,14 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     if (!g || e.pointerId !== g.id) return;
     const dx = e.clientX - g.startX;
     const dy = e.clientY - g.startY;
+    // TGL-060: Yield rightward edge swipes IMMEDIATELY before capturing pointer
+    if (!g.mode && g.inDrawerEdge && dx > 4 && dx > Math.abs(dy)) {
+      gestureRef.current = null;
+      return;
+    }
     if (!g.mode) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
       if (Math.abs(dx) > Math.abs(dy)) {
-        // Yield rightward drags inside the left edge zone (incl. startX <= 32px) so AppDrawer opens smoothly
-        if (g.inDrawerEdge && dx > 0) {
-          gestureRef.current = null;
-          return;
-        }
         g.mode = 'x';
         pointerMovedRef.current = true;
         try { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* pointer sintetis */ }
@@ -417,7 +428,10 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     if (g.raf === null) {
       g.raf = requestAnimationFrame(() => {
         g.raf = null;
-        if (g.pending !== null) onCollapseChange?.(g.pending, true);
+        if (g.pending !== null) {
+          collapseRef.current = g.pending;
+          onCollapseChange?.(g.pending, true);
+        }
       });
     }
   };
@@ -458,8 +472,9 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       }
       velocity = Math.max(-4, Math.min(4, velocity));
       const current = g.pending ?? collapseRef.current;
-      if (g.pending !== null) onCollapseChange?.(g.pending, true);
-      const target = settleCollapseTarget(current, velocity);
+      collapseRef.current = current;
+      onCollapseChange?.(current, true);
+      const target = settleCollapseTarget(current, velocity, g.startCollapse);
       if (target !== g.startCollapse) triggerHaptic('tick', hapticsEnabled);
       if (onSpringCollapse) onSpringCollapse(target, velocity);
       else onCollapseChange?.(target, false);
@@ -478,16 +493,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     onChangeMonth(e.deltaX > 0 ? 1 : -1);
   };
 
-  // TGL-058: GPU-only vertical collapse using clip-path + translate3d (zero height animation during drag!)
+  // TGL-061: Zero-reflow GPU-only vertical collapse via CSS custom properties set directly in rAF.
+  // Expanded pills (.is-stretched) only activate AFTER spring settles at MELAR, never mid-drag!
   const prog = stretchProgress(collapse);
-  const posCollapse = Math.max(0, Math.min(1.06, collapse));
-  const clipBottomPx = Math.max(0, Math.min(GRID_COLLAPSE_SHIFT, posCollapse * GRID_COLLAPSE_SHIFT));
-  const translateGridY = -selectedRow * GRID_ROW_PITCH * Math.max(0, Math.min(1, posCollapse));
-  const snapTransition = collapseDragging
-    ? 'none'
-    : 'clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
-  const showPills = prog > 0.08;
-  const quantizedPillProg = showPills ? Math.round(prog * 20) / 20 : 0;
+  const showPills = !collapseDragging && collapse <= -0.5;
+  const pillProgress = showPills ? Math.max(0, Math.min(1, prog)) : 0;
 
   return (
     <div
@@ -497,8 +507,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
         showPills
           ? ({ ['--t-stretch-row-h' as string]: `${Math.round(GRID_ROW_HEIGHT + prog * 26)}px` } as React.CSSProperties)
           : {
-              clipPath: `inset(0px 0px ${clipBottomPx}px 0px round 18px)`,
-              transition: snapTransition,
+              clipPath: 'inset(0px 0px var(--t-clip-bottom, 0px) 0px round 18px)',
             }
       }
       onPointerDown={handlePointerDown}
@@ -536,10 +545,10 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                 className="t-calendar-grid is-gpu-collapse"
                 role="grid"
                 style={{
-                  transform: `translate3d(0, ${translateGridY}px, 0)`,
-                  transition: collapseDragging
-                    ? 'none'
-                    : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  transform: showPills
+                    ? 'translate3d(0, 0, 0)'
+                    : 'translate3d(0, var(--t-grid-y, 0px), 0) scaleY(var(--t-stretch-sy, 1))',
+                  transformOrigin: 'top center',
                 }}
               >
                 {m.cells.map((cell) => (
@@ -550,7 +559,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                     isToday={cell.dateKey === todayKey}
                     isDragOver={cell.dateKey === dragOverKey}
                     showPills={showPills}
-                    pillProgress={quantizedPillProg}
+                    pillProgress={pillProgress}
                     pointerMovedRef={pointerMovedRef}
                     hapticsEnabled={hapticsEnabled}
                     onSelectDate={onSelectDate}

@@ -33,6 +33,8 @@ export type DrawerTab =
 export interface AppDrawerHandle {
   /** Directly updates GPU transform/opacity inside rAF without triggering React re-renders. */
   setDragProgress: (progress: number | null) => void;
+  /** Synchronously cancels pending rAF and snaps drawer open/closed without conflicting with useLayoutEffect. */
+  snapTo: (targetOpen: boolean) => void;
 }
 
 interface AppDrawerProps {
@@ -55,11 +57,11 @@ const SNAP_TRANSITION = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
 const SCRIM_TRANSITION = 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)';
 
 /**
- * TGL-057: Redesigned borderless Good-Shadow App Drawer:
+ * TGL-057 / TGL-059: Redesigned borderless Good-Shadow App Drawer:
  * - No "Tanggalan" wordmark on top-left; Settings gear anchored cleanly top-right
  * - Removed redundant "Tema & Ikon" and "Pengaturan" menu rows
  * - Zero horizontal divider lines; grouped in soft tonal cards with generous spacing
- * - GPU-accelerated translate3d + scrim opacity with pointerup/cancel/lostpointercapture safety
+ * - GPU-accelerated translate3d + scrim opacity with latest-frame rAF, touch lock, and synchronous snapTo
  */
 export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
   open,
@@ -83,8 +85,10 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
 
   const backdropRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number>(0);
   const progressRef = useRef<number>(open ? 1 : 0);
+  const pendingProgressRef = useRef<number>(open ? 1 : 0);
   const swipeRef = useRef<{
     id: number;
     startX: number;
@@ -96,9 +100,21 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
     captured: boolean;
   } | null>(null);
 
+  const setDragLock = (locked: boolean) => {
+    const panel = panelRef.current;
+    const scroll = scrollRef.current;
+    if (panel) {
+      panel.style.touchAction = locked ? 'none' : 'pan-y';
+    }
+    if (scroll) {
+      scroll.classList.toggle('is-dragging', locked);
+    }
+  };
+
   const applyVisual = (progress: number, instant: boolean) => {
     const p = Math.max(0, Math.min(1, progress));
     progressRef.current = p;
+    pendingProgressRef.current = p;
     const panel = panelRef.current;
     const backdrop = backdropRef.current;
     if (panel) {
@@ -115,36 +131,41 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
 
   React.useLayoutEffect(() => {
     if (swipeRef.current?.captured) return;
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    setDragLock(false);
     const target = open ? 1 : 0;
-    const panel = panelRef.current;
-    const backdrop = backdropRef.current;
-    if (panel) {
-      panel.style.transition = SNAP_TRANSITION;
-      panel.style.transform = `translate3d(${(target - 1) * 100}%, 0, 0)`;
-    }
-    if (backdrop) {
-      backdrop.style.transition = SCRIM_TRANSITION;
-      backdrop.style.opacity = String(target);
-      backdrop.style.pointerEvents = open ? 'auto' : 'none';
-      backdrop.style.visibility = open ? 'visible' : 'hidden';
-    }
-    progressRef.current = target;
+    applyVisual(target, false);
   }, [open]);
 
   useImperativeHandle(ref, () => ({
     setDragProgress: (progress: number | null) => {
+      if (progress === null) {
+        if (rafRef.current) {
+          window.cancelAnimationFrame(rafRef.current);
+          rafRef.current = 0;
+        }
+        applyVisual(open ? 1 : 0, false);
+        return;
+      }
+      pendingProgressRef.current = progress;
+      if (!rafRef.current) {
+        rafRef.current = window.requestAnimationFrame(() => {
+          rafRef.current = 0;
+          applyVisual(pendingProgressRef.current, true);
+        });
+      }
+    },
+    snapTo: (targetOpen: boolean) => {
+      swipeRef.current = null;
       if (rafRef.current) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = 0;
       }
-      if (progress === null) {
-        applyVisual(open ? 1 : 0, false);
-        return;
-      }
-      rafRef.current = window.requestAnimationFrame(() => {
-        rafRef.current = 0;
-        applyVisual(progress, true);
-      });
+      setDragLock(false);
+      applyVisual(targetOpen ? 1 : 0, false);
     },
   }), [open]);
 
@@ -161,6 +182,7 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     }
+    setDragLock(false);
     if (sw && sw.captured) {
       try {
         panelRef.current?.releasePointerCapture(sw.id);
@@ -201,6 +223,7 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
         }
         if (dx > -8 || Math.abs(dx) < Math.abs(dy)) return;
         sw.captured = true;
+        setDragLock(true);
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
         } catch {
@@ -213,10 +236,11 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
       sw.lastT = now;
       const panelWidth = Math.min(window.innerWidth * 0.86, 340);
       const next = Math.max(0, Math.min(1, sw.startProgress + dx / panelWidth));
+      pendingProgressRef.current = next;
       if (!rafRef.current) {
         rafRef.current = window.requestAnimationFrame(() => {
           rafRef.current = 0;
-          applyVisual(next, true);
+          applyVisual(pendingProgressRef.current, true);
         });
       }
     },
@@ -227,18 +251,31 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
         swipeRef.current = null;
         return;
       }
-      const projected = progressRef.current + sw.vel * 0.16;
-      finishDrag(true, projected > 0.5);
+      const dx = e.clientX - sw.startX;
+      const shouldClose = dx < -42 || sw.vel < -0.25 || progressRef.current + sw.vel * 0.16 <= 0.5;
+      finishDrag(true, !shouldClose);
     },
     onPointerCancel: () => {
       const sw = swipeRef.current;
       if (!sw) return;
-      finishDrag(true, progressRef.current > 0.5);
+      if (!sw.captured) {
+        swipeRef.current = null;
+        return;
+      }
+      const dx = sw.lastX - sw.startX;
+      const shouldClose = dx < -28 || sw.vel < -0.2;
+      finishDrag(true, !shouldClose);
     },
     onLostPointerCapture: () => {
       const sw = swipeRef.current;
       if (!sw) return;
-      finishDrag(true, progressRef.current > 0.5);
+      if (!sw.captured) {
+        swipeRef.current = null;
+        return;
+      }
+      const dx = sw.lastX - sw.startX;
+      const shouldClose = dx < -28 || sw.vel < -0.2;
+      finishDrag(true, !shouldClose);
     },
   };
 
@@ -333,7 +370,7 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
           </button>
         </div>
 
-        <div className="t-drawer-scroll">
+        <div ref={scrollRef} className="t-drawer-scroll">
           {/* Group 1: Tampilan Kalender */}
           <nav className="t-drawer-card" aria-label="Tampilan kalender">
             {viewRow('Tahun', <LayoutGrid size={19} />, 'year')}

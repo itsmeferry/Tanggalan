@@ -5,7 +5,12 @@ import { SearchHeaderIcon } from './components/SearchHeaderIcon';
 import { registerSW } from 'virtual:pwa-register';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { CalendarGrid, type DisplayLayers } from './components/CalendarGrid';
+import {
+  CalendarGrid,
+  GRID_COLLAPSE_SHIFT,
+  GRID_ROW_PITCH,
+  type DisplayLayers,
+} from './components/CalendarGrid';
 import { CalculatorsView } from './components/CalculatorsView';
 import { DayDetailPanel } from './components/DayDetailPanel';
 import { HolidaysView } from './components/HolidaysView';
@@ -314,17 +319,50 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [collapse, setCollapse] = useState(0);
   const [collapseDragging, setCollapseDragging] = useState(false);
-  const springCollapse = useCollapseSpring(collapse, setCollapse, setCollapseDragging);
-  const handleCollapseChange = useCallback((value: number, dragging: boolean) => {
-    setCollapse(value);
-    setCollapseDragging(dragging);
+  const collapseRef = useRef(0);
+  const selectedRowRef = useRef(0);
+  const calendarSplitRef = useRef<HTMLDivElement>(null);
+
+  const applyCollapseVisual = useCallback((value: number, dragging: boolean) => {
+    collapseRef.current = value;
+    const split = calendarSplitRef.current;
+    if (!split) return;
+    split.classList.toggle('is-collapse-dragging', dragging);
+    const pos = Math.max(0, Math.min(1.06, value));
+    const clipBottom = Math.max(0, Math.min(GRID_COLLAPSE_SHIFT, pos * GRID_COLLAPSE_SHIFT));
+    const gridY = -selectedRowRef.current * GRID_ROW_PITCH * Math.max(0, Math.min(1, pos));
+    const stretchP = stretchProgress(value);
+    const stretchSy = value < 0 ? 1 + stretchP * 0.16 : 1;
+    const agendaY = -Math.max(0, Math.min(1, value)) * GRID_COLLAPSE_SHIFT;
+    split.style.setProperty('--t-clip-bottom', `${clipBottom.toFixed(2)}px`);
+    split.style.setProperty('--t-grid-y', `${gridY.toFixed(2)}px`);
+    split.style.setProperty('--t-stretch-sy', stretchSy.toFixed(4));
+    split.style.setProperty('--t-agenda-y', `${agendaY.toFixed(2)}px`);
   }, []);
+
+  const handleCollapseSettle = useCallback((target: number) => {
+    collapseRef.current = target;
+    applyCollapseVisual(target, false);
+    setCollapse(target);
+    setCollapseDragging(false);
+  }, [applyCollapseVisual]);
+
+  const handleSelectedRowChange = useCallback((row: number) => {
+    selectedRowRef.current = row;
+    applyCollapseVisual(collapseRef.current, false);
+  }, [applyCollapseVisual]);
+
+  useEffect(() => {
+    applyCollapseVisual(collapse, false);
+  }, [collapse, applyCollapseVisual, activeTab]);
+
+  const springCollapse = useCollapseSpring(collapseRef, applyCollapseVisual, handleCollapseSettle);
   const handleCollapseHaptic = useCallback(() => {
     triggerHaptic('tick', prefs.hapticsEnabled);
   }, [prefs.hapticsEnabled]);
-  const agendaSwipeHandlers = useVerticalCollapseSwipe(
-    collapse,
-    handleCollapseChange,
+  const agendaSwipe = useVerticalCollapseSwipe(
+    collapseRef,
+    applyCollapseVisual,
     springCollapse,
     handleCollapseHaptic
   );
@@ -798,88 +836,149 @@ export default function App() {
     };
   }, [handleBack]);
 
-  // TGL-057: Reliable global left-edge swipe to open AppDrawer (priority over horizontal month swipe).
-  // startX <= 32px works across the full vertical edge; 33..92px works below header (Samsung-safe).
+  // TGL-060: Reliable left-edge swipe to open AppDrawer (non-passive touchmove + mouse fallback).
+  // Strict edge <= 44px works across full vertical height; 45..92px works below header (Samsung-safe).
   const swipeStateRef = useRef({ drawerOpen, editorOpen, searchOpen });
   swipeStateRef.current = { drawerOpen, editorOpen, searchOpen };
   useEffect(() => {
-    let track: {
+    let touchTrack: {
       id: number; startX: number; startY: number;
-      lastX: number; lastT: number; vel: number; claimed: boolean; raf: number;
+      lastX: number; lastT: number; vel: number; claimed: boolean;
     } | null = null;
+    let mouseTrack: {
+      id: number; startX: number; startY: number;
+      lastX: number; lastT: number; vel: number; claimed: boolean;
+    } | null = null;
+
     const headerBottom = () =>
-      52 + (window.visualViewport?.offsetTop ?? 0);
-    const onDown = (e: PointerEvent) => {
+      56 + (window.visualViewport?.offsetTop ?? 0);
+
+    const canStartAt = (x: number, y: number) => {
       const st = swipeStateRef.current;
-      if (st.drawerOpen || st.editorOpen || st.searchOpen) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      const inStrictEdge = e.clientX <= 32;
-      const inSafeEdge = e.clientX <= 92 && e.clientY >= headerBottom();
-      if (!inStrictEdge && !inSafeEdge) return;
-      track = {
-        id: e.pointerId, startX: e.clientX, startY: e.clientY,
-        lastX: e.clientX, lastT: performance.now(), vel: 0,
-        claimed: false, raf: 0,
+      if (st.drawerOpen || st.editorOpen || st.searchOpen) return false;
+      const inStrictEdge = x <= 44;
+      const inSafeEdge = x <= 92 && y >= headerBottom();
+      return inStrictEdge || inSafeEdge;
+    };
+
+    const finishOpenSwipe = (dx: number, vel: number, isCancel: boolean) => {
+      const width = Math.min(window.innerWidth * 0.86, 340);
+      const shouldOpen = isCancel
+        ? dx > 28 || vel > 0.22 || dx / width > 0.42
+        : dx > 38 || vel > 0.26 || dx / width > 0.35;
+      drawerRef.current?.snapTo(shouldOpen);
+      setDrawerOpen(shouldOpen);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (!canStartAt(t.clientX, t.clientY)) return;
+      touchTrack = {
+        id: t.identifier, startX: t.clientX, startY: t.clientY,
+        lastX: t.clientX, lastT: performance.now(), vel: 0, claimed: false,
       };
     };
-    const onMove = (e: PointerEvent) => {
-      if (!track || e.pointerId !== track.id) return;
-      const dx = e.clientX - track.startX;
-      const dy = e.clientY - track.startY;
-      if (!track.claimed) {
-        const strict = track.startX <= 32;
-        if (Math.abs(dy) > (strict ? 22 : 16) && Math.abs(dy) > Math.abs(dx) * 1.25) {
-          track = null; // vertikal dominan = scroll / collapse
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touchTrack) return;
+      let t: Touch | null = null;
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === touchTrack.id) {
+          t = e.touches[i];
+          break;
+        }
+      }
+      if (!t) return;
+      const dx = t.clientX - touchTrack.startX;
+      const dy = t.clientY - touchTrack.startY;
+      if (!touchTrack.claimed) {
+        const strict = touchTrack.startX <= 44;
+        if (Math.abs(dy) > (strict ? 22 : 16) && Math.abs(dy) > Math.abs(dx) * 1.2) {
+          touchTrack = null;
           return;
         }
         const claimDx = strict ? 8 : 10;
-        if (dx < claimDx || dx <= Math.abs(dy)) return;
-        track.claimed = true;
+        if (dx < claimDx || dx <= Math.abs(dy) * 1.15) return;
+        touchTrack.claimed = true;
+      }
+      if (e.cancelable) e.preventDefault();
+      const now = performance.now();
+      if (now > touchTrack.lastT) {
+        touchTrack.vel = (t.clientX - touchTrack.lastX) / (now - touchTrack.lastT);
+      }
+      touchTrack.lastX = t.clientX;
+      touchTrack.lastT = now;
+      const width = Math.min(window.innerWidth * 0.86, 340);
+      drawerRef.current?.setDragProgress(Math.max(0, Math.min(1, dx / width)));
+    };
+
+    const settleTouch = (isCancel: boolean) => {
+      if (!touchTrack) return;
+      const tr = touchTrack;
+      touchTrack = null;
+      if (!tr.claimed) return;
+      finishOpenSwipe(tr.lastX - tr.startX, tr.vel, isCancel);
+    };
+
+    const onTouchEnd = () => settleTouch(false);
+    const onTouchCancel = () => settleTouch(true);
+
+    // Desktop mouse fallback
+    const onMouseDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      if (!canStartAt(e.clientX, e.clientY)) return;
+      mouseTrack = {
+        id: e.pointerId, startX: e.clientX, startY: e.clientY,
+        lastX: e.clientX, lastT: performance.now(), vel: 0, claimed: false,
+      };
+    };
+    const onMouseMove = (e: PointerEvent) => {
+      if (!mouseTrack || e.pointerId !== mouseTrack.id) return;
+      const dx = e.clientX - mouseTrack.startX;
+      const dy = e.clientY - mouseTrack.startY;
+      if (!mouseTrack.claimed) {
+        if (Math.abs(dy) > 18 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+          mouseTrack = null;
+          return;
+        }
+        if (dx < 8 || dx <= Math.abs(dy) * 1.15) return;
+        mouseTrack.claimed = true;
       }
       const now = performance.now();
-      if (now > track.lastT) track.vel = (e.clientX - track.lastX) / (now - track.lastT);
-      track.lastX = e.clientX; track.lastT = now;
+      if (now > mouseTrack.lastT) {
+        mouseTrack.vel = (e.clientX - mouseTrack.lastX) / (now - mouseTrack.lastT);
+      }
+      mouseTrack.lastX = e.clientX;
+      mouseTrack.lastT = now;
       const width = Math.min(window.innerWidth * 0.86, 340);
-      const progress = Math.max(0, Math.min(1, dx / width));
-      drawerRef.current?.setDragProgress(progress);
+      drawerRef.current?.setDragProgress(Math.max(0, Math.min(1, dx / width)));
     };
-    const settleSwipe = (e?: PointerEvent) => {
-      if (!track) return;
-      if (e && e.pointerId !== track.id) return;
-      const currentX = e ? e.clientX : track.lastX;
-      const dx = currentX - track.startX;
-      const vel = track.vel;
-      const claimed = track.claimed;
-      if (track.raf) window.cancelAnimationFrame(track.raf);
-      track = null;
-      if (!claimed) return;
-      const shouldOpen = dx > 40 || vel > 0.28;
-      drawerRef.current?.setDragProgress(shouldOpen ? 1 : 0);
-      setDrawerOpen(shouldOpen);
+    const onMouseUp = (e: PointerEvent) => {
+      if (!mouseTrack || e.pointerId !== mouseTrack.id) return;
+      const tr = mouseTrack;
+      mouseTrack = null;
+      if (!tr.claimed) return;
+      finishOpenSwipe(e.clientX - tr.startX, tr.vel, false);
     };
-    const onCancel = () => {
-      if (!track) return;
-      const claimed = track.claimed;
-      const dx = track.lastX - track.startX;
-      if (track.raf) window.cancelAnimationFrame(track.raf);
-      track = null;
-      if (!claimed) return;
-      const width = Math.min(window.innerWidth * 0.86, 340);
-      const shouldOpen = dx / width > 0.45;
-      drawerRef.current?.setDragProgress(shouldOpen ? 1 : 0);
-      setDrawerOpen(shouldOpen);
-    };
-    window.addEventListener('pointerdown', onDown, { capture: true, passive: true });
-    window.addEventListener('pointermove', onMove, { capture: true, passive: true });
-    window.addEventListener('pointerup', settleSwipe, { capture: true, passive: true });
-    window.addEventListener('pointercancel', onCancel, { capture: true, passive: true });
-    window.addEventListener('lostpointercapture', onCancel, { capture: true, passive: true });
+
+    window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    window.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
+    window.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
+    window.addEventListener('touchcancel', onTouchCancel, { capture: true, passive: true });
+    window.addEventListener('pointerdown', onMouseDown, { capture: true, passive: true });
+    window.addEventListener('pointermove', onMouseMove, { capture: true, passive: true });
+    window.addEventListener('pointerup', onMouseUp, { capture: true, passive: true });
+    window.addEventListener('pointercancel', onMouseUp, { capture: true, passive: true });
     return () => {
-      window.removeEventListener('pointerdown', onDown, { capture: true });
-      window.removeEventListener('pointermove', onMove, { capture: true });
-      window.removeEventListener('pointerup', settleSwipe, { capture: true });
-      window.removeEventListener('pointercancel', onCancel, { capture: true });
-      window.removeEventListener('lostpointercapture', onCancel, { capture: true });
+      window.removeEventListener('touchstart', onTouchStart, { capture: true });
+      window.removeEventListener('touchmove', onTouchMove, { capture: true });
+      window.removeEventListener('touchend', onTouchEnd, { capture: true });
+      window.removeEventListener('touchcancel', onTouchCancel, { capture: true });
+      window.removeEventListener('pointerdown', onMouseDown, { capture: true });
+      window.removeEventListener('pointermove', onMouseMove, { capture: true });
+      window.removeEventListener('pointerup', onMouseUp, { capture: true });
+      window.removeEventListener('pointercancel', onMouseUp, { capture: true });
     };
   }, []);
 
@@ -1361,7 +1460,7 @@ export default function App() {
       <main className={`t-main-container${activeTab === 'settings' ? ' is-settings-route' : ''}`}>
         {activeTab === 'calendar' && (
           <div className={`t-split-grid ratio-${prefs.splitRatio}`}>
-            <div className="min-w-0 flex flex-col">
+            <div ref={calendarSplitRef} className="min-w-0 flex flex-col">
               {/* 3-Month Virtualized Swipeable Calendar Grid */}
               <CalendarGrid
                 year={viewYear}
@@ -1379,23 +1478,20 @@ export default function App() {
                 layers={prefs.layers}
                 hapticsEnabled={prefs.hapticsEnabled}
                 collapse={collapse}
+                collapseRef={collapseRef}
                 collapseDragging={collapseDragging}
-                onCollapseChange={handleCollapseChange}
+                onCollapseChange={applyCollapseVisual}
                 onSpringCollapse={springCollapse}
+                onSelectedRowChange={handleSelectedRowChange}
                 onSelectDate={handleSelectDate}
                 onChangeMonth={handleChangeMonth}
                 onRescheduleEvent={handleRescheduleEvent}
               />
 
               <div
+                ref={agendaSwipe.zoneRef}
                 className="t-agenda-zone is-gpu-agenda"
-                style={{
-                  transform: `translate3d(0, ${-Math.max(0, Math.min(1, collapse)) * 280}px, 0)`,
-                  transition: collapseDragging
-                    ? 'none'
-                    : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-                {...agendaSwipeHandlers}
+                {...agendaSwipe.handlers}
               >
                 <MonthAgenda
                   selectedDate={selectedDate}
@@ -1817,6 +1913,10 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {!drawerOpen && !editorOpen && !searchOpen && (
+        <div className="t-drawer-edge-strip" aria-hidden="true" />
       )}
 
       <AppDrawer

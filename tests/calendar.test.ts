@@ -197,15 +197,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.1.9-beta');
+  assert.equal(pkg.version, '0.1.10-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.1.9-beta"'));
-  assert.ok(gradle.includes('versionCode = 21'));
+  assert.ok(gradle.includes('versionName = "0.1.10-beta"'));
+  assert.ok(gradle.includes('versionCode = 22'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.9-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.10-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -238,15 +238,32 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
 
   const drawerSrc = fs.readFileSync(path.resolve('src/components/AppDrawer.tsx'), 'utf8');
   assert.ok(drawerSrc.includes('t-drawer-redesign'));
+  assert.ok(drawerSrc.includes('pendingProgressRef'));
+  assert.ok(drawerSrc.includes('snapTo'));
   assert.ok(!drawerSrc.includes('t-drawer-sep'));
   assert.ok(!drawerSrc.match(/>\s*Tanggalan\s*</));
   assert.ok(!drawerSrc.match(/>\s*Tema & Ikon\s*</));
   assert.ok(!drawerSrc.match(/>\s*Pengaturan\s*</));
 
+  assert.ok(appSrc.includes('t-drawer-edge-strip'));
+  assert.ok(appSrc.includes('snapTo('));
+  assert.ok(appSrc.includes('--t-clip-bottom'));
+  assert.ok(appSrc.includes('--t-agenda-y'));
+
+  const collapseSrc = fs.readFileSync(path.resolve('src/lib/collapse.ts'), 'utf8');
+  assert.ok(!collapseSrc.includes('window.scrollBy('));
+  assert.ok(collapseSrc.includes("passive: false"));
+
+  const cssSrc = fs.readFileSync(path.resolve('src/index.css'), 'utf8');
+  assert.ok(cssSrc.includes('.t-drawer-edge-strip'));
+  assert.ok(cssSrc.includes('.t-drawer-scroll.is-dragging'));
+  assert.match(cssSrc, /\.t-month-card\.is-gpu-collapse\s*\{[^}]*touch-action:\s*none/);
+
   const gridSrc = fs.readFileSync(path.resolve('src/components/CalendarGrid.tsx'), 'utf8');
   assert.ok(gridSrc.includes('GRID_ROW_HEIGHT = 52'));
   assert.ok(gridSrc.includes('GRID_COLLAPSE_SHIFT = GRID_ROW_PITCH * 5'));
   assert.ok(gridSrc.includes('clipPath'));
+  assert.ok(gridSrc.includes('!collapseDragging && collapse <= -0.5'));
 
   // Verify Tanggalan Android adaptive, monochrome, splash, widgets, palette, generator & 31 base daily icons
   for (const rel of [
@@ -496,6 +513,14 @@ test('Animasi melar: menetap setelah ambang, tarikan kecil kembali normal', () =
   assert.equal(settleCollapseTarget(-0.1, -2), MELAR); // flick ke bawah: melar
   assert.equal(settleCollapseTarget(0.6, 0), 1);
   assert.equal(settleCollapseTarget(0.2, 0), 0);
+  // Sesi 13 hysteresis: from week (1) pulling down > 36px or vel < -0.35 returns to month (0);
+  // from month (0) pulling up > 36px or vel > 0.35 collapses to week (1).
+  assert.equal(settleCollapseTarget(0.84, 0, 1), 0);
+  assert.equal(settleCollapseTarget(0.95, -0.4, 1), 0);
+  assert.equal(settleCollapseTarget(0.92, 0, 1), 1);
+  assert.equal(settleCollapseTarget(0.16, 0, 0), 1);
+  assert.equal(settleCollapseTarget(0.05, 0.4, 0), 1);
+  assert.equal(settleCollapseTarget(0.08, 0, 0), 0);
   assert.equal(stretchProgress(0), 0);
   assert.equal(stretchProgress(MELAR), 1);
   assert.ok(rubberBandCollapse(MELAR - 0.5) > MELAR - 0.5);

@@ -2,6 +2,15 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.10-beta] - 2027-01-02
+
+- **`versionName`:** `0.1.10-beta` | **`versionCode`:** `22` (see [`VERSIONING.md`](./VERSIONING.md); `.10` wajib sebelum naik ke `0.2.0-beta`)
+
+### Fixed
+- **Swipe Kiri Menutup App Drawer & Frame Lag (`TGL-059`)**: Memperbaiki stale closure pada `requestAnimationFrame` dengan `pendingProgressRef`, mengunci scroll vertikal (`.t-drawer-scroll.is-dragging` + `touchAction: 'none'`) selama drag kiri aktif, memperbaiki ambang `onPointerCancel` / `onLostPointerCapture` berbasis arah & kecepatan (`dx < -28 || vel < -0.2`) agar drawer tidak memantul terbuka, serta menambahkan `snapTo(targetOpen)` sinkron yang membatalkan `rAF` tertunda sebelum memanggil `onSetOpen`.
+- **Swipe Kanan Membuka App Drawer (`TGL-060`)**: Menambahkan strip tepi kiri tak terlihat `.t-drawer-edge-strip` (`width: 28px`, tepat di gutter margin luar grid tanpa menutupi tanggal Senin), mengganti listener sentuh global ke `touchstart`/`touchmove`/`touchend`/`touchcancel` (`touchmove` non-passive yang memanggil `e.preventDefault()` hanya saat arah kanan dikonfirmasi di zona `<= 44px` penuh atau `<= 92px` di bawah header), membatalkan drag di `CalendarGrid` dan `useVerticalCollapseSwipe` lebih awal saat `dx > 4 && dx > Math.abs(dy)` sebelum `setPointerCapture`, serta memanggil `snapTo(shouldOpen)` secara sinkron saat jari dilepas.
+- **Swipe Atas/Bawah Kalender Bulanan Bebas Lag, Scroll Dobel & Stak (`TGL-061`)**: Mengubah `.t-month-card.is-gpu-collapse` dan `.t-pager-viewport.is-gpu-collapse` ke `touch-action: none`, menghapus panggilan `window.scrollBy` ganda dari `useVerticalCollapseSwipe`, menambahkan guard `touchmove` non-passive pada `.t-agenda-zone` untuk mencegah overscroll WebView Android merebut tarik turun di `scrollY <= 2`, menghapus reflow `grid-auto-rows` / `height` 126 sel di tengah drag (fase stretch memakai GPU `scaleY` dan `.is-stretched` baru aktif saat spring berhenti di `MELAR`), memindahkan update tiap frame ke *direct DOM mutation* CSS Custom Properties (`--t-clip-bottom`, `--t-grid-y`, `--t-stretch-sy`, `--t-agenda-y`) dengan **0 React re-render** selama drag & spring, serta menambahkan hysteresis bersih `36px` / `±0.35` pada `settleCollapseTarget`.
+
 ## [0.1.9-beta] - 2027-01-02
 
 - **`versionName`:** `0.1.9-beta` | **`versionCode`:** `21` (see [`VERSIONING.md`](./VERSIONING.md))

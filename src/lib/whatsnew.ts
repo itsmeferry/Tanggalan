@@ -9,6 +9,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.10-beta',
+    items: [
+      'Swipe kanan dari tepi kiri untuk membuka menu samping kini jauh lebih responsif dan tidak bentrok dengan scroll atau kalender.',
+      'Swipe kiri menutup menu samping tidak lagi memantul nyangkut terbuka dan mengikuti jari lebih mulus.',
+      'Geser naik-turun kalender bulanan ke mode seminggu dan balik ke bulan penuh kini bebas lag dan bebas reflow.',
+      'Transisi tarik atas dan bawah kini mulus tanpa scroll dobel atau overscroll yang memutus gestur.',
+    ],
+  },
+  {
     version: '0.1.9-beta',
     items: [
       'Ikon utama aplikasi kini menggabungkan tanggal hari ini (1–31) dan 14 warna tema aktif secara otomatis.',
