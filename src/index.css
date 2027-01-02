@@ -2265,7 +2265,7 @@ button.t-allday-chip:active { transform: scale(0.95); }
   --t-card-shadow: var(--t-shadow-card);
 }
 .t-card, .t-tools .t-card, .t-month-card, .t-event-card, .t-week-strip,
-.t-day-head, .t-reminder-row, .t-schedule-card { box-shadow: var(--t-shadow-card); }
+.t-day-head-card, .t-reminder-row, .t-schedule-card { box-shadow: var(--t-shadow-card); }
 .t-topbar-icon, .t-today-btn, .t-topbar-title, .t-drawer-gear { box-shadow: var(--t-shadow-pill); }
 .dark .t-topbar-icon, .dark .t-today-btn, .dark .t-topbar-title, .dark .t-tools .t-card { box-shadow: var(--t-shadow-pill); }
 .dark .t-tools .t-card { box-shadow: var(--t-shadow-card); }
@@ -6581,3 +6581,580 @@ html.dark[data-mode="dark"] .t-invite-chip {
   color: var(--t-primary-ink);
 }
 
+/* ===================================================================
+   Sesi #17 (TGL-069..072): Year Picker & Shio, Full-Year Schedule
+   Floating Pill, Week/Day Polish + 3-Stop Edge Fades, Holidays Strip
+   =================================================================== */
+
+/* TGL-069: Menu Tahun + Shio + Samsung-style Year Picker Bottom Sheet */
+.t-year-header-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  border: none;
+  box-shadow: var(--t-shadow-card);
+}
+.t-year-shio-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink, var(--t-primary));
+  font-family: var(--t-font-display);
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.t-year-nav-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  border: none;
+  box-shadow: var(--t-shadow-pill);
+}
+.t-year-picker-trigger {
+  min-height: 36px;
+  padding: 5px 14px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  border: none;
+  box-shadow: var(--t-shadow-pill);
+  transition: transform 140ms var(--t-ease-expressive), background-color 180ms ease;
+}
+.t-year-picker-trigger:active { transform: scale(0.95); }
+.t-year-grid-surface {
+  touch-action: pan-y;
+  will-change: transform, opacity;
+}
+.t-year-slide-left { animation: tYearSlideLeft 200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.t-year-slide-right { animation: tYearSlideRight 200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes tYearSlideLeft {
+  from { opacity: 0.35; transform: translate3d(26px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes tYearSlideRight {
+  from { opacity: 0.35; transform: translate3d(-26px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Bottom Sheet Year Picker (solid surface, zero border, zero blur, Good Shadow) */
+.t-yp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background-color: rgba(15, 23, 42, 0.42);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 12px calc(16px + env(safe-area-inset-bottom, 0px));
+  animation: tYpFadeIn 180ms ease both;
+}
+.dark .t-yp-backdrop {
+  background-color: rgba(0, 0, 0, 0.62);
+}
+@keyframes tYpFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.t-yp-sheet {
+  width: 100%;
+  max-width: 440px;
+  border-radius: 28px;
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  padding: 10px 18px 20px;
+  box-shadow: var(--t-shadow-modal);
+  animation: tYpSlideUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tYpSlideUp {
+  from { opacity: 0.6; transform: translate3d(0, 42px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.t-yp-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 9999px;
+  background-color: var(--t-surface-muted);
+  margin: 0 auto 12px;
+}
+.t-yp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.t-yp-range-label {
+  font-family: var(--t-font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--t-on-surface);
+}
+.t-yp-nav-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 9999px;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--t-shadow-pill);
+  transition: transform 140ms var(--t-ease-expressive), background-color 180ms ease;
+}
+.t-yp-nav-btn:active { transform: scale(0.92); }
+.t-yp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.t-yp-cell {
+  border: none;
+  border-radius: 16px;
+  padding: 12px 8px;
+  background-color: var(--t-surface-tonal);
+  color: var(--t-on-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: transform 140ms var(--t-ease-expressive), background-color 180ms ease, color 180ms ease;
+}
+.t-yp-cell:active { transform: scale(0.94); }
+.t-yp-cell.is-current {
+  box-shadow: inset 0 0 0 2px var(--t-primary-ink, var(--t-primary));
+  color: var(--t-primary-ink, var(--t-primary));
+}
+.t-yp-cell.is-active {
+  background-color: var(--t-primary);
+  color: #FFFFFF;
+  box-shadow: var(--t-shadow-pill);
+}
+.t-yp-cell-num {
+  font-family: var(--t-font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.t-yp-cell-shio {
+  font-size: 0.68rem;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+/* TGL-070: Jadwal 1 Tahun + Floating Dynamic Date Pill */
+.t-schedule-year {
+  position: relative;
+}
+.t-schedule-float-wrap {
+  position: sticky;
+  top: calc(62px + env(safe-area-inset-top, 0px));
+  z-index: 18;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  margin-bottom: -4px;
+}
+.t-schedule-float-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 5px 15px;
+  border-radius: 9999px;
+  border: none;
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  font-family: var(--t-font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: var(--t-shadow-pill);
+}
+.t-schedule-year-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.t-schedule-year-bar.is-bottom {
+  margin: 22px 0 8px;
+}
+.t-schedule-year-meta {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.t-schedule-year-meta b {
+  font-family: var(--t-font-display);
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--t-card-ink);
+}
+.t-schedule-year-meta span {
+  font-size: 0.72rem;
+  color: var(--t-card-muted);
+}
+.t-schedule-year-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  border-radius: 9999px;
+  min-height: 36px;
+  padding: 6px 12px;
+  background-color: var(--t-card-surface);
+  color: var(--t-card-ink);
+  font-family: var(--t-font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--t-shadow-pill);
+  transition: transform 140ms var(--t-ease-expressive);
+}
+.t-schedule-year-btn:active { transform: scale(0.95); }
+.t-schedule-pill-btn {
+  border: none;
+  cursor: pointer;
+  transition: transform 140ms var(--t-ease-expressive), background-color 200ms ease;
+}
+.t-schedule-pill-btn:active { transform: scale(0.96); }
+.t-schedule-pill-btn.is-today {
+  background-color: var(--t-primary);
+  color: #FFFFFF;
+}
+.t-sched-special {
+  text-align: left;
+  border: none;
+}
+.t-sched-special.is-national {
+  background-color: var(--t-holiday-chip);
+  color: var(--t-holiday-ink);
+}
+.t-sched-special.is-cuti {
+  background-color: var(--t-cuti-chip);
+  color: var(--t-cuti-ink);
+}
+.t-sched-special.is-islam {
+  background-color: var(--t-islam-item-bg);
+  color: var(--t-islam-ink);
+}
+.t-sched-special-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.92;
+  font-weight: 700;
+}
+.t-sched-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.t-sched-dot.is-national { background-color: #DC2626; }
+.t-sched-dot.is-cuti { background-color: #D97706; }
+.t-sched-dot.is-islam { background-color: #10B981; }
+html.dark[data-mode="dark"] .t-sched-dot.is-national { background-color: #F87171; }
+html.dark[data-mode="dark"] .t-sched-dot.is-cuti { background-color: #FBBF24; }
+html.dark[data-mode="dark"] .t-sched-dot.is-islam { background-color: #34D399; }
+
+/* TGL-071: Poles Menu Minggu & Harian + 3-Stop Edge Fades */
+.t-week-num {
+  border-radius: 11px;
+  width: 32px;
+  height: 32px;
+  line-height: 32px;
+}
+.t-allday-row {
+  flex-wrap: nowrap;
+  padding: 12px 2px 4px;
+}
+.t-allday-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 0.74rem;
+  box-shadow: var(--t-shadow-pill);
+  flex-shrink: 0;
+}
+.t-allday-chip.is-national {
+  background-color: var(--t-holiday-chip);
+  color: var(--t-holiday-ink);
+}
+.t-allday-chip.is-cuti {
+  background-color: var(--t-cuti-chip);
+  color: var(--t-cuti-ink);
+}
+
+.t-timeline-wrap {
+  position: relative;
+  margin-top: 12px;
+  border-radius: 22px;
+  overflow: hidden;
+  background-color: var(--t-card-surface);
+  box-shadow: var(--t-shadow-card);
+}
+.t-timeline-wrap .t-timeline-scroll {
+  margin-top: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+  padding: 12px 0;
+}
+.t-timeline-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  pointer-events: none;
+  z-index: 6;
+}
+.t-timeline-fade.is-top {
+  top: 0;
+  background: linear-gradient(
+    180deg,
+    var(--t-card-surface) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background: linear-gradient(
+    180deg,
+    var(--t-card-surface) 0%,
+    color-mix(in srgb, var(--t-card-surface) 65%, transparent) 48%,
+    transparent 100%
+  );
+}
+.t-timeline-fade.is-bottom {
+  bottom: 0;
+  background: linear-gradient(
+    0deg,
+    var(--t-card-surface) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background: linear-gradient(
+    0deg,
+    var(--t-card-surface) 0%,
+    color-mix(in srgb, var(--t-card-surface) 65%, transparent) 48%,
+    transparent 100%
+  );
+}
+
+.t-timeline-block {
+  padding: 4px 5px;
+  border-radius: 10px;
+  min-width: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 1px;
+}
+.t-timeline-block b {
+  font-size: 0.67rem;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  text-overflow: ellipsis;
+}
+.t-timeline-block.is-wide {
+  padding: 6px 10px;
+  border-radius: 12px;
+}
+.t-timeline-block.is-wide b {
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+.t-timeline-block.is-wide small {
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.t-day-head-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 22px;
+  background-color: var(--t-card-surface);
+  color: var(--t-card-ink);
+  margin-bottom: 12px;
+}
+.t-day-head-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.t-day-head-card .t-day-big {
+  font-size: 2.55rem;
+  line-height: 0.95;
+  color: var(--t-primary-ink, var(--t-card-ink));
+  flex-shrink: 0;
+}
+.t-day-head-card .t-day-headtext {
+  gap: 3px;
+}
+.t-day-head-card .t-day-headtext b {
+  font-family: var(--t-font-display);
+  font-size: 1rem;
+  line-height: 1.2;
+  color: var(--t-card-ink);
+}
+.t-day-head-card .t-day-headtext span {
+  font-size: 0.76rem;
+  line-height: 1.25;
+  color: var(--t-card-muted);
+}
+.t-day-meta-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.t-day-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background-color: var(--t-primary-soft);
+  color: var(--t-primary-ink, var(--t-primary));
+  font-family: var(--t-font-display);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.t-day-head-card .t-view-nav {
+  flex-shrink: 0;
+  gap: 6px;
+}
+.t-day-head-card .t-view-nav button {
+  width: 38px;
+  height: 38px;
+}
+.t-day-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.t-day-extras:empty {
+  display: none;
+}
+
+/* TGL-072: Holidays single-line horizontal filter pill carousel + auto-hide <> + 3-stop edge fades */
+.t-pill-carousel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.t-pill-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  width: 100%;
+  padding: 4px 2px;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.t-pill-strip::-webkit-scrollbar {
+  display: none;
+}
+.t-pill-item {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 38px;
+  padding: 6px 14px;
+  font-size: 0.8rem;
+  border: none;
+}
+.t-pill-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.t-pill-fade.is-visible {
+  opacity: 1;
+}
+.t-pill-fade.is-left {
+  left: 0;
+  background: linear-gradient(
+    90deg,
+    var(--t-surface-elevated) 0%,
+    color-mix(in srgb, var(--t-surface-elevated) 65%, transparent) 52%,
+    transparent 100%
+  );
+}
+.t-pill-fade.is-right {
+  right: 0;
+  background: linear-gradient(
+    270deg,
+    var(--t-surface-elevated) 0%,
+    color-mix(in srgb, var(--t-surface-elevated) 65%, transparent) 52%,
+    transparent 100%
+  );
+}
+.t-pill-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translate3d(0, -50%, 0) scale(0.88);
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 9999px;
+  background-color: var(--t-surface-elevated);
+  color: var(--t-on-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--t-shadow-pill);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t-pill-arrow.is-left { left: 2px; }
+.t-pill-arrow.is-right { right: 2px; }
+.t-pill-arrow.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, -50%, 0) scale(1);
+}
+.t-pill-arrow.is-visible:active {
+  transform: translate3d(0, -50%, 0) scale(0.92);
+}

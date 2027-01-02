@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
                 .setAppearanceLightStatusBars(true);
         captureWidgetIntent(getIntent());
         DynamicDateIconManager.sync(this);
+        DynamicDateIconManager.applyTaskDescription(this);
         DateIconMidnightWorker.scheduleNextMidnight(this);
     }
 
@@ -36,6 +37,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         DynamicDateIconManager.sync(this);
+        DynamicDateIconManager.applyTaskDescription(this);
         dispatchWidgetActionIfReady();
     }
 

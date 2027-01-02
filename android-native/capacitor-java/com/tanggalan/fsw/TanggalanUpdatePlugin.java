@@ -164,6 +164,9 @@ public class TanggalanUpdatePlugin extends Plugin {
                 weekStart,
                 textScale
         );
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> DynamicDateIconManager.applyTaskDescription(getActivity()));
+        }
         call.resolve();
     }
 
@@ -190,6 +193,9 @@ public class TanggalanUpdatePlugin extends Plugin {
     public void setLauncherIconPalette(PluginCall call) {
         String code = call.getString("code", "00");
         DynamicDateIconManager.setPaletteMode(getContext(), code);
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> DynamicDateIconManager.applyTaskDescription(getActivity()));
+        }
         JSObject result = new JSObject();
         result.put("mode", DynamicDateIconManager.MODE_PALETTE);
         result.put("palette", DynamicDateIconManager.getEffectivePaletteCode(getContext()));
@@ -202,6 +208,9 @@ public class TanggalanUpdatePlugin extends Plugin {
     @PluginMethod
     public void setLauncherIconAutoMonthly(PluginCall call) {
         DynamicDateIconManager.setAutoMonthlyMode(getContext());
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> DynamicDateIconManager.applyTaskDescription(getActivity()));
+        }
         JSObject result = new JSObject();
         result.put("mode", DynamicDateIconManager.MODE_AUTO);
         result.put("palette", DynamicDateIconManager.getEffectivePaletteCode(getContext()));
@@ -214,6 +223,9 @@ public class TanggalanUpdatePlugin extends Plugin {
     @PluginMethod
     public void setLauncherIconDaily(PluginCall call) {
         DynamicDateIconManager.setAutoMonthlyMode(getContext());
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> DynamicDateIconManager.applyTaskDescription(getActivity()));
+        }
         JSObject result = new JSObject();
         result.put("mode", DynamicDateIconManager.MODE_AUTO);
         result.put("palette", DynamicDateIconManager.getEffectivePaletteCode(getContext()));

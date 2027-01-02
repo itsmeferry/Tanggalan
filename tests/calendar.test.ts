@@ -197,15 +197,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.2.2-beta');
+  assert.equal(pkg.version, '0.2.3-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.2.2-beta"'));
-  assert.ok(gradle.includes('versionCode = 25'));
+  assert.ok(gradle.includes('versionName = "0.2.3-beta"'));
+  assert.ok(gradle.includes('versionCode = 26'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.2-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.3-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -1385,3 +1385,71 @@ test('Sesi 16: widget resmi dinamis (previewLayout, borderless, 14 palet, zero-l
   assert.ok(workflowSrc.includes('drawable-nodpi/widget_preview_monthly_calendar.png'));
   assert.ok(workflowSrc.includes('layout/widget_monthly_calendar_compact.xml'));
 });
+
+test('Sesi 17: Menu Tahun + Shio/Picker, Jadwal 1 Tahun, Poles Minggu/Hari, Filter Libur & Anti-Sudut Putih', async () => {
+  // TGL-069: YearOverviewView dinamis (tanpa hardcoded 2027), Shio, picker bottom sheet & swipe
+  const yearSrc = fs.readFileSync(path.resolve('src/components/YearOverviewView.tsx'), 'utf8');
+  assert.ok(!yearSrc.includes('onChangeYear(2027)'));
+  assert.ok(!yearSrc.match(/>\s*2027\s*</));
+  assert.ok(yearSrc.includes('getShio(new Date(year, 6, 1))'));
+  assert.ok(yearSrc.includes('t-yp-sheet'));
+  assert.ok(yearSrc.includes('handleGridTouchEnd'));
+
+  // TGL-070: buildYearSchedule mencakup 1 Jan - 31 Des (libur, cuti, Islam, acara)
+  const { buildYearSchedule } = await import('../src/lib/views.ts');
+  const yearGroups = buildYearSchedule(
+    2027,
+    [
+      {
+        id: 'ev-s17',
+        title: 'Evaluasi Kuartal',
+        date: '2027-11-18',
+        category: 'work',
+        repeat: 'none',
+      },
+    ],
+    {
+      region: 'ID',
+      showHolidays: true,
+      showIslamicNotes: true,
+      hijriMethod: 'kemenag',
+      hijriOffset: 0,
+      maghribRollover: false,
+    }
+  );
+  assert.ok(yearGroups.some((g) => g.holidays.some((h) => h.type === 'national')));
+  assert.ok(yearGroups.some((g) => g.holidays.some((h) => h.type === 'cuti')));
+  assert.ok(yearGroups.some((g) => g.islamicNotes.length > 0));
+  assert.ok(yearGroups.some((g) => g.dateKey === '2027-11-18' && g.events.some((e) => e.id === 'ev-s17')));
+  assert.ok(yearGroups.every((g) => g.dateKey.startsWith('2027-')));
+
+  // TGL-071: CalendarViews floating date pill + Shio/Neptu card + edge fade timeline
+  const viewsSrc = fs.readFileSync(path.resolve('src/components/CalendarViews.tsx'), 'utf8');
+  assert.ok(viewsSrc.includes('t-schedule-float-pill'));
+  assert.ok(viewsSrc.includes('t-day-head-card'));
+  assert.ok(viewsSrc.includes('t-timeline-fade'));
+  assert.ok(viewsSrc.includes('summary.shio'));
+  assert.ok(viewsSrc.includes('summary.javanese.neptuTotal'));
+
+  // TGL-072: HolidaysView single-line carousel + auto-hide <> + edge fades
+  const holidaysSrc = fs.readFileSync(path.resolve('src/components/HolidaysView.tsx'), 'utf8');
+  assert.ok(holidaysSrc.includes('t-pill-carousel'));
+  assert.ok(holidaysSrc.includes('t-pill-arrow'));
+  assert.ok(holidaysSrc.includes('t-pill-fade'));
+
+  // TGL-073: TaskDescription full-bleed opaque & normalisasi warna hex
+  const iconMgrJava = fs.readFileSync(
+    path.resolve('android-native/capacitor-java/com/tanggalan/fsw/DynamicDateIconManager.java'),
+    'utf8'
+  );
+  assert.ok(iconMgrJava.includes('applyTaskDescription'));
+  assert.ok(iconMgrJava.includes('canvas.drawColor(opaqueBg)'));
+  const mainJava = fs.readFileSync(
+    path.resolve('android-native/capacitor-java/com/tanggalan/fsw/MainActivity.java'),
+    'utf8'
+  );
+  assert.ok(mainJava.includes('DynamicDateIconManager.applyTaskDescription(this)'));
+  const genPy = fs.readFileSync(path.resolve('scripts/generate-daily-palette-icons.py'), 'utf8');
+  assert.ok(genPy.includes('normalize_opaque_hex'));
+});
+

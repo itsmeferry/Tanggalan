@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.2.3-beta',
+    items: [
+      'Menu Tahun kini menampilkan Shio tahunan, pemilih tahun ala Samsung (4×3) dalam bottom sheet, dan geser kiri-kanan untuk berpindah tahun.',
+      'Menu Jadwal menampilkan seluruh agenda 1 tahun penuh (Libur Nasional, Cuti Bersama, Catatan Islam, dan acara kamu) lengkap dengan pill tanggal melayang dinamis saat scroll.',
+      'Tampilan Minggu dan Hari dipoles: sudut aktif square-circle, fade lembut atas-bawah, teks jam lebih terbaca tanpa terpotong di tengah kata, serta kartu header Hari dengan Shio & Neptu.',
+      'Filter Hari Libur kini satu baris geser horizontal dengan tombol panah otomatis sembunyi dan fade tepi halus.',
+      'Perbaikan kebocoran sudut putih pada ikon aplikasi di Recent Apps Android dengan latar penuh opak sesuai tema aktif.',
+    ],
+  },
+  {
     version: '0.2.2-beta',
     items: [
       'Pratinjau resmi untuk ketiga widget (Ikon 1×1, Hitung Mundur 3×1, dan Kalender Bulanan) di pemilih widget Android.',

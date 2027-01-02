@@ -1,4 +1,11 @@
-import { formatDateKey, parseDateKey } from '../data/holidays';
+import {
+  formatDateKey,
+  getHolidaysForDate,
+  parseDateKey,
+  type HolidayItem,
+  type HolidayRegion,
+} from '../data/holidays';
+import { getDaySummary, type HijriMethod } from './calendarMath';
 import { getEventsForDate, type CalendarEvent } from './events';
 
 /** Monday (local) of the week containing `date`. */
@@ -94,6 +101,128 @@ export function groupSchedule(
     const dayEvents = getEventsForDate(events, dateKey);
     if (dayEvents.length > 0) groups.push({ dateKey, date, events: dayEvents });
   }
+  return groups;
+}
+
+export interface IslamicDayNote {
+  label: string;
+  tag: string;
+  tone: 'normal' | 'fasting' | 'isbat' | 'prohibited';
+}
+
+const ISLAMIC_MAJOR_EVENTS = new Set([
+  'Tahun Baru Hijriah',
+  "Tasu'a",
+  'Asyura',
+  'Maulid Nabi Muhammad SAW',
+  "Isra' Mi'raj",
+  "Nisfu Sya'ban",
+  "Nuzulul Qur'an",
+  'Hari Tarwiyah',
+  'Hari Arafah',
+]);
+
+/** Extracts notable Islamic calendar notes matching IslamicNotesCard.tsx logic. */
+export function getIslamicNotesForDate(
+  date: Date,
+  hijriMethod: HijriMethod,
+  hijriOffset: number,
+  maghribRollover: boolean
+): IslamicDayNote[] {
+  const s = getDaySummary(date, hijriMethod, hijriOffset, maghribRollover);
+  const notes: IslamicDayNote[] = [];
+
+  if (s.hijri.isSidangIsbat) {
+    notes.push({
+      label:
+        s.hijri.month === 9
+          ? 'Awal Ramadan'
+          : s.hijri.month === 10
+            ? '1 Syawal (Idul Fitri)'
+            : '10 Dzulhijjah (Idul Adha)',
+      tag: 'Menunggu Sidang Isbat',
+      tone: 'isbat',
+    });
+  }
+
+  for (const ev of s.hijri.events) {
+    const isProhibited = s.hijri.isFastingProhibited && ev.includes('Tasyrik');
+    if (isProhibited || ISLAMIC_MAJOR_EVENTS.has(ev)) {
+      notes.push({
+        label: ev,
+        tag: `${s.hijri.day} ${s.hijri.monthName}`,
+        tone: isProhibited
+          ? 'prohibited'
+          : ev.includes('Tasu') || ev.includes('Asyura') || ev.includes('Arafah') || ev.includes('Tarwiyah')
+            ? 'fasting'
+            : 'normal',
+      });
+    }
+  }
+
+  if (s.hijri.month === 10 && s.hijri.day === 2) {
+    notes.push({
+      label: 'Mulai Puasa Sunnah Syawal (6 hari)',
+      tag: `2–7 ${s.hijri.monthName}`,
+      tone: 'fasting',
+    });
+  }
+
+  return notes;
+}
+
+export interface YearScheduleGroup {
+  dateKey: string;
+  date: Date;
+  holidays: HolidayItem[];
+  islamicNotes: IslamicDayNote[];
+  events: CalendarEvent[];
+}
+
+export interface BuildYearScheduleOptions {
+  region: HolidayRegion;
+  showHolidays: boolean;
+  showIslamicNotes?: boolean;
+  hijriMethod: HijriMethod;
+  hijriOffset: number;
+  maghribRollover: boolean;
+}
+
+/**
+ * Full-year (1 Jan – 31 Des) schedule uniting user events/reminders/notes
+ * (including recurring), Libur Nasional, Cuti Bersama, and Catatan Penting Islam.
+ */
+export function buildYearSchedule(
+  year: number,
+  events: CalendarEvent[],
+  options: BuildYearScheduleOptions
+): YearScheduleGroup[] {
+  const {
+    region,
+    showHolidays,
+    showIslamicNotes = true,
+    hijriMethod,
+    hijriOffset,
+    maghribRollover,
+  } = options;
+  const groups: YearScheduleGroup[] = [];
+  const cursor = new Date(year, 0, 1);
+
+  while (cursor.getFullYear() === year) {
+    const date = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
+    const dateKey = formatDateKey(date);
+    const holidays = showHolidays ? getHolidaysForDate(dateKey, region) : [];
+    const islamicNotes = showIslamicNotes
+      ? getIslamicNotesForDate(date, hijriMethod, hijriOffset, maghribRollover)
+      : [];
+    const dayEvents = getEventsForDate(events, dateKey);
+
+    if (holidays.length > 0 || islamicNotes.length > 0 || dayEvents.length > 0) {
+      groups.push({ dateKey, date, holidays, islamicNotes, events: dayEvents });
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
   return groups;
 }
 

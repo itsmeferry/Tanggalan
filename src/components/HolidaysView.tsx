@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   HOLIDAY_REGIONS,
   getHolidaysForYear,
@@ -29,6 +30,10 @@ export const HolidaysView: React.FC<HolidaysViewProps> = ({
   const [filter, setFilter] = useState<FilterMode>('all');
   const displayYear = year >= 2027 ? year : 2027;
 
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
   const allHolidays = useMemo(
     () => getHolidaysForYear(displayYear, region),
     [displayYear, region]
@@ -49,8 +54,43 @@ export const HolidaysView: React.FC<HolidaysViewProps> = ({
     return allHolidays;
   }, [allHolidays, filter]);
 
+  const updateScrollEdges = useCallback(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(maxScroll > 2 && el.scrollLeft < maxScroll - 2);
+  }, []);
+
+  useEffect(() => {
+    updateScrollEdges();
+    const el = stripRef.current;
+    if (!el) return;
+
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScrollEdges) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', updateScrollEdges, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateScrollEdges);
+    };
+  }, [updateScrollEdges, allHolidays.length, longWeekends.length, lang]);
+
+  const scrollFilterStrip = (direction: -1 | 1) => {
+    const el = stripRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * Math.max(160, Math.round(el.clientWidth * 0.65)), behavior: 'smooth' });
+  };
+
   const fmtDate = (d: Date) =>
     `${String(d.getDate()).padStart(2, '0')} ${MONTH_NAMES[lang][d.getMonth()]} ${d.getFullYear()}`;
+
+  const filterTabs: { id: FilterMode; label: string }[] = [
+    { id: 'all', label: `Semua (${allHolidays.length})` },
+    { id: 'national', label: `${t.holidays} (${natCount})` },
+    { id: 'cuti', label: `${t.cutiBersama} (${cutiCount})` },
+    { id: 'long', label: `Long Weekend (${longWeekends.length})` },
+  ];
 
   return (
     <div className="flex flex-col gap-5">
@@ -82,24 +122,55 @@ export const HolidaysView: React.FC<HolidaysViewProps> = ({
           </div>
         </div>
 
-        {/* Borderless Tonal Filter Tabs (no checkmarks, no thin active outlines) */}
-        <div className="flex flex-wrap gap-2">
-          {[
-            { id: 'all' as FilterMode, label: `Semua (${allHolidays.length})` },
-            { id: 'national' as FilterMode, label: `${t.holidays} (${natCount})` },
-            { id: 'cuti' as FilterMode, label: `${t.cutiBersama} (${cutiCount})` },
-            { id: 'long' as FilterMode, label: `Long Weekend (${longWeekends.length})` },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`t-option-pill ${filter === tab.id ? 'is-active-tonal' : ''}`}
-              style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.8rem' }}
-              onClick={() => setFilter(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
+        {/* Single-line Horizontal Filter Carousel with Auto-Hide <> & 3-Stop Edge Fades */}
+        <div className="t-pill-carousel">
+          <div
+            className={`t-pill-fade is-left${canScrollLeft ? ' is-visible' : ''}`}
+            aria-hidden="true"
+          />
+          <div
+            ref={stripRef}
+            className="t-pill-strip"
+            role="tablist"
+            aria-label="Filter hari libur"
+            onScroll={updateScrollEdges}
+          >
+            {filterTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={filter === tab.id}
+                className={`t-option-pill t-pill-item ${filter === tab.id ? 'is-active-tonal' : ''}`}
+                onClick={() => setFilter(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div
+            className={`t-pill-fade is-right${canScrollRight ? ' is-visible' : ''}`}
+            aria-hidden="true"
+          />
+
+          <button
+            type="button"
+            className={`t-pill-arrow is-left${canScrollLeft ? ' is-visible' : ''}`}
+            aria-label="Geser filter ke kiri"
+            tabIndex={canScrollLeft ? 0 : -1}
+            onClick={() => scrollFilterStrip(-1)}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <button
+            type="button"
+            className={`t-pill-arrow is-right${canScrollRight ? ' is-visible' : ''}`}
+            aria-label="Geser filter ke kanan"
+            tabIndex={canScrollRight ? 0 : -1}
+            onClick={() => scrollFilterStrip(1)}
+          >
+            <ChevronRight size={16} />
+          </button>
         </div>
       </section>
 
@@ -113,7 +184,7 @@ export const HolidaysView: React.FC<HolidaysViewProps> = ({
               onClick={() => onJumpToDate(parseDateKey(lw.start))}
             >
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-display font-extrabold text-2xl tabular-nums" style={{ color: 'var(--t-primary)' }}>
+                <span className="font-display font-extrabold text-2xl tabular-nums" style={{ color: 'var(--t-primary-ink)' }}>
                   {lw.days} Hari
                 </span>
                 <span className="text-xs tabular-nums" style={{ color: 'var(--t-on-surface-muted)' }}>

@@ -184,10 +184,20 @@ def build_adaptive_mipmap_xml(code: str, dd: str) -> str:
 """
 
 
+def normalize_opaque_hex(color: str) -> str:
+    clean = color.strip().lstrip("#")
+    if len(clean) == 8:
+        clean = clean[2:]
+    if len(clean) != 6 or not re.fullmatch(r"[0-9A-Fa-f]{6}", clean):
+        return "#F2FBFB"
+    return f"#{clean.upper()}"
+
+
 def build_colors_xml(palettes: list[dict[str, str]]) -> str:
     lines = ['<?xml version="1.0" encoding="utf-8"?>', "<resources>"]
     for p in palettes:
-        lines.append(f'    <color name="ic_palette_bg_{p["code"]}">{p["surface"]}</color>')
+        bg_hex = normalize_opaque_hex(p["surface"])
+        lines.append(f'    <color name="ic_palette_bg_{p["code"]}">{bg_hex}</color>')
     lines.append("</resources>")
     lines.append("")
     return "\n".join(lines)

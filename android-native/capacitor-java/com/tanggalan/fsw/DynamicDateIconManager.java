@@ -1,9 +1,17 @@
 package com.tanggalan.fsw;
 
+import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import com.tanggalan.fsw.widgets.TanggalanWidgetSpec;
 import com.tanggalan.fsw.widgets.WidgetPrefs;
 import java.util.Calendar;
 import java.util.Locale;
@@ -13,6 +21,8 @@ import java.util.Locale;
  * Manages all 14 palettes (00..13) x 31 dates (01..31) = 434 .DayIcon_{code}_{dd} aliases
  * so the main app icon ALWAYS displays BOTH today's date AND the active theme palette.
  * Only .DayIcon_00_01 starts enabled="true" in AndroidManifest.xml.
+ * TGL-073: Also renders a full-bleed opaque TaskDescription icon so Android Recent Apps
+ * never leaks white/transparent corners behind the app icon.
  */
 public final class DynamicDateIconManager {
     public static final String PREFS_NAME = "tanggalan_icon_prefs";
@@ -25,8 +35,77 @@ public final class DynamicDateIconManager {
     public static final String MODE_AUTO = "auto";
     public static final String MODE_PALETTE = "palette";
     public static final String DEFAULT_ALIAS = "com.tanggalan.fsw.DayIcon_00_01";
+    private static final int TASK_ICON_SIZE_PX = 256;
 
     private DynamicDateIconManager() {}
+
+    /**
+     * TGL-073: Applies a full-bleed opaque square TaskDescription icon matching the active
+     * palette and today's date so Android Recent Apps masks cleanly with zero white corners.
+     */
+    @SuppressWarnings("deprecation")
+    public static void applyTaskDescription(Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        try {
+            String code = getEffectivePaletteCode(activity);
+            TanggalanWidgetSpec.PaletteColors pal = TanggalanWidgetSpec.paletteForCode(code);
+            boolean dark = WidgetPrefs.isDark(activity);
+            int bgColor = 0xFF000000 | (pal.bg(dark) & 0x00FFFFFF);
+            int day = todayDayOfMonth();
+            Bitmap icon = renderFullBleedTaskIcon(day, pal, dark, bgColor);
+            String label = activity.getString(R.string.app_name);
+            activity.setTaskDescription(new ActivityManager.TaskDescription(label, icon, bgColor));
+        } catch (Exception ignored) {
+            // Safe no-op on restricted OEM ROMs.
+        }
+    }
+
+    private static Bitmap renderFullBleedTaskIcon(
+        int day,
+        TanggalanWidgetSpec.PaletteColors pal,
+        boolean dark,
+        int opaqueBg
+    ) {
+        Bitmap bitmap = Bitmap.createBitmap(
+            TASK_ICON_SIZE_PX, TASK_ICON_SIZE_PX, Bitmap.Config.ARGB_8888
+        );
+        Canvas canvas = new Canvas(bitmap);
+        // Full-bleed edge-to-edge opaque background (zero transparent/white corners!)
+        canvas.drawColor(opaqueBg);
+
+        float scale = TASK_ICON_SIZE_PX / 1024f;
+        canvas.scale(scale, scale);
+
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setStyle(Paint.Style.FILL);
+
+        // Top capsule motif
+        int capColor = dark
+            ? TanggalanWidgetSpec.withAlpha(pal.primaryInkDark, 96)
+            : pal.primaryContainer;
+        paint.setColor(capColor);
+        canvas.drawRoundRect(new RectF(260f, 188f, 764f, 286f), 49f, 49f, paint);
+
+        // Crisp centered date numeral (1..31)
+        Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        numPaint.setColor(pal.primaryInk(dark));
+        numPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        numPaint.setTextAlign(Paint.Align.CENTER);
+        numPaint.setTextSize(day < 10 ? 410f : 365f);
+        Paint.FontMetrics fm = numPaint.getFontMetrics();
+        float cy = 534f - (fm.ascent + fm.descent) * 0.5f;
+        canvas.drawText(String.valueOf(day), 512f, cy, numPaint);
+
+        // Bottom signature motif: pill + dot + dot (▬ ● ●)
+        paint.setColor(dark ? pal.primaryInkDark : pal.dot1);
+        canvas.drawRoundRect(new RectF(348f, 756f, 464f, 816f), 30f, 30f, paint);
+        paint.setColor(pal.dot2);
+        canvas.drawCircle(528f, 786f, 30f, paint);
+        paint.setColor(pal.dot3);
+        canvas.drawCircle(632f, 786f, 30f, paint);
+
+        return bitmap;
+    }
 
     public static String aliasClassName(String paletteCode, int day) {
         String safeCode = normalizePaletteCode(paletteCode);

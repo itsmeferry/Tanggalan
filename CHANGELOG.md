@@ -2,6 +2,21 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.2.3-beta] - 2027-01-02
+
+- **`versionName`:** `0.2.3-beta` | **`versionCode`:** `26` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Menu Tahun + Shio + Year Picker Bottom Sheet (`TGL-069`)**: Menampilkan Shio tahun aktif (`getShio(new Date(year, 6, 1))`) di samping angka tahun besar, mengganti pill hardcoded `2027` menjadi dinamis `{year}`, menambahkan pemilih tahun ala Samsung Calendar dalam bottom sheet 4×3 (±12 tahun `<` `>`, borderless + Good Shadow, slide-up GPU tanpa blur), serta gesture swipe kiri/kanan pada grid 12 bulan dengan transisi cepat `translate3d` (`200ms`).
+- **Menu Jadwal 1 Tahun Penuh & Floating Date Pill (`TGL-070`)**: Menambahkan `buildYearSchedule()` & `getIslamicNotesForDate()` di `src/lib/views.ts` (tetap menjaga kompatibilitas `groupSchedule()`) untuk menyatukan acara/pengingat/catatan pengguna (termasuk berulang), Libur Nasional (merah lembut), Cuti Bersama (kuning/amber lembut), dan Catatan Penting Islam (tonal tema + titik hijau) sepanjang `1 Jan – 31 Des`, kontrol lompat tahun di atas/bawah, serta pill tanggal melayang dinamis (*sticky*, tanpa blur) yang diperbarui via `requestAnimationFrame` tanpa spam re-render React.
+
+### Changed
+- **Poles Menu Minggu & Hari (`TGL-071`)**: Strip pekan borderless dengan sudut aktif *square-circle*, chip acara seharian satu baris geser horizontal tanpa scrollbar, perbaikan wrapping blok jam (`overflow-wrap: break-word`, `-webkit-line-clamp: 2`, tanpa pemotongan tengah kata), 3-stop edge fade atas/bawah garis waktu, serta kartu header Hari tonal borderless lengkap dengan Shio/Neptu dan tombol navigasi proporsional.
+- **Filter Horizontal Menu Libur (`TGL-072`)**: Mengubah baris pill filter Libur menjadi satu baris `flex-nowrap overflow-x-auto` tanpa scrollbar, tombol bulat `<` `>` yang otomatis sembunyi di ujung scroll atau saat semua pill muat, dan 3-stop edge fade kiri/kanan tanpa blur.
+
+### Fixed
+- **Kebocoran Sudut Putih Ikon Recent Apps (`TGL-073`)**: Mengubah seluruh 10 PNG `mipmap-*/ic_launcher*.png` & `ic_launcher_round.png` menjadi latar penuh opak `#F2FBFB` (`alpha=255` di keempat sudut), menormalisasi hex `ic_palette_bg_{code}` di `scripts/generate-daily-palette-icons.py` menjadi `#RRGGBB` opak, dan menambahkan `DynamicDateIconManager.applyTaskDescription(Activity)` dengan bitmap persegi full-bleed opak sesuai palet + tanggal aktif.
+
 ## [0.2.2-beta] - 2027-01-02
 
 - **`versionName`:** `0.2.2-beta` | **`versionCode`:** `25` (see [`VERSIONING.md`](./VERSIONING.md))

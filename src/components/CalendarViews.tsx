@@ -12,8 +12,9 @@ import {
 import { triggerHaptic } from '../lib/haptics';
 import {
   addDaysLocal,
+  buildYearSchedule,
+  getIslamicNotesForDate,
   groupReminders,
-  groupSchedule,
   layoutTimedEvents,
   weekDates,
   type ReminderBucket,
@@ -39,7 +40,7 @@ interface CalendarViewsProps {
   onAddReminder: () => void;
 }
 
-const HOUR_PX = 52;
+const HOUR_PX = 54;
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const fmtTime = (t?: string) => (t ?? '').replace(':', '.');
 
@@ -112,28 +113,35 @@ const EventCard: React.FC<{
   );
 };
 
-const HolidayCards: React.FC<{ dateKey: string; region: HolidayRegion; show: boolean }> = ({
-  dateKey,
-  region,
-  show,
-}) => {
+const HolidayCards: React.FC<{
+  dateKey: string;
+  date: Date;
+  region: HolidayRegion;
+  show: boolean;
+  onSelectDate?: (date: Date) => void;
+}> = ({ dateKey, date, region, show, onSelectDate }) => {
   if (!show) return null;
+  const list = getHolidaysForDate(dateKey, region);
   return (
     <>
-      {getHolidaysForDate(dateKey, region).map((h) => (
-        <div
-          key={`${h.date}-${h.name}`}
-          className="t-event-card is-static t-view-in"
-          style={
-            h.type === 'national'
-              ? { backgroundColor: '#E05252', color: '#FFFFFF' }
-              : { backgroundColor: '#F2B63C', color: '#3A2A05' }
-          }
-        >
-          <small>{h.type === 'national' ? 'Seharian · Libur Nasional' : 'Seharian · Cuti Bersama'}</small>
-          <b>{h.name}</b>
-        </div>
-      ))}
+      {list.map((h) => {
+        const isNat = h.type === 'national';
+        return (
+          <button
+            key={`${h.date}-${h.name}`}
+            type="button"
+            className={`t-event-card t-view-in t-sched-special ${isNat ? 'is-national' : 'is-cuti'}`}
+            onClick={() => onSelectDate?.(date)}
+          >
+            <small className="t-sched-special-meta">
+              <span className={`t-sched-dot ${isNat ? 'is-national' : 'is-cuti'}`} aria-hidden="true" />
+              {isNat ? 'Libur Nasional' : 'Cuti Bersama'}
+            </small>
+            <b>{h.name}</b>
+            {h.note && <span>{h.note}</span>}
+          </button>
+        );
+      })}
     </>
   );
 };
@@ -169,76 +177,312 @@ const Timeline: React.FC<TimelineProps> = ({
   }, [days[0] ? formatDateKey(days[0]) : '', days.length]);
 
   return (
-    <div ref={scrollRef} className="t-timeline-scroll" aria-label="Garis waktu per jam">
-      <div className="t-timeline" style={{ height: 24 * HOUR_PX }}>
-        {Array.from({ length: 24 }, (_, h) => (
-          <div key={h} className="t-timeline-hour" style={{ top: h * HOUR_PX }}>
-            <span>{String(h).padStart(2, '0')}.00</span>
-          </div>
-        ))}
-        <div
-          className="t-timeline-cols"
-          style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
-        >
-          {days.map((day) => {
-            const key = formatDateKey(day);
-            const blocks = layoutTimedEvents(getEventsForDate(events, key));
-            return (
-              <div
-                key={key}
-                className={`t-timeline-col${key === selectedKey ? ' is-selected' : ''}`}
-              >
-                {blocks.map((block) => {
-                  const meta = calendarMeta(block.event.category);
-                  const width = 100 / block.lanes;
-                  return (
-                    <button
-                      key={`${block.event.id}-${key}`}
-                      type="button"
-                      className="t-timeline-block"
-                      style={{
-                        top: (block.startMin / 60) * HOUR_PX + 1,
-                        height: Math.max(26, ((block.endMin - block.startMin) / 60) * HOUR_PX - 3),
-                        left: `calc(${block.lane * width}% + 1px)`,
-                        width: `calc(${width}% - 2px)`,
-                        backgroundColor: meta.solid,
-                        color: meta.onSolid,
-                      }}
-                      onClick={() => onOpenEvent(block.event, key)}
-                      aria-label={`${block.event.title} ${fmtTime(block.event.time)}`}
-                    >
-                      <b>
-                        {block.event.emoji ? `${block.event.emoji} ` : ''}
-                        {block.event.title}
-                      </b>
-                      {wide && (
-                        <small>
-                          {fmtTime(block.event.time)}
-                          {block.event.endTime ? ` – ${fmtTime(block.event.endTime)}` : ''}
-                          {block.event.location ? ` · ${block.event.location}` : ''}
-                        </small>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-        {todayInRange && (
+    <div className="t-timeline-wrap">
+      <div className="t-timeline-fade is-top" aria-hidden="true" />
+      <div ref={scrollRef} className="t-timeline-scroll" aria-label="Garis waktu per jam">
+        <div className="t-timeline" style={{ height: 24 * HOUR_PX }}>
+          {Array.from({ length: 24 }, (_, h) => (
+            <div key={h} className="t-timeline-hour" style={{ top: h * HOUR_PX }}>
+              <span>{String(h).padStart(2, '0')}.00</span>
+            </div>
+          ))}
           <div
-            className="t-now-line"
-            style={{ top: (nowMin / 60) * HOUR_PX }}
-            aria-label={`Sekarang ${String(Math.floor(nowMin / 60)).padStart(2, '0')}.${String(nowMin % 60).padStart(2, '0')}`}
+            className="t-timeline-cols"
+            style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
           >
-            <span>
-              {String(Math.floor(nowMin / 60)).padStart(2, '0')}.
-              {String(nowMin % 60).padStart(2, '0')}
-            </span>
+            {days.map((day) => {
+              const key = formatDateKey(day);
+              const blocks = layoutTimedEvents(getEventsForDate(events, key));
+              return (
+                <div
+                  key={key}
+                  className={`t-timeline-col${key === selectedKey ? ' is-selected' : ''}`}
+                >
+                  {blocks.map((block) => {
+                    const meta = calendarMeta(block.event.category);
+                    const width = 100 / block.lanes;
+                    return (
+                      <button
+                        key={`${block.event.id}-${key}`}
+                        type="button"
+                        className={`t-timeline-block${wide ? ' is-wide' : ' is-narrow'}`}
+                        style={{
+                          top: (block.startMin / 60) * HOUR_PX + 1,
+                          height: Math.max(28, ((block.endMin - block.startMin) / 60) * HOUR_PX - 3),
+                          left: `calc(${block.lane * width}% + 1px)`,
+                          width: `calc(${width}% - 2px)`,
+                          backgroundColor: meta.solid,
+                          color: meta.onSolid,
+                        }}
+                        onClick={() => onOpenEvent(block.event, key)}
+                        aria-label={`${block.event.title} ${fmtTime(block.event.time)}`}
+                      >
+                        <b>
+                          {block.event.emoji ? `${block.event.emoji} ` : ''}
+                          {block.event.title}
+                        </b>
+                        {wide && (
+                          <small>
+                            {fmtTime(block.event.time)}
+                            {block.event.endTime ? ` – ${fmtTime(block.event.endTime)}` : ''}
+                            {block.event.location ? ` · ${block.event.location}` : ''}
+                          </small>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
           </div>
-        )}
+          {todayInRange && (
+            <div
+              className="t-now-line"
+              style={{ top: (nowMin / 60) * HOUR_PX }}
+              aria-label={`Sekarang ${String(Math.floor(nowMin / 60)).padStart(2, '0')}.${String(nowMin % 60).padStart(2, '0')}`}
+            >
+              <span>
+                {String(Math.floor(nowMin / 60)).padStart(2, '0')}.
+                {String(nowMin % 60).padStart(2, '0')}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
+      <div className="t-timeline-fade is-bottom" aria-hidden="true" />
     </div>
+  );
+};
+
+interface ScheduleYearViewProps {
+  year: number;
+  selectedDate: Date;
+  todayKey: string;
+  events: CalendarEvent[];
+  lang: LangCode;
+  region: HolidayRegion;
+  showHolidays: boolean;
+  hijriMethod: HijriMethod;
+  hijriOffset: number;
+  maghribRollover: boolean;
+  hapticsEnabled: boolean;
+  onSelectDate: (date: Date) => void;
+  onOpenEvent: (ev: CalendarEvent, occurrenceDateKey?: string) => void;
+}
+
+const ScheduleYearView: React.FC<ScheduleYearViewProps> = ({
+  year,
+  todayKey,
+  events,
+  lang,
+  region,
+  showHolidays,
+  hijriMethod,
+  hijriOffset,
+  maghribRollover,
+  hapticsEnabled,
+  onSelectDate,
+  onOpenEvent,
+}) => {
+  const tomorrowKey = formatDateKey(addDaysLocal(new Date(), 1));
+  const groups = useMemo(
+    () =>
+      buildYearSchedule(year, events, {
+        region,
+        showHolidays,
+        showIslamicNotes: true,
+        hijriMethod,
+        hijriOffset,
+        maghribRollover,
+      }),
+    [year, events, region, showHolidays, hijriMethod, hijriOffset, maghribRollover]
+  );
+
+  const containerRef = useRef<HTMLElement>(null);
+  const floatPillTextRef = useRef<HTMLSpanElement>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const formatFloatLabel = (date: Date) =>
+    `${WEEKDAY_SHORT[lang][date.getDay()].slice(0, 3)}, ${date.getDate()} ${MONTH_SHORT[date.getMonth()]} ${date.getFullYear()}`;
+
+  const defaultFloatLabel = useMemo(() => {
+    const todayHit = groups.find((g) => g.dateKey >= todayKey);
+    const seed = todayHit?.date ?? groups[0]?.date ?? new Date(year, 0, 1);
+    return formatFloatLabel(seed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, todayKey, year, lang]);
+
+  // Direct DOM text mutation throttled by rAF so scrolling causes zero React re-renders.
+  useEffect(() => {
+    const el = floatPillTextRef.current;
+    if (el) el.textContent = defaultFloatLabel;
+
+    const updateActiveDate = () => {
+      rafRef.current = null;
+      const root = containerRef.current;
+      const pill = floatPillTextRef.current;
+      if (!root || !pill) return;
+      const nodes = root.querySelectorAll<HTMLElement>('[data-sched-label]');
+      if (nodes.length === 0) return;
+
+      const threshold = 112;
+      let activeLabel = nodes[0].dataset.schedLabel ?? defaultFloatLabel;
+      for (let i = 0; i < nodes.length; i++) {
+        const rect = nodes[i].getBoundingClientRect();
+        if (rect.top <= threshold) {
+          activeLabel = nodes[i].dataset.schedLabel ?? activeLabel;
+        } else {
+          break;
+        }
+      }
+      if (pill.textContent !== activeLabel) {
+        pill.textContent = activeLabel;
+      }
+    };
+
+    const onScroll = () => {
+      if (rafRef.current === null) {
+        rafRef.current = window.requestAnimationFrame(updateActiveDate);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    updateActiveDate();
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [defaultFloatLabel]);
+
+  const jumpYear = (delta: number) => {
+    triggerHaptic('tick', hapticsEnabled);
+    onSelectDate(new Date(year + delta, 0, 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <section ref={containerRef} className="t-view t-view-in t-schedule-year" aria-label={`Jadwal tahun ${year}`}>
+      {/* Sticky Floating Dynamic Date Pill (solid theme surface, Good Shadow, no blur) */}
+      <div className="t-schedule-float-wrap" aria-live="off">
+        <div className="t-schedule-float-pill">
+          <span ref={floatPillTextRef} className="tabular-nums">
+            {defaultFloatLabel}
+          </span>
+        </div>
+      </div>
+
+      {/* Top year jump bar */}
+      <div className="t-schedule-year-bar">
+        <button type="button" className="t-schedule-year-btn" onClick={() => jumpYear(-1)}>
+          <ChevronLeft size={16} />
+          <span className="tabular-nums">{year - 1}</span>
+        </button>
+        <div className="t-schedule-year-meta">
+          <b className="tabular-nums">Jadwal {year}</b>
+          <span>1 Jan – 31 Des · {groups.length} hari</span>
+        </div>
+        <button type="button" className="t-schedule-year-btn" onClick={() => jumpYear(1)}>
+          <span className="tabular-nums">{year + 1}</span>
+          <ChevronRight size={16} />
+        </button>
+      </div>
+
+      {groups.length === 0 && (
+        <div className="t-view-empty">
+          <b>Belum ada jadwal di {year}</b>
+          <span>Libur, catatan penting Islam, dan acara yang kamu buat akan tampil di sini.</span>
+        </div>
+      )}
+
+      {groups.map((group) => {
+        const gSummary = getDaySummary(group.date, hijriMethod, hijriOffset, maghribRollover);
+        const shortLabel = formatFloatLabel(group.date);
+        const label =
+          group.dateKey === todayKey
+            ? `Hari ini · ${WEEKDAY_FULL[lang][group.date.getDay()]}, ${group.date.getDate()} ${MONTH_SHORT[group.date.getMonth()]}`
+            : group.dateKey === tomorrowKey
+              ? `Besok · ${WEEKDAY_FULL[lang][group.date.getDay()]}, ${group.date.getDate()} ${MONTH_SHORT[group.date.getMonth()]}`
+              : `${WEEKDAY_FULL[lang][group.date.getDay()]}, ${group.date.getDate()} ${MONTH_SHORT[group.date.getMonth()]}`;
+
+        return (
+          <div
+            key={group.dateKey}
+            className="t-schedule-group"
+            data-sched-label={shortLabel}
+          >
+            <button
+              type="button"
+              className={`t-schedule-pill t-schedule-pill-btn${group.dateKey === todayKey ? ' is-today' : ''}`}
+              onClick={() => onSelectDate(group.date)}
+            >
+              {label} · {gSummary.javanese.weton}
+            </button>
+
+            {group.holidays.map((h) => {
+              const isNat = h.type === 'national';
+              return (
+                <button
+                  key={`${h.date}-${h.name}`}
+                  type="button"
+                  className={`t-event-card t-sched-special ${isNat ? 'is-national' : 'is-cuti'}`}
+                  onClick={() => onSelectDate(group.date)}
+                >
+                  <small className="t-sched-special-meta">
+                    <span className={`t-sched-dot ${isNat ? 'is-national' : 'is-cuti'}`} aria-hidden="true" />
+                    {isNat ? 'Libur Nasional' : 'Cuti Bersama'}
+                  </small>
+                  <b>{h.name}</b>
+                  {h.note && <span>{h.note}</span>}
+                </button>
+              );
+            })}
+
+            {group.islamicNotes.map((note, idx) => (
+              <button
+                key={`${group.dateKey}-islam-${idx}`}
+                type="button"
+                className="t-event-card t-sched-special is-islam"
+                onClick={() => onSelectDate(group.date)}
+              >
+                <small className="t-sched-special-meta">
+                  <span className="t-sched-dot is-islam" aria-hidden="true" />
+                  Catatan Islam · {note.tag}
+                </small>
+                <b>{note.label}</b>
+              </button>
+            ))}
+
+            {group.events.map((ev, i) => (
+              <EventCard
+                key={`${ev.id}-${group.dateKey}`}
+                ev={ev}
+                occurrenceDateKey={group.dateKey}
+                onEdit={onOpenEvent}
+                index={i}
+              />
+            ))}
+          </div>
+        );
+      })}
+
+      {/* Bottom year jump bar */}
+      <div className="t-schedule-year-bar is-bottom">
+        <button type="button" className="t-schedule-year-btn" onClick={() => jumpYear(-1)}>
+          <ChevronLeft size={16} />
+          <span className="tabular-nums">Tahun {year - 1}</span>
+        </button>
+        <button type="button" className="t-schedule-year-btn" onClick={() => jumpYear(1)}>
+          <span className="tabular-nums">Tahun {year + 1}</span>
+          <ChevronRight size={16} />
+        </button>
+      </div>
+    </section>
   );
 };
 
@@ -276,10 +520,10 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
   const navButtons = (delta: number, label: string) => (
     <div className="t-view-nav">
       <button type="button" aria-label={`${label} sebelumnya`} onClick={() => move(-delta)}>
-        <ChevronLeft size={22} />
+        <ChevronLeft size={20} />
       </button>
       <button type="button" aria-label={`${label} berikutnya`} onClick={() => move(delta)}>
-        <ChevronRight size={22} />
+        <ChevronRight size={20} />
       </button>
     </div>
   );
@@ -299,7 +543,7 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
     return (
       <section className="t-view t-view-in" aria-label="Tampilan Minggu" {...swipeWeek}>
         <div className="t-view-headrow">
-          <div className="t-view-subtitle">
+          <div className="t-view-subtitle tabular-nums">
             {days[0].getDate()} {MONTH_SHORT[days[0].getMonth()]} – {days[6].getDate()}{' '}
             {MONTH_SHORT[days[6].getMonth()]} {days[6].getFullYear()}
           </div>
@@ -309,7 +553,12 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
           {days.map((day) => {
             const key = formatDateKey(day);
             const dayEvents = getEventsForDate(events, key);
-            const dots = [...new Set(dayEvents.map((ev) => ev.category))].slice(0, 3);
+            const dayHolidays = showHolidays ? getHolidaysForDate(key, region) : [];
+            const dots = [
+              ...(dayHolidays.some((h) => h.type === 'national') ? ['#E05252'] : []),
+              ...(dayHolidays.some((h) => h.type === 'cuti') ? ['#F2B63C'] : []),
+              ...[...new Set(dayEvents.map((ev) => EVENT_CATEGORY_META[ev.category].solid))],
+            ].slice(0, 3);
             const isSel = key === selectedKey;
             const isToday = key === todayKey;
             return (
@@ -327,15 +576,15 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
                 <small className={day.getDay() === 0 ? 'is-sunday' : undefined}>
                   {WEEKDAY_SHORT[lang][day.getDay()].slice(0, 3)}
                 </small>
-                <span className={`t-week-num${day.getDay() === 0 && !isSel ? ' is-sunday' : ''}`}>
+                <span className={`t-week-num tabular-nums${day.getDay() === 0 && !isSel ? ' is-sunday' : ''}`}>
                   {day.getDate()}
                 </span>
                 <span className="t-cell-dots" aria-hidden="true">
-                  {dots.map((cat) => (
+                  {dots.map((color, di) => (
                     <span
-                      key={cat}
+                      key={`${key}-dot-${di}`}
                       className="t-marker-dot"
-                      style={{ backgroundColor: EVENT_CATEGORY_META[cat].solid }}
+                      style={{ backgroundColor: color }}
                     />
                   ))}
                 </span>
@@ -346,17 +595,18 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
         {(holidays.length > 0 || allDay.length > 0) && (
           <div className="t-allday-row" aria-label="Acara seharian pekan ini">
             {holidays.map(({ h, day }) => (
-              <span
+              <button
                 key={`${h.date}-${h.name}`}
-                className="t-allday-chip"
-                style={
-                  h.type === 'national'
-                    ? { backgroundColor: '#E05252', color: '#FFFFFF' }
-                    : { backgroundColor: '#F2B63C', color: '#3A2A05' }
-                }
+                type="button"
+                className={`t-allday-chip ${h.type === 'national' ? 'is-national' : 'is-cuti'}`}
+                onClick={() => onSelectDate(day)}
               >
+                <span
+                  className={`t-sched-dot ${h.type === 'national' ? 'is-national' : 'is-cuti'}`}
+                  aria-hidden="true"
+                />
                 {day.getDate()} {MONTH_SHORT[day.getMonth()]} · {h.name}
-              </span>
+              </button>
             ))}
             {allDay.map(({ ev, key, day }) => (
               <button
@@ -388,11 +638,17 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
   if (kind === 'day') {
     const dayEvents = getEventsForDate(events, selectedKey);
     const allDay = dayEvents.filter((ev) => !ev.time);
+    const islamicNotes = getIslamicNotesForDate(
+      selectedDate,
+      hijriMethod,
+      hijriOffset,
+      maghribRollover
+    );
     return (
       <section className="t-view t-view-in" aria-label="Tampilan Hari" {...swipeDay}>
-        <div className="t-view-headrow">
-          <div className="t-day-head">
-            <span className="t-day-big">{selectedDate.getDate()}</span>
+        <div className="t-day-head-card">
+          <div className="t-day-head-main">
+            <span className="t-day-big tabular-nums">{selectedDate.getDate()}</span>
             <div className="t-day-headtext">
               <b>
                 {WEEKDAY_FULL[lang][selectedDate.getDay()]} {summary.javanese.pasaran}
@@ -403,14 +659,44 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
                 {selectedDate.getFullYear()} · {summary.hijri.day} {summary.hijri.monthName}{' '}
                 {summary.hijri.year} H
               </span>
+              <div className="t-day-meta-chips">
+                <span className="t-day-chip">
+                  Shio {summary.shio} · Neptu {summary.javanese.neptuTotal}
+                </span>
+              </div>
             </div>
           </div>
           {navButtons(1, 'Hari')}
         </div>
-        <HolidayCards dateKey={selectedKey} region={region} show={showHolidays} />
-        {allDay.map((ev, i) => (
-          <EventCard key={ev.id} ev={ev} occurrenceDateKey={selectedKey} onEdit={onOpenEvent} index={i} />
-        ))}
+
+        <div className="t-day-extras">
+          <HolidayCards
+            dateKey={selectedKey}
+            date={selectedDate}
+            region={region}
+            show={showHolidays}
+            onSelectDate={onSelectDate}
+          />
+          {islamicNotes.map((note, idx) => (
+            <div key={`day-islam-${idx}`} className="t-event-card is-static t-sched-special is-islam">
+              <small className="t-sched-special-meta">
+                <span className="t-sched-dot is-islam" aria-hidden="true" />
+                Catatan Islam · {note.tag}
+              </small>
+              <b>{note.label}</b>
+            </div>
+          ))}
+          {allDay.map((ev, i) => (
+            <EventCard
+              key={ev.id}
+              ev={ev}
+              occurrenceDateKey={selectedKey}
+              onEdit={onOpenEvent}
+              index={i}
+            />
+          ))}
+        </div>
+
         <Timeline
           days={[selectedDate]}
           events={events}
@@ -424,37 +710,22 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
   }
 
   if (kind === 'schedule') {
-    const groups = groupSchedule(events, todayKey);
-    const tomorrowKey = formatDateKey(addDaysLocal(new Date(), 1));
     return (
-      <section className="t-view t-view-in" aria-label="Tampilan Jadwal">
-        {groups.length === 0 && (
-          <div className="t-view-empty">
-            <b>Belum ada jadwal mendatang</b>
-            <span>Acara yang kamu buat akan muncul di sini, dikelompokkan per hari.</span>
-          </div>
-        )}
-        {groups.map((group) => {
-          const gSummary = getDaySummary(group.date, hijriMethod, hijriOffset, maghribRollover);
-          const label =
-            group.dateKey === todayKey
-              ? `Hari ini · ${WEEKDAY_FULL[lang][group.date.getDay()]}, ${group.date.getDate()} ${MONTH_SHORT[group.date.getMonth()]}`
-              : group.dateKey === tomorrowKey
-                ? `Besok · ${WEEKDAY_FULL[lang][group.date.getDay()]}, ${group.date.getDate()} ${MONTH_SHORT[group.date.getMonth()]}`
-                : `${WEEKDAY_FULL[lang][group.date.getDay()]}, ${group.date.getDate()} ${MONTH_SHORT[group.date.getMonth()]}`;
-          return (
-            <div key={group.dateKey} className="t-schedule-group">
-              <div className="t-schedule-pill">
-                {label} · {gSummary.javanese.weton}
-              </div>
-              <HolidayCards dateKey={group.dateKey} region={region} show={showHolidays} />
-              {group.events.map((ev, i) => (
-                <EventCard key={`${ev.id}-${group.dateKey}`} ev={ev} occurrenceDateKey={group.dateKey} onEdit={onOpenEvent} index={i} />
-              ))}
-            </div>
-          );
-        })}
-      </section>
+      <ScheduleYearView
+        year={selectedDate.getFullYear()}
+        selectedDate={selectedDate}
+        todayKey={todayKey}
+        events={events}
+        lang={lang}
+        region={region}
+        showHolidays={showHolidays}
+        hijriMethod={hijriMethod}
+        hijriOffset={hijriOffset}
+        maghribRollover={maghribRollover}
+        hapticsEnabled={hapticsEnabled}
+        onSelectDate={onSelectDate}
+        onOpenEvent={onOpenEvent}
+      />
     );
   }
 
