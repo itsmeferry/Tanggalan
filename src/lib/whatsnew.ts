@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.5-beta',
+    items: [
+      'Sinkronkan sekarang berfungsi: acara kalender perangkat (termasuk Google di HP) masuk dua arah tanpa duplikat.',
+      'Data acara kini tersimpan di database SQLite aman dengan cadangan dan pemulihan otomatis.',
+      'Detail acara lengkap: ubah/hapus kejadian ini saja atau seluruh seri, lampiran bisa dibuka, undangan .ics bisa dikirim.',
+      'Cuaca opsional Open-Meteo, mati bawaan dan hanya aktif bila kamu menyalakannya.',
+      'Tanggal Hijriah dipisah: Kemenag bawaan, NU berbasis ikhbar, dan Umm al-Qura.',
+    ],
+  },
+  {
     version: '0.1.4-beta',
     items: [
       'Timeline agenda lebih bersih tanpa duplikat libur.',
