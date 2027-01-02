@@ -99,7 +99,7 @@ public class TanggalanUpdatePlugin extends Plugin {
         String nextEventDate = call.getString("nextEventDate", null);
         String hijriText = call.getString("hijriText", null);
         String wetonText = call.getString("wetonText", null);
-        Boolean isDark = call.hasOption("isDark") ? call.getBoolean("isDark", false) : null;
+        Boolean isDark = call.getBoolean("isDark");
         WidgetPrefs.saveSyncData(
                 getContext(),
                 themePrimary,
