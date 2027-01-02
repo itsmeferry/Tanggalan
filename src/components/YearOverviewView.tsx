@@ -11,10 +11,21 @@ interface YearOverviewViewProps {
   lang: LangCode;
   region: HolidayRegion;
   globalTheme: GlobalThemeId;
+  pickerOpen?: boolean;
+  onClosePicker?: () => void;
+  onChangeRegion?: (region: HolidayRegion) => void;
   onChangeYear: (year: number) => void;
   onSelectMonth: (monthIndex: number) => void;
   onSelectDate: (date: Date) => void;
 }
+
+const REGION_LABEL: Record<HolidayRegion, string> = {
+  ID: 'Indonesia',
+  MY: 'Malaysia',
+  SG: 'Singapura',
+};
+
+const REGION_ORDER: HolidayRegion[] = ['ID', 'MY', 'SG'];
 
 /** Aligns any year to a clean 12-year picker block (e.g. 2025 – 2036). */
 function yearRangeStartFor(year: number): number {
@@ -27,6 +38,9 @@ export const YearOverviewView: React.FC<YearOverviewViewProps> = ({
   lang,
   region,
   globalTheme,
+  pickerOpen = false,
+  onClosePicker,
+  onChangeRegion,
   onChangeYear,
   onSelectMonth,
   onSelectDate,
@@ -38,8 +52,7 @@ export const YearOverviewView: React.FC<YearOverviewViewProps> = ({
   // Mid-year (July 1) avoids the pre-Imlek boundary so the year displays its primary Shio.
   const yearShio = getShio(new Date(year, 6, 1));
 
-  // Bottom-sheet 4x3 year picker state
-  const [pickerOpen, setPickerOpen] = useState(false);
+  // Bottom-sheet 4x3 year picker range state
   const [pickerRangeStart, setPickerRangeStart] = useState(() => yearRangeStartFor(year));
 
   // Fast directional slide transition when changing year (<= 220ms GPU translate3d)
@@ -60,16 +73,11 @@ export const YearOverviewView: React.FC<YearOverviewViewProps> = ({
   useEffect(() => {
     if (!pickerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPickerOpen(false);
+      if (e.key === 'Escape') onClosePicker?.();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pickerOpen]);
-
-  const handleOpenPicker = () => {
-    setPickerRangeStart(yearRangeStartFor(year));
-    setPickerOpen(true);
-  };
+  }, [pickerOpen, onClosePicker]);
 
   const handleStepYear = (delta: number) => {
     setSlideDir(delta > 0 ? 'left' : 'right');
@@ -81,7 +89,14 @@ export const YearOverviewView: React.FC<YearOverviewViewProps> = ({
       setSlideDir(targetYear > year ? 'left' : 'right');
       onChangeYear(targetYear);
     }
-    setPickerOpen(false);
+    onClosePicker?.();
+  };
+
+  const handleCycleRegion = () => {
+    if (!onChangeRegion) return;
+    const idx = REGION_ORDER.indexOf(region);
+    const next = REGION_ORDER[(idx + 1) % REGION_ORDER.length];
+    onChangeRegion(next);
   };
 
   const handleGridTouchStart = (e: React.TouchEvent) => {
@@ -111,53 +126,20 @@ export const YearOverviewView: React.FC<YearOverviewViewProps> = ({
 
   return (
     <div className="flex flex-col gap-3">
-      <section className="t-card t-year-header-card">
-        <div className="min-w-0 flex flex-col gap-1">
-          <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <h1
-              className="font-display font-extrabold text-xl sm:text-2xl tabular-nums leading-none"
-              style={{ color: 'var(--t-primary-ink)' }}
-            >
-              {year}
-            </h1>
-            <span className="t-year-shio-pill" aria-label={`Shio tahun ${year}: ${yearShio}`}>
-              · {yearShio}
-            </span>
-          </div>
-          <p className="text-[11px] truncate" style={{ color: 'var(--t-on-surface-muted)' }}>
-            12 Bulan · {region}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            className="t-icon-btn t-year-nav-btn"
-            aria-label="Tahun sebelumnya"
-            onClick={() => handleStepYear(-1)}
-          >
-            <ChevronLeft size={17} />
-          </button>
-          <button
-            type="button"
-            className="t-option-pill is-active-tonal t-year-picker-trigger tabular-nums"
-            aria-label={`Pilih tahun (saat ini ${year})`}
-            aria-haspopup="dialog"
-            aria-expanded={pickerOpen}
-            onClick={handleOpenPicker}
-          >
-            {year}
-          </button>
-          <button
-            type="button"
-            className="t-icon-btn t-year-nav-btn"
-            aria-label="Tahun berikutnya"
-            onClick={() => handleStepYear(1)}
-          >
-            <ChevronRight size={17} />
-          </button>
-        </div>
-      </section>
+      {/* TGL-080: Simplified year info row — single clickable year pill lives in topbar */}
+      <div className="t-year-pills-row">
+        <span className="t-year-shio-pill" aria-label={`Shio tahun ${year}: ${yearShio}`}>
+          Shio {yearShio}
+        </span>
+        <button
+          type="button"
+          className="t-year-region-pill"
+          aria-label={`Wilayah libur: ${REGION_LABEL[region]}. Ketuk untuk mengganti wilayah.`}
+          onClick={handleCycleRegion}
+        >
+          {region} · {REGION_LABEL[region]}
+        </button>
+      </div>
 
       <div
         key={year}
@@ -273,7 +255,7 @@ export const YearOverviewView: React.FC<YearOverviewViewProps> = ({
         <div
           className="t-yp-backdrop"
           role="presentation"
-          onClick={() => setPickerOpen(false)}
+          onClick={() => onClosePicker?.()}
         >
           <div
             className="t-yp-sheet"
@@ -308,7 +290,7 @@ export const YearOverviewView: React.FC<YearOverviewViewProps> = ({
                   type="button"
                   className="t-yp-nav-btn"
                   aria-label="Tutup pemilih tahun"
-                  onClick={() => setPickerOpen(false)}
+                  onClick={() => onClosePicker?.()}
                 >
                   <X size={17} />
                 </button>

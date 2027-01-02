@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.2.4-beta',
+    items: [
+      'Sinkronisasi otomatis 1 ketuk dari menu samping tanpa daftar panjang akun/email — dan tampilan Sinkronkan kini jauh lebih ringkas.',
+      'Header Sampah, Kelola Kalender, dan Sinkronkan memakai tombol menu bulat konsisten dengan bayangan lembut sesuai header utama.',
+      'Menu samping dipoles lebih membulat dan bersih tanpa panah kanan, tombol Kelola kalender sejajar dengan tombol +, dan ikon Pengaturan muncul halus saat ditarik ke bawah.',
+      'Editor acara memakai ikon vektor seragam pengganti emoji kaku, bayangan kapsul warna tidak lagi terpotong, dan ikon kilau lama diganti seluruhnya.',
+      'Teks notifikasi (toast) kini presisi di tengah, pemilih tahun lebih membulat halus, tombol + Tambah Pengingat lebih flat-modern, dan header Tahun lebih ringkas tanpa angka ganda.',
+    ],
+  },
+  {
     version: '0.2.3-beta',
     items: [
       'Menu Tahun kini menampilkan Shio tahunan, pemilih tahun ala Samsung (4×3) dalam bottom sheet, dan geser kiri-kanan untuk berpindah tahun.',

@@ -19,6 +19,7 @@ import {
   weekDates,
   type ReminderBucket,
 } from '../lib/views';
+import { EventAccentIcon } from './EventAccentIcon';
 
 export type CalendarViewKind = 'week' | 'day' | 'schedule' | 'reminders';
 
@@ -105,7 +106,7 @@ const EventCard: React.FC<{
         {ev.repeat !== 'none' ? ' · berulang' : ''}
       </small>
       <b>
-        {ev.emoji ? `${ev.emoji} ` : ''}
+        <EventAccentIcon value={ev.emoji} size={13} />
         {ev.title}
       </b>
       {sub && <span>{sub}</span>}
@@ -218,7 +219,7 @@ const Timeline: React.FC<TimelineProps> = ({
                         aria-label={`${block.event.title} ${fmtTime(block.event.time)}`}
                       >
                         <b>
-                          {block.event.emoji ? `${block.event.emoji} ` : ''}
+                          <EventAccentIcon value={block.event.emoji} size={11} />
                           {block.event.title}
                         </b>
                         {wide && (
@@ -792,7 +793,7 @@ export const CalendarViews: React.FC<CalendarViewsProps> = (props) => {
                   onClick={() => onOpenEvent(occ.event, occ.dateKey)}
                 >
                   <b>
-                    {occ.event.emoji ? `${occ.event.emoji} ` : ''}
+                    <EventAccentIcon value={occ.event.emoji} size={13} />
                     {occ.event.title}
                   </b>
                   <small>

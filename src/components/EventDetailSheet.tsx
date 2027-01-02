@@ -29,6 +29,7 @@ import {
   type CalendarEvent,
   type EventAttachment,
 } from '../lib/events';
+import { EventAccentIcon } from './EventAccentIcon';
 import {
   downloadAttachmentSafe,
   hasAttachmentBlob,
@@ -420,7 +421,7 @@ export const EventDetailSheet: React.FC<EventDetailSheetProps> = ({
                   <StickerIcon stickerId={ev.stickerId} size={24} badge={false} monoColor="#FFFFFF" />
                 )}
                 <span>
-                  {ev.emoji ? `${ev.emoji} ` : ''}
+                  <EventAccentIcon value={ev.emoji} size={20} />
                   {ev.title}
                 </span>
               </h3>

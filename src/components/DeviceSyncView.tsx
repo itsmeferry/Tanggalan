@@ -21,7 +21,6 @@ import {
   requestDeviceSyncPermission,
   runDeviceSync,
   saveDeviceSyncSettings,
-  type DeviceCalendar,
   type DeviceSyncPermission,
   type DeviceSyncSettings,
 } from '../lib/deviceSync';
@@ -52,22 +51,17 @@ function formatLastSync(iso: string | null): string {
   if (sameDay) return `Terakhir sinkron hari ini, ${jam}`;
   return `Terakhir sinkron ${d.toLocaleDateString('id-ID', {
     day: 'numeric',
-    month: 'long',
+    month: 'short',
     year: 'numeric',
   })}, ${jam}`;
 }
 
-function argbToCss(color: number): string | null {
-  if (!color) return null;
-  const rgb = color & 0x00ffffff;
-  return `#${rgb.toString(16).padStart(6, '0')}`;
-}
-
 /**
- * Sinkron kalender perangkat (poin 2) mengikuti preview ACC: kartu status +
- * tombol Sinkronkan sekarang, daftar kalender perangkat dengan saklar,
- * kalender tujuan kirim, otomatis/manual, dan cadangan .ics tanpa akun.
- * Status izin ditampilkan jujur: ditolak / belum diminta / hanya Android.
+ * Sinkronisasi otomatis sederhana (TGL-005 / TGL-074):
+ * - Satu kartu status ringkas (Terakhir sinkron, saklar otomatis saat buka app,
+ *   dan 1 tombol Sinkronkan sekarang yang menyinkronkan semua kalender perangkat).
+ * - Satu kartu cadangan .ics offline tanpa akun.
+ * - Tidak lagi menampilkan daftar panjang email/akun/toggle kalender.
  */
 export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
   allEvents,
@@ -81,9 +75,8 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
 }) => {
   const [settings, setSettings] = useState<DeviceSyncSettings>(loadDeviceSyncSettings);
   const [permission, setPermission] = useState<DeviceSyncPermission | 'checking'>('checking');
-  const [calendars, setCalendars] = useState<DeviceCalendar[]>([]);
   const [syncing, setSyncing] = useState(false);
-  const [phaseLabel, setPhaseLabel] = useState<string | null>(null);
+  const [statusLabel, setStatusLabel] = useState<string | null>(null);
   const [errorLabel, setErrorLabel] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const eventsRef = useRef(allEvents);
@@ -94,55 +87,16 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
     saveDeviceSyncSettings(next);
   }, []);
 
-  const refreshCalendars = useCallback(
-    async (current: DeviceSyncSettings) => {
-      try {
-        const list = await listDeviceCalendars();
-        setCalendars(list);
-        // Pilihan pertama: kalender utama (atau bisa-ditulis pertama)
-        // langsung terpilih + jadi tujuan, supaya satu ketuk langsung jalan.
-        if (current.selectedCalendarIds.length === 0 && list.length > 0) {
-          const primary = list.find((c) => c.primary) ?? list[0];
-          const writablePrimary = list.find((c) => c.primary && c.writable);
-          const firstWritable = list.find((c) => c.writable);
-          persist({
-            ...current,
-            selectedCalendarIds: [primary.id],
-            targetCalendarId:
-              current.targetCalendarId ?? writablePrimary?.id ?? firstWritable?.id ?? null,
-          });
-        } else if (
-          current.targetCalendarId &&
-          !list.some((c) => c.id === current.targetCalendarId && c.writable)
-        ) {
-          persist({
-            ...current,
-            targetCalendarId: list.find((c) => c.writable)?.id ?? null,
-          });
-        }
-      } catch {
-        const msg = 'Gagal membaca daftar kalender perangkat. Coba lagi.';
-        setErrorLabel(msg);
-        onToast(msg);
-      }
-    },
-    [persist, onToast]
-  );
-
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const state = await checkDeviceSyncPermission();
-      if (cancelled) return;
-      setPermission(state);
-      if (state === 'granted') {
-        await refreshCalendars(loadDeviceSyncSettings());
-      }
+      if (!cancelled) setPermission(state);
     })();
     return () => {
       cancelled = true;
     };
-  }, [refreshCalendars]);
+  }, []);
 
   const handleRequestPermission = async () => {
     triggerHaptic('tick', hapticsEnabled);
@@ -150,75 +104,94 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
     const state = await requestDeviceSyncPermission();
     setPermission(state);
     if (state === 'granted') {
-      await refreshCalendars(loadDeviceSyncSettings());
       onToast('Izin kalender diberikan');
     } else if (state === 'denied') {
-      setErrorLabel(
-        'Izin kalender ditolak. Tanggalan tetap jalan offline penuh; sinkron perangkat mati sampai izin diberikan di pengaturan Android.'
-      );
+      const msg =
+        'Izin kalender ditolak. Tanggalan tetap jalan offline penuh; aktifkan izin di pengaturan Android.';
+      setErrorLabel(msg);
       onToast('Izin kalender ditolak');
     }
   };
 
-  const toggleCalendar = (id: string) => {
-    triggerHaptic('tick', hapticsEnabled);
-    const selected = settings.selectedCalendarIds.includes(id)
-      ? settings.selectedCalendarIds.filter((v) => v !== id)
-      : [...settings.selectedCalendarIds, id];
-    persist({ ...settings, selectedCalendarIds: selected });
-  };
-
   const handleSyncNow = async () => {
-    if (syncing) return;
     triggerHaptic('tick', hapticsEnabled);
-    setErrorLabel(null);
-    if (permission !== 'granted') {
-      await handleRequestPermission();
-      return;
-    }
-    if (settings.selectedCalendarIds.length === 0) {
-      setErrorLabel('Pilih dulu minimal satu kalender perangkat yang disinkronkan.');
-      return;
-    }
+    if (syncing) return;
     setSyncing(true);
-    setPhaseLabel('Menarik acara dari kalender perangkat…');
+    setErrorLabel(null);
+    setStatusLabel('Menyinkronkan kalender perangkat…');
     try {
-      const result = await runDeviceSync(
-        eventsRef.current,
-        settings,
-        defaultCalendarId,
-        (phase) =>
-          setPhaseLabel(
-            phase === 'pull'
-              ? 'Menarik acara dari kalender perangkat…'
-              : phase === 'push'
-                ? 'Mengirim acara Tanggalan ke perangkat…'
-                : 'Menghapus salinan acara Sampah di perangkat…'
-          )
-      );
-      onApplyAllEvents(result.events);
-      persist({
-        ...settings,
-        lastSyncAt: result.syncedAt,
-        lastSummary: result.summary,
-      });
-      onSynced(result.syncedAt);
-      setPhaseLabel(result.summary);
-      onToast('Sinkron selesai');
-    } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'PERMISSION_DENIED') {
-        setPermission('denied');
-        setErrorLabel(
-          'Izin kalender belum diberikan, sinkron tidak dijalankan. Beri izin dulu, lalu coba lagi.'
-        );
-        onToast('Izin kalender belum diberikan');
-      } else {
-        const msg = err instanceof Error ? err.message : 'Sinkron gagal. Coba lagi.';
+      const current = loadDeviceSyncSettings();
+      let perm = await checkDeviceSyncPermission();
+      if (perm === 'prompt') {
+        perm = await requestDeviceSyncPermission();
+        setPermission(perm);
+      }
+      if (perm === 'unavailable') {
+        const msg = 'Sinkron perangkat hanya tersedia di aplikasi Android Tanggalan.';
         setErrorLabel(msg);
         onToast(msg);
+        return;
       }
-      setPhaseLabel(null);
+      if (perm !== 'granted') {
+        const msg = 'Izin kalender belum diberikan.';
+        setErrorLabel(msg);
+        onToast(msg);
+        return;
+      }
+
+      // Sinkron otomatis seluruh kalender perangkat tanpa daftar email/toggle manual.
+      const deviceCalendars = await listDeviceCalendars();
+      const allCalendarIds = deviceCalendars.map((c) => c.id);
+      const writablePrimary = deviceCalendars.find((c) => c.primary && c.writable);
+      const firstWritable = deviceCalendars.find((c) => c.writable);
+      const effectiveSettings: DeviceSyncSettings = {
+        ...current,
+        selectedCalendarIds: allCalendarIds,
+        targetCalendarId:
+          current.targetCalendarId &&
+          deviceCalendars.some((c) => c.id === current.targetCalendarId && c.writable)
+            ? current.targetCalendarId
+            : writablePrimary?.id ?? firstWritable?.id ?? null,
+      };
+      persist(effectiveSettings);
+
+      const result = await runDeviceSync(
+        eventsRef.current,
+        effectiveSettings,
+        defaultCalendarId,
+        (phase) => {
+          setStatusLabel(
+            phase === 'pull'
+              ? 'Menarik acara dari perangkat…'
+              : phase === 'push'
+                ? 'Mengirim acara ke perangkat…'
+                : 'Membersihkan acara terhapus…'
+          );
+        }
+      );
+
+      onApplyAllEvents(result.events);
+      const updated: DeviceSyncSettings = {
+        ...effectiveSettings,
+        lastSyncAt: result.syncedAt,
+        lastSummary: result.summary,
+      };
+      persist(updated);
+      onSynced(result.syncedAt);
+      setStatusLabel(result.summary);
+      triggerHaptic('confirm', hapticsEnabled);
+      onToast(
+        result.stats.pulledNew + result.stats.pulledUpdated + result.stats.pushedNew + result.stats.pushedUpdated > 0
+          ? `Sinkron selesai · ${result.stats.pulledNew + result.stats.pulledUpdated + result.stats.pushedNew + result.stats.pushedUpdated} acara diperbarui`
+          : 'Sinkron selesai · Sudah cocok'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Sinkron gagal. Coba lagi nanti.';
+      setErrorLabel(msg);
+      onToast(msg);
     } finally {
       setSyncing(false);
     }
@@ -226,25 +199,34 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const parsed = parseIcsEvents(String(reader.result ?? ''));
-      if (parsed.length > 0) {
+      try {
+        const text = String(reader.result ?? '');
+        const parsed = parseIcsEvents(text);
+        if (parsed.length === 0) {
+          onToast('Tidak ada acara ditemukan di file .ics');
+          return;
+        }
         onImportEvents(parsed);
+        triggerHaptic('confirm', hapticsEnabled);
         onToast(`${parsed.length} acara diimpor`);
-      } else {
-        onToast('Berkas .ics tidak berisi acara');
+      } catch {
+        onToast('Gagal membaca file .ics');
       }
     };
     reader.readAsText(file);
-    e.target.value = '';
   };
 
-  const activeCount = allEvents.filter((ev) => !ev.deletedAt).length;
-  const writableCalendars = calendars.filter((c) => c.writable);
+  const autoOn = settings.mode === 'auto';
   const statusDotClass =
-    permission === 'granted' ? 'is-ok' : permission === 'checking' ? 'is-wait' : 'is-off';
+    permission === 'granted' && settings.lastSyncAt
+      ? 'is-ok'
+      : permission === 'denied' || errorLabel
+        ? 'is-warn'
+        : 'is-idle';
 
   return (
     <section className="t-sync" aria-label="Sinkron kalender perangkat">
@@ -258,11 +240,11 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
             onOpenDrawer();
           }}
         >
-          <StaggeredMenuIcon size={24} />
+          <StaggeredMenuIcon size={22} />
         </button>
         <div className="t-trash-titlewrap">
           <h1>Sinkronkan</h1>
-          <p>Data tetap aman di ponsel</p>
+          <p>Otomatis &amp; tetap offline</p>
         </div>
       </header>
 
@@ -276,13 +258,13 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
                 : permission === 'denied'
                   ? 'Izin kalender ditolak'
                   : permission === 'prompt'
-                    ? 'Izin kalender belum diberikan'
+                    ? 'Siap disinkronkan'
                     : formatLastSync(settings.lastSyncAt)}
             </strong>
             <small>
               {permission === 'unavailable'
-                ? 'Di web sinkron perangkat tidak tersedia. Cadangan .ics di bawah tetap bisa dipakai.'
-                : 'Offline tetap jalan penuh — sinkron hanya menyalin antara Tanggalan dan kalender perangkat.'}
+                ? 'Di web sinkron perangkat tidak tersedia. Cadangan .ics tetap aktif.'
+                : 'Semua kalender perangkat disinkronkan otomatis tanpa daftar manual.'}
             </small>
           </div>
         </div>
@@ -292,12 +274,32 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
             <span className="t-sync-bar-fill is-running" />
           </div>
         )}
+
         <p className="t-sync-label" role="status" aria-live="polite">
-          {errorLabel ??
-            phaseLabel ??
-            settings.lastSummary ??
-            'Siap. Belum ada perubahan menunggu.'}
+          {errorLabel ?? statusLabel ?? settings.lastSummary ?? 'Siap menyinkronkan.'}
         </p>
+
+        <div className="t-sync-row">
+          <div className="t-sync-grow">
+            <strong>Sinkron otomatis saat buka app</strong>
+            <small>Menyelaraskan acara secara diam-diam di latar belakang.</small>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoOn}
+            aria-label="Sinkron otomatis saat buka app"
+            className={`t-switch${autoOn ? ' is-on' : ''}`}
+            onClick={() => {
+              triggerHaptic('tick', hapticsEnabled);
+              const nextMode = autoOn ? 'manual' : 'auto';
+              persist({ ...settings, mode: nextMode });
+              onToast(nextMode === 'auto' ? 'Sinkron otomatis aktif' : 'Sinkron otomatis dimatikan');
+            }}
+          >
+            <span className="t-switch-thumb" />
+          </button>
+        </div>
 
         {permission === 'granted' || permission === 'checking' ? (
           <button
@@ -322,7 +324,7 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
               onClick={() => void handleRequestPermission()}
             >
               <CalendarSync size={18} aria-hidden="true" />
-              Izinkan akses kalender
+              Izinkan &amp; sinkronkan
             </button>
             {permission === 'denied' && (
               <button
@@ -342,118 +344,10 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
         )}
       </div>
 
-      {permission === 'granted' && (
-        <div className="t-sync-card">
-          <h2>Kalender yang disinkronkan</h2>
-          <p className="t-sync-hint">
-            Pilih kalender perangkat yang ditarik ke Tanggalan. Yang mati tetap
-            tampil di aplikasi lain, hanya tidak disalin ke sini.
-          </p>
-          {calendars.length === 0 ? (
-            <p className="t-sync-label">
-              Tidak ada kalender di perangkat ini. Buat kalender dulu di aplikasi
-              kalender bawaan HP, lalu kembali ke sini.
-            </p>
-          ) : (
-            calendars.map((cal) => {
-              const on = settings.selectedCalendarIds.includes(cal.id);
-              const cssColor = argbToCss(cal.color);
-              return (
-                <div className="t-sync-row" key={cal.id}>
-                  <span
-                    className="t-sync-calicon"
-                    style={cssColor ? { backgroundColor: cssColor } : undefined}
-                    aria-hidden="true"
-                  >
-                    <Smartphone size={19} />
-                  </span>
-                  <div className="t-sync-grow">
-                    <strong>{cal.name || 'Kalender perangkat'}</strong>
-                    <small>
-                      {cal.accountName || cal.accountType || 'Di perangkat ini'}
-                      {cal.primary ? ' · Utama' : ''}
-                      {cal.writable ? '' : ' · Hanya baca'}
-                    </small>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={on}
-                    aria-label={`Sinkron ${cal.name || 'kalender perangkat'}`}
-                    className={`t-switch${on ? ' is-on' : ''}`}
-                    onClick={() => toggleCalendar(cal.id)}
-                  >
-                    <span className="t-switch-thumb" />
-                  </button>
-                </div>
-              );
-            })
-          )}
-
-          {writableCalendars.length > 0 && (
-            <label className="t-sync-target">
-              <span>
-                <strong>Kalender tujuan kirim</strong>
-                <small>
-                  Acara Tanggalan ({activeCount}) yang belum tertaut dikirim ke sini.
-                </small>
-              </span>
-              <select
-                value={settings.targetCalendarId ?? ''}
-                onChange={(e) =>
-                  persist({ ...settings, targetCalendarId: e.target.value || null })
-                }
-                aria-label="Kalender tujuan kirim"
-              >
-                <option value="">Belum dipilih</option>
-                {writableCalendars.map((cal) => (
-                  <option key={cal.id} value={cal.id}>
-                    {cal.name || 'Kalender perangkat'}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          <div className="t-sync-seg" role="group" aria-label="Mode sinkron">
-            <button
-              type="button"
-              className={settings.mode === 'auto' ? 'is-on' : ''}
-              aria-pressed={settings.mode === 'auto'}
-              onClick={() => {
-                triggerHaptic('tick', hapticsEnabled);
-                persist({ ...settings, mode: 'auto' });
-                onToast('Sinkron otomatis aktif');
-              }}
-            >
-              Otomatis
-            </button>
-            <button
-              type="button"
-              className={settings.mode === 'manual' ? 'is-on' : ''}
-              aria-pressed={settings.mode === 'manual'}
-              onClick={() => {
-                triggerHaptic('tick', hapticsEnabled);
-                persist({ ...settings, mode: 'manual' });
-                onToast('Sinkron manual aktif');
-              }}
-            >
-              Manual saja
-            </button>
-          </div>
-          <p className="t-sync-hint">
-            Pengingat, undangan, lampiran, dan warna acara tidak ikut sinkron.
-            Acara yang dihapus di Tanggalan ikut terhapus di perangkat;
-            sebaliknya acara yang hilang di perangkat tidak menghapus acara
-            Tanggalan.
-          </p>
-        </div>
-      )}
-
       <div className="t-sync-card">
         <h2>Cadangan file</h2>
         <p className="t-sync-hint">
-          Tanpa akun. File .ics bisa disimpan sendiri dan diimpor lagi kapan pun.
+          Tanpa akun. Simpan atau pulihkan acara lewat file .ics kapan pun.
         </p>
         <div className="t-sync-btnrow">
           <button

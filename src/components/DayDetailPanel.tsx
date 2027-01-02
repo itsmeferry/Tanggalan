@@ -15,6 +15,7 @@ import {
 } from '../lib/events';
 import { EventDetailBody } from './EventDetailSheet';
 import { triggerHaptic } from '../lib/haptics';
+import { EventAccentIcon } from './EventAccentIcon';
 
 interface DayDetailPanelProps {
   summary: DaySummary;
@@ -314,7 +315,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
                           .join(' · ')}
                       </span>
                       <span className="font-display font-semibold text-sm mt-0.5 block">
-                        {ev.emoji ? `${ev.emoji} ` : ''}
+                        <EventAccentIcon value={ev.emoji} size={13} />
                         {ev.title}
                       </span>
                       {!expanded && ev.notes && (
@@ -435,7 +436,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
                   : t.confirmDeleteBody}
               </p>
               <div className="t-card-tonal mt-3 text-sm font-semibold">
-                {confirmDeleteEv.emoji ? `${confirmDeleteEv.emoji} ` : ''}
+                <EventAccentIcon value={confirmDeleteEv.emoji} size={13} />
                 {confirmDeleteEv.title}
               </div>
             </div>

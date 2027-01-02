@@ -6,6 +6,7 @@ import { calendarMeta,
   EVENT_CATEGORY_META, type CalendarEvent, type EventCategory } from '../lib/events';
 import { getDaySummary, type HijriMethod } from '../lib/calendarMath';
 import { triggerHaptic } from '../lib/haptics';
+import { getPlainEmojiPrefix } from './EventAccentIcon';
 
 type KeyFilter = 'all' | 'national' | 'cuti' | 'fasting' | 'tradition';
 
@@ -79,7 +80,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           id: `ev-${ev.id}`,
           date: dt,
           dateKey: ev.date,
-          title: ev.emoji ? `${ev.emoji} ${ev.title}` : ev.title,
+          title: `${getPlainEmojiPrefix(ev.emoji)}${ev.title}`,
           subtitle: `${fmtDate(dt)}${ev.time ? ` · ${ev.time}` : ' · Seharian'}`,
           badge: meta.label,
           accentColor: meta.color,

@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Check, Plus, Sparkles } from 'lucide-react';
+import { CalendarPlus, Check, Plus } from 'lucide-react';
 import { triggerHaptic } from '../lib/haptics';
 import { smartParseEventText } from '../lib/smartParse';
 
@@ -56,7 +56,7 @@ export const BottomQuickBar: React.FC<BottomQuickBarProps> = ({
       <div className={`t-quick-pill${open ? ' is-open' : ''}`}>
         {smartPreview && (
           <div className="t-quick-smart" aria-live="polite">
-            <Sparkles size={12} aria-hidden="true" />
+            <CalendarPlus size={12} aria-hidden="true" />
             <span>{smartPreview.summary}</span>
           </div>
         )}

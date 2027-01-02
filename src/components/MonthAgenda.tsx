@@ -4,6 +4,7 @@ import { formatDateKey, type HolidayItem } from '../data/holidays';
 import type { DaySummary } from '../lib/calendarMath';
 import { calendarMeta, eventColor, type CalendarEvent } from '../lib/events';
 import { StickerIcon } from './StickerPicker';
+import { EventAccentIcon } from './EventAccentIcon';
 
 interface MonthAgendaProps {
   selectedDate: Date;
@@ -127,7 +128,7 @@ const MonthAgendaInner: React.FC<MonthAgendaProps> = ({
                       />
                     )}
                     <span>
-                      {ev.emoji ? `${ev.emoji} ` : ''}
+                      <EventAccentIcon value={ev.emoji} size={14} />
                       {ev.title}
                     </span>
                   </b>

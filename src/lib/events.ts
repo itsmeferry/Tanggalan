@@ -1198,7 +1198,8 @@ export function exportEventsToIcs(events: CalendarEvent[], filename = 'tanggalan
       });
       lines.push(`EXDATE${ev.time ? '' : ';VALUE=DATE'}:${values.join(',')}`);
     }
-    const summaryText = ev.emoji ? `${ev.emoji} ${ev.title}` : ev.title;
+    const emojiPrefix = ev.emoji && !ev.emoji.startsWith('icon:') ? `${ev.emoji} ` : '';
+    const summaryText = `${emojiPrefix}${ev.title}`;
     lines.push(`SUMMARY:${icsEscape(summaryText)}`);
     if (ev.notes) lines.push(`DESCRIPTION:${icsEscape(ev.notes)}`);
     lines.push('END:VEVENT');
@@ -1285,7 +1286,7 @@ export function buildShareInviteText(ev: CalendarEvent, whenLabel?: string): str
     whenLabel ??
     `${ev.date}${ev.time ? ` · ${ev.time.replace(':', '.')}${ev.endTime ? `–${ev.endTime.replace(':', '.')}` : ''}` : ' · Seharian'}`;
   const lines = [
-    `Undangan: ${ev.emoji ? `${ev.emoji} ` : ''}${ev.title}`,
+    `Undangan: ${ev.emoji && !ev.emoji.startsWith('icon:') ? `${ev.emoji} ` : ''}${ev.title}`,
     `Waktu: ${when}`,
   ];
   if (ev.location) lines.push(`Lokasi: ${ev.location}`);
@@ -1415,7 +1416,8 @@ export function buildInviteIcs(ev: CalendarEvent, options: InviteIcsOptions = {}
       `ATTENDEE;CN=${email.replace(/[,;]/g, ' ')};ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${email}`
     );
   }
-  const summaryText = ev.emoji ? `${ev.emoji} ${ev.title}` : ev.title;
+  const emojiPrefix = ev.emoji && !ev.emoji.startsWith('icon:') ? `${ev.emoji} ` : '';
+  const summaryText = `${emojiPrefix}${ev.title}`;
   lines.push(`SUMMARY:${icsEscape(summaryText)}`);
   if (ev.location) lines.push(`LOCATION:${icsEscape(ev.location)}`);
   if (ev.conferenceUrl) lines.push(`URL:${ev.conferenceUrl}`);
@@ -1707,7 +1709,7 @@ export function exportWhatsAppCardPng(
   const lines: string[] = [
     ...holidayNames.map((n) => `Libur: ${n}`),
     ...summary.hijri.fastingTags.map((t) => `Sunnah: ${t}`),
-    ...events.slice(0, 3).map((e) => `${e.emoji ? e.emoji + ' ' : ''}${e.time ? e.time + ' · ' : ''}${e.title}`),
+    ...events.slice(0, 3).map((e) => `${e.emoji && !e.emoji.startsWith('icon:') ? e.emoji + ' ' : ''}${e.time ? e.time + ' · ' : ''}${e.title}`),
   ];
   if (lines.length === 0) {
     lines.push(`${summary.javanese.pranataMangsa.name} — ${summary.javanese.pranataMangsa.season}`);

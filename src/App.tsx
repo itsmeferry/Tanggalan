@@ -94,9 +94,12 @@ import { addDaysLocal, toggleReminderDone } from './lib/views';
 import { runAutoUpdate, type UpdateStatus } from './lib/updater';
 import {
   checkDeviceSyncPermission,
+  listDeviceCalendars,
   loadDeviceSyncSettings,
+  requestDeviceSyncPermission,
   runDeviceSync,
   saveDeviceSyncSettings,
+  type DeviceSyncSettings,
 } from './lib/deviceSync';
 import { syncDynamicFavicon } from './lib/icons';
 import { APP_VERSION_NAME } from './lib/appVersion';
@@ -401,6 +404,8 @@ export default function App() {
   const [deviceSyncLastAt, setDeviceSyncLastAt] = useState<string | null>(
     () => loadDeviceSyncSettings().lastSyncAt
   );
+  const [deviceSyncing, setDeviceSyncing] = useState(false);
+  const [yearPickerOpen, setYearPickerOpen] = useState(false);
   const deviceSyncAttemptedRef = useRef(false);
   const allEventsRef = useRef(allEvents);
   allEventsRef.current = allEvents;
@@ -481,6 +486,73 @@ export default function App() {
     }, 2500);
     return () => window.clearTimeout(id);
   }, []);
+
+  // TGL-005 / TGL-074: 1-tap automatic sync across all device calendars from drawer.
+  const handleQuickDeviceSync = useCallback(async () => {
+    if (deviceSyncing) return;
+    setDeviceSyncing(true);
+    try {
+      let perm = await checkDeviceSyncPermission();
+      if (perm === 'prompt') {
+        perm = await requestDeviceSyncPermission();
+      }
+      if (perm === 'unavailable') {
+        setToastMsg('Sinkron perangkat hanya tersedia di aplikasi Android.');
+        return;
+      }
+      if (perm !== 'granted') {
+        setToastMsg('Izin kalender belum diberikan.');
+        return;
+      }
+      const current = loadDeviceSyncSettings();
+      const deviceCalendars = await listDeviceCalendars();
+      const allCalendarIds = deviceCalendars.map((c) => c.id);
+      const writablePrimary = deviceCalendars.find((c) => c.primary && c.writable);
+      const firstWritable = deviceCalendars.find((c) => c.writable);
+      const effectiveSettings: DeviceSyncSettings = {
+        ...current,
+        selectedCalendarIds: allCalendarIds,
+        targetCalendarId:
+          current.targetCalendarId &&
+          deviceCalendars.some((c) => c.id === current.targetCalendarId && c.writable)
+            ? current.targetCalendarId
+            : writablePrimary?.id ?? firstWritable?.id ?? null,
+      };
+      saveDeviceSyncSettings(effectiveSettings);
+
+      const result = await runDeviceSync(
+        allEventsRef.current,
+        effectiveSettings,
+        loadCalendars().defaultId
+      );
+      setAllEvents(result.events);
+      saveDeviceSyncSettings({
+        ...effectiveSettings,
+        lastSyncAt: result.syncedAt,
+        lastSummary: result.summary,
+      });
+      setDeviceSyncLastAt(result.syncedAt);
+      const totalChanges =
+        result.stats.pulledNew +
+        result.stats.pulledUpdated +
+        result.stats.pushedNew +
+        result.stats.pushedUpdated;
+      triggerHaptic('confirm', prefs.hapticsEnabled);
+      setToastMsg(
+        totalChanges > 0
+          ? `Sinkron selesai · ${totalChanges} acara diperbarui`
+          : 'Sinkron selesai · Sudah cocok'
+      );
+    } catch (err) {
+      setToastMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Sinkron gagal. Coba lagi nanti.'
+      );
+    } finally {
+      setDeviceSyncing(false);
+    }
+  }, [deviceSyncing, prefs.hapticsEnabled]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1580,7 +1652,23 @@ export default function App() {
             <StaggeredMenuIcon size={22} />
           </button>
         </div>
-        <h1 className="t-topbar-title">{tabTitle}</h1>
+        {activeTab === 'year' ? (
+          <button
+            type="button"
+            className="t-topbar-title is-interactive tabular-nums"
+            aria-label={`Pilih tahun (saat ini ${viewYear})`}
+            aria-haspopup="dialog"
+            aria-expanded={yearPickerOpen}
+            onClick={() => {
+              triggerHaptic('tick', prefs.hapticsEnabled);
+              setYearPickerOpen(true);
+            }}
+          >
+            {tabTitle}
+          </button>
+        ) : (
+          <h1 className="t-topbar-title">{tabTitle}</h1>
+        )}
         <div className="t-topbar-side is-right">
           <button
             type="button"
@@ -1770,6 +1858,13 @@ export default function App() {
             lang={prefs.lang}
             region={prefs.region}
             globalTheme={prefs.globalTheme}
+            pickerOpen={yearPickerOpen}
+            onClosePicker={() => setYearPickerOpen(false)}
+            onChangeRegion={(region) => {
+              triggerHaptic('tick', prefs.hapticsEnabled);
+              setPrefs((p) => ({ ...p, region }));
+              showToast(`Wilayah libur: ${region}`);
+            }}
             onChangeYear={setViewYear}
             onSelectMonth={(mIdx) => {
               setViewMonth(mIdx);
@@ -2085,11 +2180,13 @@ export default function App() {
               })}`
             : 'Kalender perangkat'
         }
+        syncing={deviceSyncing}
         visibleCategories={prefs.visibleCategories}
         showHolidays={prefs.showHolidays}
         hapticsEnabled={prefs.hapticsEnabled}
         onClose={() => setDrawerOpen(false)}
         onNavigate={navigate}
+        onSyncNow={() => void handleQuickDeviceSync()}
         onToggleCategory={(category) =>
           setPrefs((p) => ({
             ...p,

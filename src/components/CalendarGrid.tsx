@@ -10,6 +10,7 @@ import {
 } from '../lib/collapse';
 import { triggerHaptic } from '../lib/haptics';
 import { StickerIcon } from './StickerPicker';
+import { EventAccentIcon } from './EventAccentIcon';
 
 export interface DisplayLayers {
   showHijriPasaran: boolean;
@@ -201,7 +202,7 @@ const DayCell = React.memo<DayCellProps>(({
                   className="t-cell-pill-sticker"
                 />
               ) : ev.emoji ? (
-                `${ev.emoji} `
+                <EventAccentIcon value={ev.emoji} size={9} />
               ) : null}
               {ev.title}
             </span>

@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Bell,
   CalendarDays,
+  CalendarPlus,
   ChevronDown,
   ClipboardPaste,
   Clock,
@@ -16,7 +17,7 @@ import {
   Plus,
   Repeat,
   Smile,
-  Sparkles,
+  Sticker,
   Tag,
   Trash2,
   UserPlus,
@@ -60,6 +61,7 @@ import {
 import { smartParseEventText, type SmartParseResult } from '../lib/smartParse';
 import { getStickerById } from '../data/stickers';
 import { StickerIcon, StickerPicker } from './StickerPicker';
+import { EVENT_ACCENT_ICONS, EventAccentIcon } from './EventAccentIcon';
 
 interface QuickAddModalProps {
   defaultDate: Date;
@@ -86,8 +88,6 @@ const REPEAT_OPTIONS: { id: EventRepeat; label: string }[] = [
   { id: 'yearly', label: 'Setiap tahun' },
   { id: 'selapan', label: 'Selapan (35 hari)' },
 ];
-
-const EMOJI_ACCENTS = ['📌', '🎉', '🌙', '🕌', '💼', '👨‍👩‍👧', '🎂', '🌿', '⭐', '❤️'];
 
 const TIMEZONES = [
   '(GMT+7) Waktu Indonesia Barat',
@@ -614,7 +614,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                 {stickerId ? (
                   <StickerIcon stickerId={stickerId} size={16} badge />
                 ) : (
-                  <Sparkles size={14} aria-hidden="true" />
+                  <Sticker size={14} aria-hidden="true" />
                 )}
                 {stickerId ? getStickerById(stickerId)?.label ?? 'Stiker' : 'Stiker'}
               </button>
@@ -638,7 +638,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
             {smartSuggestion && (
               <div className="t-smart-preview" role="status" aria-live="polite">
-                <Sparkles size={14} className="t-smart-icon" aria-hidden="true" />
+                <CalendarPlus size={14} className="t-smart-icon" aria-hidden="true" />
                 <span className="t-smart-summary">{smartSuggestion.summary}</span>
                 <button
                   type="button"
@@ -680,14 +680,14 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               <button
                 type="button"
                 className="t-editor-emojibtn-main"
-                aria-label="Emoji acara"
+                aria-label="Ikon acara"
                 aria-expanded={showEmojiPicker}
                 onClick={() => {
                   setShowEmojiPicker((v) => !v);
                   setShowStickerPicker(false);
                 }}
               >
-                {emoji || <Smile size={20} aria-hidden="true" />}
+                {emoji ? <EventAccentIcon value={emoji} size={19} /> : <Smile size={20} aria-hidden="true" />}
               </button>
             </div>
             {errorMsg && <p className="t-editor-error">{errorMsg}</p>}
@@ -708,25 +708,34 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             )}
 
             {showEmojiPicker && (
-              <div className="t-editor-picker" role="group" aria-label="Pilih emoji">
+              <div className="t-editor-picker t-icon-accent-picker" role="group" aria-label="Pilih ikon acara">
                 <button
                   type="button"
                   className={`t-editor-pickbtn${emoji === '' ? ' is-active' : ''}`}
+                  aria-label="Tanpa ikon"
                   onClick={() => setEmoji('')}
                 >
-                  —
+                  <X size={16} aria-hidden="true" />
                 </button>
-                {EMOJI_ACCENTS.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    className={`t-editor-pickbtn${emoji === em ? ' is-active' : ''}`}
-                    aria-pressed={emoji === em}
-                    onClick={() => setEmoji(em)}
-                  >
-                    {em}
-                  </button>
-                ))}
+                {EVENT_ACCENT_ICONS.map((opt) => {
+                  const IconComp = opt.icon;
+                  const active = emoji === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`t-editor-pickbtn${active ? ' is-active' : ''}`}
+                      aria-label={opt.label}
+                      aria-pressed={active}
+                      onClick={() => {
+                        triggerHaptic('tick', hapticsEnabled);
+                        setEmoji(opt.id);
+                      }}
+                    >
+                      <IconComp size={18} strokeWidth={2.1} aria-hidden={true} />
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -860,7 +869,10 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                         aria-checked={active}
                         aria-label={`Warna ${hex}`}
                         className={`t-color-cap${active ? ' is-active' : ''}`}
-                        style={{ backgroundColor: hex }}
+                        style={{
+                          backgroundColor: hex,
+                          '--dot-color': hex,
+                        } as React.CSSProperties}
                         onClick={() => {
                           triggerHaptic('tick', hapticsEnabled);
                           setColor(hex);

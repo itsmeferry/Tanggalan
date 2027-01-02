@@ -197,15 +197,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.2.3-beta');
+  assert.equal(pkg.version, '0.2.4-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.2.3-beta"'));
-  assert.ok(gradle.includes('versionCode = 26'));
+  assert.ok(gradle.includes('versionName = "0.2.4-beta"'));
+  assert.ok(gradle.includes('versionCode = 27'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.3-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.4-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -1452,4 +1452,55 @@ test('Sesi 17: Menu Tahun + Shio/Picker, Jadwal 1 Tahun, Poles Minggu/Hari, Filt
   const genPy = fs.readFileSync(path.resolve('scripts/generate-daily-palette-icons.py'), 'utf8');
   assert.ok(genPy.includes('normalize_opaque_hex'));
 });
+
+test('Sesi 18: Sampah/Sync Otomatis, Drawer Poles & Gear Auto-Hide, Zero Sparkles, Toast Tengah, Year Ringkas', () => {
+  // TGL-074 & TGL-005: DeviceSyncView ringkas tanpa daftar panjang email/kalender manual
+  const syncSrc = fs.readFileSync(path.resolve('src/components/DeviceSyncView.tsx'), 'utf8');
+  assert.ok(!syncSrc.includes('Kalender yang disinkronkan'));
+  assert.ok(syncSrc.includes('Sinkron otomatis saat buka app'));
+  assert.ok(syncSrc.includes('Sinkronkan sekarang'));
+
+  // TGL-075: AppDrawer tanpa ChevronRight, 1-tap sync, footer terpisah & gear auto-hide
+  const drawerSrc = fs.readFileSync(path.resolve('src/components/AppDrawer.tsx'), 'utf8');
+  assert.ok(!drawerSrc.includes('ChevronRight'));
+  assert.ok(drawerSrc.includes('is-gear-revealed'));
+  assert.ok(drawerSrc.includes('t-drawer-footer'));
+  assert.ok(drawerSrc.includes('onSyncNow'));
+
+  // TGL-076: Zero Sparkles across src/ + EventAccentIcon menggantikan EMOJI_ACCENTS
+  const scanNoSparkles = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) scanNoSparkles(full);
+      else if (/\.(ts|tsx)$/.test(entry.name)) {
+        const text = fs.readFileSync(full, 'utf8');
+        assert.ok(!/\bSparkles\b/.test(text), `Sparkles found in ${full}`);
+      }
+    }
+  };
+  scanNoSparkles(path.resolve('src'));
+
+  const modalSrc = fs.readFileSync(path.resolve('src/components/QuickAddModal.tsx'), 'utf8');
+  assert.ok(!modalSrc.includes('EMOJI_ACCENTS'));
+  assert.ok(modalSrc.includes('EVENT_ACCENT_ICONS'));
+  assert.ok(modalSrc.includes('--dot-color'));
+
+  // TGL-077, TGL-078, TGL-079 CSS polish
+  const css = fs.readFileSync(path.resolve('src/index.css'), 'utf8');
+  assert.ok(css.includes('justify-content: center;'));
+  assert.ok(css.includes('border-radius: 32px;'));
+  assert.ok(css.includes('border-radius: 22px;'));
+  assert.ok(css.includes('.t-year-pills-row'));
+  assert.ok(css.includes('t-reminder-add'));
+
+  // TGL-080: YearOverviewView tanpa duplicate year header card / panah <>
+  const yearSrc = fs.readFileSync(path.resolve('src/components/YearOverviewView.tsx'), 'utf8');
+  assert.ok(!yearSrc.includes('t-year-header-card'));
+  assert.ok(yearSrc.includes('t-year-pills-row'));
+  assert.ok(yearSrc.includes('t-year-region-pill'));
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.ok(appSrc.includes('t-topbar-title is-interactive'));
+  assert.ok(appSrc.includes('handleQuickDeviceSync'));
+});
+
 

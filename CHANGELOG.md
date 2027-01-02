@@ -2,6 +2,19 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.2.4-beta] - 2027-01-02
+
+- **`versionName`:** `0.2.4-beta` | **`versionCode`:** `27` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Changed
+- **Header Sampah/Subpage & Sinkronisasi Otomatis 1 Ketuk (`TGL-074`, `TGL-005`)**: Menyeragamkan tombol menu `StaggeredMenuIcon` pada header `Sampah`, `Kelola kalender`, dan `Sinkronkan` menjadi tombol bulat tonal (`40×40`, borderless + Good Shadow) selaras dengan topbar utama serta pill `Edit` yang rapi. Menjadikan baris **`Sinkronkan sekarang`** di `AppDrawer` langsung menjalankan sinkronisasi otomatis 2 arah ke seluruh kalender perangkat dengan ikon `RefreshCw` berputar dan toast ringkas. Menyederhanakan `DeviceSyncView` menjadi 1 kartu status + saklar `Sinkron otomatis saat buka app` + tombol `Sinkronkan sekarang` + kartu cadangan `.ics`, tanpa daftar panjang email/akun.
+- **Poles App Drawer Lembut, Sejajar & Gear Auto-Hide (`TGL-075`)**: Melembutkan sudut `.t-drawer-card` (`25px`), menghapus seluruh panah `ChevronRight` dari baris menu, mensejajarkan tombol footer `Kelola kalender` (`52px`, inset bawah `16px + safe-area`) secara presisi 1:1 dengan FAB `+` utama, dan menyembunyikan ikon roda gigi Pengaturan secara default yang muncul mulus saat daftar ditarik ke bawah di posisi paling atas.
+- **Ikon Vektor Seragam, Hapus `Sparkles` & Perbaikan Bayangan Warna (`TGL-076`)**: Menghapus seluruh impor dan penggunaan ikon `Sparkles` (`BottomQuickBar` & `QuickAddModal`, diganti `Sticker`/`CalendarPlus`). Mengganti array `EMOJI_ACCENTS` OS kaku dengan komponen `EventAccentIcon` berbasis ikon vektor `lucide-react` seragam (dengan kompatibilitas mundur penuh untuk emoji lama dan tanpa membocorkan token `icon:*` pada ekspor `.ics`/undangan/pencarian). Memperbaiki bayangan terpotong pada `.t-color-capsules` dengan padding lega dan bayangan dinamis berwarna sesuai kapsul aktif (`--dot-color`).
+- **Toast Presisi Tengah (`TGL-077`)**: Mengatur `.t-toast` dengan `inline-flex`, `align-items: center`, `justify-content: center`, `min-height: 40px`, dan `line-height: 1`.
+- **Year Picker Membulat Halus (`TGL-078`)**: Meningkatkan radius `.t-yp-sheet` menjadi `32px` dan sel tahun `.t-yp-cell` menjadi `22px` dengan margin tepi mengambang.
+- **Tombol `+ Tambah Pengingat` Flat-Expressive (`TGL-079`)**: Mengganti bayangan 3D biru tebal pada `.t-reminder-add` dengan warna flat `var(--t-primary)` + `var(--t-shadow-pill)` dan `active:scale-96`.
+- **Header Tahun Ringkas Tanpa Duplikat (`TGL-080`)**: Menghapus kartu header tahun ganda dan panah `<` `>` pada `YearOverviewView`. Kini hanya tampil 1 pill tahun interaktif di topbar (membuka bottom sheet pemilih tahun), diikuti tepat di bawahnya baris ringkas 2 pill tonal (`Shio {shio}` dan `{region} · {label}`).
+
 ## [0.2.3-beta] - 2027-01-02
 
 - **`versionName`:** `0.2.3-beta` | **`versionCode`:** `26` (see [`VERSIONING.md`](./VERSIONING.md))

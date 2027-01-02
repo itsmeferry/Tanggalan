@@ -17,6 +17,7 @@ import {
   type LocalCalendar,
 } from '../lib/events';
 import { triggerHaptic } from '../lib/haptics';
+import { EventAccentIcon } from './EventAccentIcon';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -129,7 +130,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
             onOpenDrawer();
           }}
         >
-          <StaggeredMenuIcon size={24} />
+          <StaggeredMenuIcon size={22} />
         </button>
         <div className="t-trash-titlewrap">
           <h1>Sampah</h1>
@@ -238,7 +239,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
                       />
                       <span className="t-trash-rowmain">
                         <span className="t-trash-rowtitle">
-                          {ev.emoji ? `${ev.emoji} ` : ''}
+                          <EventAccentIcon value={ev.emoji} size={13} />
                           {ev.title}
                         </span>
                         <span className="t-trash-rowsub">{eventSubtitle(ev)}</span>
@@ -392,7 +393,7 @@ export const ManageCalendarsView: React.FC<ManageCalendarsViewProps> = ({
             onOpenDrawer();
           }}
         >
-          <StaggeredMenuIcon size={24} />
+          <StaggeredMenuIcon size={22} />
         </button>
         <div className="t-trash-titlewrap">
           <h1>Kelola kalender</h1>

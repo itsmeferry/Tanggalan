@@ -5,7 +5,6 @@ import {
   Calendar as CalendarIcon,
   CalendarDays,
   CalendarRange,
-  ChevronRight,
   Flag,
   LayoutGrid,
   ListTodo,
@@ -44,11 +43,13 @@ interface AppDrawerProps {
   calendars: LocalCalendar[];
   trashCount: number;
   syncSubtitle: string;
+  syncing?: boolean;
   visibleCategories: Record<string, boolean>;
   showHolidays: boolean;
   hapticsEnabled: boolean;
   onClose: () => void;
   onNavigate: (tab: DrawerTab) => void;
+  onSyncNow?: () => void;
   onToggleCategory: (category: EventCategory) => void;
   onToggleHolidays: () => void;
 }
@@ -72,11 +73,13 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
   calendars,
   trashCount,
   syncSubtitle,
+  syncing = false,
   visibleCategories,
   showHolidays,
   hapticsEnabled,
   onClose,
   onNavigate,
+  onSyncNow,
   onToggleCategory,
   onToggleHolidays,
 }, ref) => {
@@ -84,6 +87,15 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
     try { return window.localStorage.getItem('tanggalan_drawer_categories_open') !== '0'; }
     catch { return true; }
   });
+  // TGL-075: Gear icon hidden by default, smoothly revealed when pulling down at top.
+  const [gearVisible, setGearVisible] = useState(false);
+  const pullStartRef = useRef<{ x: number; y: number; atTop: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setGearVisible(false);
+    }
+  }, [open]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
@@ -361,15 +373,28 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
     );
   };
 
-  const menuRow = (label: string, note: string, icon: React.ReactNode, tab: DrawerTab) => {
-    const active = activeTab === tab;
+  const menuRow = (
+    label: string,
+    note: string,
+    icon: React.ReactNode,
+    tab: DrawerTab,
+    onCustomClick?: () => void
+  ) => {
+    const active = !onCustomClick && activeTab === tab;
     return (
       <button
         key={tab}
         type="button"
         className={`t-drawer-row${active ? ' is-active' : ''}`}
         aria-current={active ? 'page' : undefined}
-        onClick={() => go(tab)}
+        onClick={() => {
+          if (onCustomClick) {
+            triggerHaptic('tick', hapticsEnabled);
+            onCustomClick();
+            return;
+          }
+          go(tab);
+        }}
       >
         <span className="t-drawer-row-icon" aria-hidden="true">
           {icon}
@@ -378,9 +403,49 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
           {label}
           <small>{note}</small>
         </span>
-        <ChevronRight size={17} className="t-drawer-trailing" aria-hidden="true" />
       </button>
     );
+  };
+
+  const handleScrollTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    if (!t) return;
+    pullStartRef.current = {
+      x: t.clientX,
+      y: t.clientY,
+      atTop: e.currentTarget.scrollTop <= 2,
+    };
+  };
+
+  const handleScrollTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = pullStartRef.current;
+    const t = e.touches[0];
+    if (!start || !t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (start.atTop && dy > 18 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+      if (!gearVisible) setGearVisible(true);
+    } else if (dy < -16 && gearVisible && e.currentTarget.scrollTop > 6) {
+      setGearVisible(false);
+    }
+  };
+
+  const handleScrollTouchEnd = () => {
+    pullStartRef.current = null;
+  };
+
+  const handleScrollEvent = (e: React.UIEvent<HTMLDivElement>) => {
+    if (e.currentTarget.scrollTop > 18 && gearVisible) {
+      setGearVisible(false);
+    }
+  };
+
+  const handleScrollWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.currentTarget.scrollTop <= 2 && e.deltaY < -14 && !gearVisible) {
+      setGearVisible(true);
+    } else if (e.deltaY > 14 && e.currentTarget.scrollTop > 12 && gearVisible) {
+      setGearVisible(false);
+    }
   };
 
   return (
@@ -410,18 +475,28 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
           opacity: 1,
         }}
       >
-        <div className="t-drawer-head is-gear-only">
+        <div className={`t-drawer-head is-gear-only${gearVisible ? ' is-gear-revealed' : ''}`}>
           <button
             type="button"
             className="t-drawer-gear"
             aria-label="Pengaturan"
+            tabIndex={gearVisible ? 0 : -1}
             onClick={() => go('settings')}
           >
             <Settings size={21} />
           </button>
         </div>
 
-        <div ref={scrollRef} className="t-drawer-scroll">
+        <div
+          ref={scrollRef}
+          className="t-drawer-scroll"
+          onTouchStart={handleScrollTouchStart}
+          onTouchMove={handleScrollTouchMove}
+          onTouchEnd={handleScrollTouchEnd}
+          onTouchCancel={handleScrollTouchEnd}
+          onScroll={handleScrollEvent}
+          onWheel={handleScrollWheel}
+        >
           {/* Group 1: Tampilan Kalender */}
           <nav className="t-drawer-card" aria-label="Tampilan kalender">
             {viewRow('Tahun', <LayoutGrid size={19} />, 'year')}
@@ -534,9 +609,17 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
               <Trash2 size={19} />,
               'trash'
             )}
-            {menuRow('Sinkronkan sekarang', syncSubtitle, <RefreshCw size={19} />, 'sync')}
+            {menuRow(
+              'Sinkronkan sekarang',
+              syncing ? 'Menyinkronkan…' : syncSubtitle,
+              <RefreshCw size={19} className={syncing ? 't-sync-spin' : ''} />,
+              'sync',
+              onSyncNow
+            )}
           </div>
+        </div>
 
+        <div className="t-drawer-footer">
           <button
             type="button"
             className={`t-drawer-manage${activeTab === 'manage' ? ' is-active' : ''}`}
