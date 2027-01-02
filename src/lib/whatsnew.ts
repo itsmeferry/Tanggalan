@@ -9,6 +9,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.2.6-beta',
+    items: [
+      'Kalibrasi proporsi keempat widget solid agar selaras dengan pratinjau: tipografi & pill atas widget 1×1 lebih besar dan seimbang.',
+      'Widget 3×1 Libur Nasional kini lebih rapat dan selalu menampilkan libur nasional berikutnya lintas bulan di footer.',
+      'Widget 4×2 Split 70:30 otomatis merentangkan panel kanan secara penuh saat Cuti Bersama kosong, serta grid kiri mengikuti tinggi widget.',
+      'Widget 4×3 Kalender Penuh menghilangkan celah kosong kiri-kanan dengan tinggi sel dinamis mengikuti ukuran widget.',
+    ],
+  },
+  {
     version: '0.2.5-beta',
     items: [
       'Seluruh 4 widget beranda kini menggunakan latar belakang 100% solid (tanpa transparansi dan tanpa garis tepi) dengan kontras tajam di Mode Terang maupun Mode Gelap.',

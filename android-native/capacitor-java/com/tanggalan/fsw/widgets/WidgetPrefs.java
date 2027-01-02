@@ -701,26 +701,76 @@ public final class WidgetPrefs {
         }
     }
 
+    // Cross-month offline fallback matching src/data/holidays.ts (ID SKB 3 Menteri 2027)
+    private static final String[][] ID_NATIONAL_HOLIDAYS_2027 = {
+        {"2027-01-01", "Tahun Baru Masehi"},
+        {"2027-01-05", "Isra Mikraj Nabi Muhammad SAW"},
+        {"2027-02-06", "Imlek 2578"},
+        {"2027-03-08", "Hari Suci Nyepi"},
+        {"2027-03-10", "Idul Fitri 1448 H"},
+        {"2027-03-11", "Idul Fitri 1448 H"},
+        {"2027-03-26", "Wafat Yesus Kristus"},
+        {"2027-03-28", "Paskah"},
+        {"2027-05-01", "Hari Buruh Internasional"},
+        {"2027-05-06", "Kenaikan Yesus Kristus"},
+        {"2027-05-17", "Idul Adha 1448 H"},
+        {"2027-05-20", "Hari Raya Waisak"},
+        {"2027-06-01", "Hari Lahir Pancasila"},
+        {"2027-06-06", "Tahun Baru Islam 1449 H"},
+        {"2027-08-15", "Maulid Nabi Muhammad SAW"},
+        {"2027-08-17", "Hari Kemerdekaan RI"},
+        {"2027-12-25", "Hari Raya Natal"},
+        {"2027-12-26", "Isra Mikraj 1449 H"},
+    };
+
     public static UpcomingItem resolveNextHoliday(Context context) {
         SharedPreferences sp = prefs(context);
-        return buildUpcoming(
+        UpcomingItem synced = buildUpcoming(
             context,
             sp.getString(KEY_NEXT_HOLIDAY_TITLE, ""),
             sp.getString(KEY_NEXT_HOLIDAY_DATE, ""),
             true,
             false
         );
+        if (synced != null && synced.title != null && !synced.title.isEmpty()) {
+            return synced;
+        }
+        String today = todayIsoKey();
+        for (String[] entry : ID_NATIONAL_HOLIDAYS_2027) {
+            if (entry[0].compareTo(today) >= 0) {
+                return buildUpcoming(context, entry[1], entry[0], true, false);
+            }
+        }
+        return null;
     }
 
     public static UpcomingItem resolveFollowingHoliday(Context context) {
         SharedPreferences sp = prefs(context);
-        return buildUpcoming(
+        UpcomingItem primary = resolveNextHoliday(context);
+        String afterDate = (primary != null && primary.isoDate != null && !primary.isoDate.isEmpty())
+            ? primary.isoDate
+            : todayIsoKey();
+
+        UpcomingItem synced = buildUpcoming(
             context,
             sp.getString(KEY_NEXT_HOLIDAY2_TITLE, ""),
             sp.getString(KEY_NEXT_HOLIDAY2_DATE, ""),
             true,
             false
         );
+        if (synced != null && synced.title != null && !synced.title.isEmpty()
+            && (primary == null || !synced.isoDate.equals(primary.isoDate))) {
+            return synced;
+        }
+
+        // Always fall back across months (e.g. Jan -> Feb Imlek 2578) instead of generic calendar text
+        for (String[] entry : ID_NATIONAL_HOLIDAYS_2027) {
+            if (entry[0].compareTo(afterDate) > 0) {
+                if (primary != null && entry[1].equalsIgnoreCase(primary.title)) continue;
+                return buildUpcoming(context, entry[1], entry[0], true, false);
+            }
+        }
+        return null;
     }
 
     public static UpcomingItem resolveNextCuti(Context context) {

@@ -2,6 +2,16 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.2.6-beta] - 2027-01-02
+
+- **`versionName`:** `0.2.6-beta` | **`versionCode`:** `29` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Changed
+- **Kalibrasi `#1` Widget `1×1` Harian (`TGL-085`)**: Memperbesar pill atas `SAB · JAN` (`94f`, `pillHalfW` `310..390`, `y=102..226`, radius `62f`) agar mengisi ~75% lebar tile, merapatkan angka hero (`numCenterY = 500f`), memperbesar sublabel (`84f` di `768f`), dan menjaga motif `▬ ● ●` di `y=836..890f`.
+- **Kalibrasi `#2` Widget `3×1` Libur Nasional & Footer Lintas Bulan (`TGL-086`)**: Menurunkan `maxResizeHeight` ke `96dp`, merapatkan padding vertikal `widget_countdown.xml`, memperbesar badge merah (`48dp × 48dp`), judul, dan footer strip. Menambahkan fallback offline lintas bulan SKB 3 Menteri 2027 pada `WidgetPrefs.resolveFollowingHoliday()` (dan `resolveNextHoliday()`) sehingga footer selalu menampilkan libur nasional berikutnya lintas bulan (`Berikutnya: Imlek 2578 (6 Feb)` · `2027 · ID`) tanpa jatuh ke fallback teks kalender generik.
+- **Kalibrasi `#3` Widget `4×2` Split `70:30` (`TGL-087`)**: Menghapus `android:weightSum="4"` hardcoded pada `widget_split_pills_col` di `widget_split_calendar.xml` dan `widget_split_calendar_flipped.xml` agar 3 pill otomatis membagi rata 100% tinggi kanan saat Cuti Bersama disembunyikan (`View.GONE`). Menghitung `cellH` grid kiri secara dinamis dari `AppWidgetOptions` (`padX = 2f`, `gap = 6f`, fallback `cellW * 0.78f`, rasio masuk `cacheKey`) serta memperbesar header bulan menjadi `12.5sp`.
+- **Kalibrasi `#4` Widget `4×3` Kalender Penuh (`TGL-088`)**: Mengecilkan `padX = 2f` dan `gap = 7f` pada `MonthlyCalendarWidgetReceiver.java` serta menghitung `cellH` dinamis dari tinggi real area grid (`OPTION_APPWIDGET_MAX_HEIGHT` dikurangi header/banner/footer/padding, batas aman `0.66f..0.92f`, fallback `0.78f`, rasio masuk `cacheKey`) untuk menghilangkan celah kosong kiri-kanan akibat `scaleType="fitCenter"`.
+
 ## [0.2.5-beta] - 2027-01-02
 
 - **`versionName`:** `0.2.5-beta` | **`versionCode`:** `28` (see [`VERSIONING.md`](./VERSIONING.md))

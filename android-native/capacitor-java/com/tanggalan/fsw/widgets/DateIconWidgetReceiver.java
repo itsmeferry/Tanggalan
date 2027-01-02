@@ -158,18 +158,18 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         RectF bodyRect = new RectF(20f, 20f, 1004f, 1004f);
         canvas.drawRoundRect(bodyRect, 240f, 240f, paint);
 
-        // Top pill badge ("SAB · JAN") safely inside padding
+        // Top pill badge ("SAB · JAN") ~75% tile width, safely inside padding
         Paint pillTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         pillTextPaint.setColor(pal.primaryInk(dark));
         pillTextPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         pillTextPaint.setTextAlign(Paint.Align.CENTER);
-        pillTextPaint.setTextSize(68f * safeScale);
-        pillTextPaint.setLetterSpacing(0.06f);
+        pillTextPaint.setTextSize(94f * safeScale);
+        pillTextPaint.setLetterSpacing(0.05f);
         float pillTextW = pillTextPaint.measureText(topPill);
-        float pillHalfW = Math.max(220f, Math.min(360f, pillTextW * 0.5f + 56f));
-        RectF pillBgRect = new RectF(512f - pillHalfW, 112f, 512f + pillHalfW, 224f);
+        float pillHalfW = Math.max(310f, Math.min(390f, pillTextW * 0.5f + 64f));
+        RectF pillBgRect = new RectF(512f - pillHalfW, 102f, 512f + pillHalfW, 226f);
         paint.setColor(pal.badgeBg(dark));
-        canvas.drawRoundRect(pillBgRect, 56f, 56f, paint);
+        canvas.drawRoundRect(pillBgRect, 62f, 62f, paint);
 
         Paint.FontMetrics pfm = pillTextPaint.getFontMetrics();
         float pillCenterY = pillBgRect.centerY() - (pfm.ascent + pfm.descent) * 0.5f;
@@ -184,7 +184,7 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         float heroSize = day < 10 ? 468f : 408f; // ~46% of 1024 viewport
         numPaint.setTextSize(heroSize * safeScale);
         Paint.FontMetrics fm = numPaint.getFontMetrics();
-        float numCenterY = 486f - (fm.ascent + fm.descent) * 0.5f;
+        float numCenterY = 500f - (fm.ascent + fm.descent) * 0.5f;
         canvas.drawText(numText, 512f, numCenterY, numPaint);
 
         // Compact Hijriah + Pasaran sublabel (e.g. "24 RJB · WAGE")
@@ -192,22 +192,22 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         subPaint.setColor(dark ? TanggalanWidgetSpec.MUTED_DARK : TanggalanWidgetSpec.MUTED_LIGHT);
         subPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         subPaint.setTextAlign(Paint.Align.CENTER);
-        subPaint.setTextSize(68f * safeScale);
-        subPaint.setLetterSpacing(0.04f);
+        subPaint.setTextSize(84f * safeScale);
+        subPaint.setLetterSpacing(0.03f);
         Paint.FontMetrics sfm = subPaint.getFontMetrics();
-        float subCenterY = 744f - (sfm.ascent + sfm.descent) * 0.5f;
+        float subCenterY = 768f - (sfm.ascent + sfm.descent) * 0.5f;
         canvas.drawText(subLabel, 512f, subCenterY, subPaint);
 
-        // Bottom signature motif: pill + dot + dot (▬ ● ●), safely inside padding
+        // Bottom signature motif: pill + dot + dot (▬ ● ●), safely inside y=836f..890f
         paint.setColor(dark ? pal.primaryInkDark : pal.dot1);
-        RectF motifPill = new RectF(362f, 824f, 474f, 878f);
+        RectF motifPill = new RectF(362f, 836f, 474f, 890f);
         canvas.drawRoundRect(motifPill, 27f, 27f, paint);
 
         paint.setColor(pal.dot2);
-        canvas.drawCircle(538f, 851f, 27f, paint);
+        canvas.drawCircle(538f, 863f, 27f, paint);
 
         paint.setColor(pal.dot3);
-        canvas.drawCircle(634f, 851f, 27f, paint);
+        canvas.drawCircle(634f, 863f, 27f, paint);
 
         return bitmap;
     }

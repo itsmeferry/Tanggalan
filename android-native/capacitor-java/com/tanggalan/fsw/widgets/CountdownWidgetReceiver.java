@@ -159,7 +159,7 @@ public class CountdownWidgetReceiver extends AppWidgetProvider {
 
         String pillText = formatCountdownPill(next.daysRemaining);
 
-        // Following holiday footer line
+        // Following holiday footer line (cross-month via WidgetPrefs.resolveFollowingHoliday)
         WidgetPrefs.UpcomingItem following = WidgetPrefs.resolveFollowingHoliday(context);
         String footerLeft;
         if (following != null && following.title != null && !following.title.isEmpty()) {
@@ -196,31 +196,33 @@ public class CountdownWidgetReceiver extends AppWidgetProvider {
         // Center content stack
         views.setTextViewText(R.id.widget_countdown_eyebrow, kicker);
         views.setTextColor(R.id.widget_countdown_eyebrow, kickerColor);
-        views.setTextViewTextSize(R.id.widget_countdown_eyebrow, TypedValue.COMPLEX_UNIT_SP, 7.8f * textScale);
+        views.setTextViewTextSize(R.id.widget_countdown_eyebrow, TypedValue.COMPLEX_UNIT_SP, 8.2f * textScale);
 
         views.setTextViewText(R.id.widget_countdown_title, next.title);
         views.setTextColor(R.id.widget_countdown_title, textPrimary);
-        views.setTextViewTextSize(R.id.widget_countdown_title, TypedValue.COMPLEX_UNIT_SP, 11.4f * textScale);
+        views.setTextViewTextSize(R.id.widget_countdown_title, TypedValue.COMPLEX_UNIT_SP, 12.0f * textScale);
 
         String subtitle = targetWeton + " · " + shortTargetDate;
         views.setTextViewText(R.id.widget_countdown_date, subtitle);
         views.setTextColor(R.id.widget_countdown_date, textMuted);
-        views.setTextViewTextSize(R.id.widget_countdown_date, TypedValue.COMPLEX_UNIT_SP, 8.4f * textScale);
+        views.setTextViewTextSize(R.id.widget_countdown_date, TypedValue.COMPLEX_UNIT_SP, 8.6f * textScale);
 
         // Right soft-solid H-X pill
         views.setInt(R.id.widget_countdown_pill_bg, "setColorFilter", pillBgColor);
         views.setInt(R.id.widget_countdown_pill_bg, "setImageAlpha", TanggalanWidgetSpec.SURFACE_ALPHA);
         views.setTextViewText(R.id.widget_countdown_pill_text, pillText);
         views.setTextColor(R.id.widget_countdown_pill_text, pillFgColor);
-        views.setTextViewTextSize(R.id.widget_countdown_pill_text, TypedValue.COMPLEX_UNIT_SP, 10f * textScale);
+        views.setTextViewTextSize(R.id.widget_countdown_pill_text, TypedValue.COMPLEX_UNIT_SP, 10.5f * textScale);
 
         // Bottom tonal footer strip
         views.setInt(R.id.widget_countdown_footer_bg, "setColorFilter", footSurface);
         views.setInt(R.id.widget_countdown_footer_bg, "setImageAlpha", TanggalanWidgetSpec.SURFACE_ALPHA);
         views.setTextViewText(R.id.widget_countdown_footer_left, footerLeft);
         views.setTextColor(R.id.widget_countdown_footer_left, textMuted);
+        views.setTextViewTextSize(R.id.widget_countdown_footer_left, TypedValue.COMPLEX_UNIT_SP, 8.2f * textScale);
         views.setTextViewText(R.id.widget_countdown_footer_right, footerRight);
         views.setTextColor(R.id.widget_countdown_footer_right, accentInk);
+        views.setTextViewTextSize(R.id.widget_countdown_footer_right, TypedValue.COMPLEX_UNIT_SP, 8.2f * textScale);
 
         String action = next.isoDate != null && !next.isoDate.isEmpty()
             ? WidgetPrefs.ACTION_OPEN_DATE

@@ -196,16 +196,33 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
             )
         );
 
-        // Build or retrieve cached <= 720px Canvas grid bitmap
+        // Dynamic cell height ratio from real widget options (eliminates left/right fitCenter gaps)
+        Calendar calForRows = Calendar.getInstance();
+        calForRows.clear();
+        calForRows.set(year, month, 1);
+        int daysInCurMonth = calForRows.getActualMaximum(Calendar.DAY_OF_MONTH);
+        int firstDowCur = calForRows.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY;
+        int leadCur = startSunday ? firstDowCur : (firstDowCur + 6) % 7;
+        int estRows = Math.max(5, (int) Math.ceil((leadCur + daysInCurMonth) / 7.0));
+
+        WidgetPrefs.UpcomingItem nextHolidayPreview = WidgetPrefs.resolveNextHoliday(context);
+        WidgetPrefs.UpcomingItem nextCutiPreview = WidgetPrefs.resolveNextCuti(context);
+        boolean willShowHol = nextHolidayPreview != null && nextHolidayPreview.title != null && !nextHolidayPreview.title.isEmpty();
+        boolean willShowCuti = nextCutiPreview != null && nextCutiPreview.title != null && !nextCutiPreview.title.isEmpty();
+
+        float cellHeightRatio = resolveCellHeightRatio(options, bucket, estRows, willShowHol, willShowCuti);
+        int ratioKey = Math.round(cellHeightRatio * 100f);
+
+        // Build or retrieve cached <= 720px Canvas grid bitmap (keyed by height ratio)
         int dataHash = markers.dataHash() * 31 + (startSunday ? 1 : 0) + hijriOffset * 7;
-        String cacheKey = "month-" + TanggalanWidgetSpec.buildCacheKey(
+        String cacheKey = "month-r" + ratioKey + "-" + TanggalanWidgetSpec.buildCacheKey(
             year, month, todayDay, pal.code, dark, bucket, opacity, textScalePercent, dataHash
         );
         Bitmap gridBmp = TanggalanWidgetSpec.getCachedBitmap(cacheKey);
         if (gridBmp == null) {
             gridBmp = renderCalendarGridBitmap(
                 year, month, todayDay, pal, dark, bucket,
-                startSunday, hijriOffset, markers, textScale
+                startSunday, hijriOffset, markers, textScale, cellHeightRatio
             );
             TanggalanWidgetSpec.putCachedBitmap(cacheKey, gridBmp);
         }
@@ -330,6 +347,33 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
      * - High-contrast Light & Dark typography
      * - Hijri + Pasaran sublabel (compact & full) + motif ▬ ● ● dots (full/wide)
      */
+    private static float resolveCellHeightRatio(
+        Bundle options,
+        TanggalanWidgetSpec.CalendarSizeBucket bucket,
+        int rowCount,
+        boolean showHoliday,
+        boolean showCuti
+    ) {
+        final float fallback = 0.78f;
+        if (options == null) return fallback;
+        boolean isCompact = bucket == TanggalanWidgetSpec.CalendarSizeBucket.COMPACT_3X2;
+        int minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        if (minW <= 0 || maxH <= 0) return fallback;
+
+        float gridW = Math.max(160f, minW - (isCompact ? 24f : 28f));
+        float reservedH = isCompact ? 62f : 72f; // outer pad + header + grid margin + DOW row
+        if (showHoliday) reservedH += isCompact ? 34f : 42f;
+        if (showCuti) reservedH += isCompact ? 34f : 42f;
+        if (!isCompact) reservedH += 44f; // bottom dual pills (Event + Catatan Islam)
+
+        float availH = Math.max(88f, maxH - reservedH);
+        float estCellW = gridW / 7f;
+        float estCellH = availH / Math.max(5, rowCount);
+        float ratio = estCellH / Math.max(1f, estCellW);
+        return Math.max(0.66f, Math.min(0.92f, ratio));
+    }
+
     private static Bitmap renderCalendarGridBitmap(
         int year,
         int monthZeroBased,
@@ -340,17 +384,20 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
         boolean startSunday,
         int hijriOffset,
         WidgetPrefs.DayMarkers markers,
-        float textScale
+        float textScale,
+        float cellHeightRatio
     ) {
         boolean isCompact = bucket == TanggalanWidgetSpec.CalendarSizeBucket.COMPACT_3X2;
         boolean isWide = bucket == TanggalanWidgetSpec.CalendarSizeBucket.WIDE_4X4;
 
         final int widthPx = TanggalanWidgetSpec.MAX_BITMAP_WIDTH_PX; // <= 720px safe IPC
-        final float padX = isCompact ? 8f : 10f;
-        final float gap = isCompact ? 10f : 9f;
-        final float dowHeaderH = isCompact ? 30f : 34f;
+        final float padX = 2f;
+        final float gap = isCompact ? 7f : 7f;
+        final float dowHeaderH = isCompact ? 28f : 32f;
         final float cellW = (widthPx - padX * 2f - gap * 6f) / 7f;
-        final float cellH = isCompact ? cellW * 0.86f : isWide ? cellW * 1.00f : cellW * 0.92f;
+        final float cellH = isWide
+            ? Math.max(cellW * 0.66f, Math.min(cellW * 0.92f, cellW * cellHeightRatio))
+            : cellW * cellHeightRatio;
 
         // Uniform square-circle corner radius scaled proportionally to bitmap pixels
         final float cornerRatio = isCompact

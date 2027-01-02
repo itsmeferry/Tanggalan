@@ -197,15 +197,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.2.5-beta');
+  assert.equal(pkg.version, '0.2.6-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.2.5-beta"'));
-  assert.ok(gradle.includes('versionCode = 28'));
+  assert.ok(gradle.includes('versionName = "0.2.6-beta"'));
+  assert.ok(gradle.includes('versionCode = 29'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.5-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.6-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -1581,4 +1581,51 @@ test('Sesi 19: 4 Widget 100% Solid, Overhaul 1x1 & 3x1 Libur Nasional, Split 4x2
   assert.ok(ciSrc.includes('drawable-nodpi/widget_preview_split_calendar.png'));
   assert.ok(ciSrc.includes('layout/widget_split_calendar_flipped.xml'));
 });
+
+test('Sesi 20: Kalibrasi Proporsi 4 Widget Solid (1x1, 3x1 Lintas Bulan, Split 4x2, 4x3 Penuh)', () => {
+  const resRoot = path.resolve('android-native/app/src/main/res');
+  const javaWidgets = path.resolve('android-native/capacitor-java/com/tanggalan/fsw/widgets');
+
+  // TGL-085: 1x1 calibrated pill, hero centerY, sublabel, motif
+  const dateIconJava = fs.readFileSync(path.join(javaWidgets, 'DateIconWidgetReceiver.java'), 'utf8');
+  assert.ok(dateIconJava.includes('pillTextPaint.setTextSize(94f * safeScale)'));
+  assert.ok(dateIconJava.includes('Math.max(310f, Math.min(390f'));
+  assert.ok(dateIconJava.includes('float numCenterY = 500f'));
+  assert.ok(dateIconJava.includes('subPaint.setTextSize(84f * safeScale)'));
+  assert.ok(dateIconJava.includes('836f, 474f, 890f'));
+
+  // TGL-086: 3x1 tightened height + 48dp badge + cross-month following holiday fallback
+  const countInfo = fs.readFileSync(path.join(resRoot, 'xml', 'countdown_widget_info.xml'), 'utf8');
+  assert.ok(countInfo.includes('android:maxResizeHeight="96dp"'));
+  const countXml = fs.readFileSync(path.join(resRoot, 'layout', 'widget_countdown.xml'), 'utf8');
+  assert.ok(countXml.includes('android:layout_width="48dp"'));
+  assert.ok(countXml.includes('android:layout_height="48dp"'));
+  const prefsJava = fs.readFileSync(path.join(javaWidgets, 'WidgetPrefs.java'), 'utf8');
+  assert.ok(prefsJava.includes('ID_NATIONAL_HOLIDAYS_2027'));
+  assert.ok(prefsJava.includes('Imlek 2578'));
+
+  // TGL-087: Split 4x2 removes hardcoded weightSum="4", dynamic cellH ratio + fallback 0.78f, padX=2f, 12.5sp
+  const splitXml = fs.readFileSync(path.join(resRoot, 'layout', 'widget_split_calendar.xml'), 'utf8');
+  const splitFlipXml = fs.readFileSync(path.join(resRoot, 'layout', 'widget_split_calendar_flipped.xml'), 'utf8');
+  assert.ok(!splitXml.includes('android:weightSum="4"'));
+  assert.ok(!splitFlipXml.includes('android:weightSum="4"'));
+  assert.ok(splitXml.includes('12.5sp'));
+  assert.ok(splitFlipXml.includes('12.5sp'));
+  const splitJava = fs.readFileSync(path.join(javaWidgets, 'SplitCalendarWidgetReceiver.java'), 'utf8');
+  assert.ok(splitJava.includes('resolveSplitCellHeightRatio'));
+  assert.ok(splitJava.includes('final float fallback = 0.78f;'));
+  assert.ok(splitJava.includes('final float padX = 2f;'));
+  assert.ok(splitJava.includes('split5-r'));
+
+  // TGL-088: Monthly 4x3 padX=2f, gap=7f, dynamic cellH clamped 0.66..0.92 (fallback 0.78), ratio cache key
+  const monthJava = fs.readFileSync(path.join(javaWidgets, 'MonthlyCalendarWidgetReceiver.java'), 'utf8');
+  assert.ok(monthJava.includes('resolveCellHeightRatio'));
+  assert.ok(monthJava.includes('final float padX = 2f;'));
+  assert.ok(monthJava.includes('0.66f'));
+  assert.ok(monthJava.includes('0.92f'));
+  assert.ok(monthJava.includes('0.78f'));
+  assert.ok(monthJava.includes('month-r'));
+  assert.ok(monthJava.includes('SURFACE_ALPHA'));
+});
+
 

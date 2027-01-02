@@ -142,7 +142,7 @@ public class SplitCalendarWidgetReceiver extends AppWidgetProvider {
         String hijri = WidgetPrefs.getHijriText(context, now);
         views.setTextViewText(R.id.split_month_title, monthTitle);
         views.setTextColor(R.id.split_month_title, WidgetPrefs.getTextPrimary(dark));
-        views.setTextViewTextSize(R.id.split_month_title, TypedValue.COMPLEX_UNIT_SP, 11.2f * textScale);
+        views.setTextViewTextSize(R.id.split_month_title, TypedValue.COMPLEX_UNIT_SP, 12.5f * textScale);
 
         views.setTextViewText(R.id.split_month_sub, weton + " · " + hijri);
         views.setTextColor(R.id.split_month_sub, WidgetPrefs.getTextMuted(dark));
@@ -163,9 +163,19 @@ public class SplitCalendarWidgetReceiver extends AppWidgetProvider {
             )
         );
 
-        // Render compact 5-row grid bitmap off-UI-thread (<= 720px, cached)
+        // Compute dynamic cell height ratio from real widget options to eliminate vertical whitespace
+        Bundle options = null;
+        try {
+            options = appWidgetManager.getAppWidgetOptions(appWidgetId);
+        } catch (Exception ignored) {
+            options = null;
+        }
+        float cellHeightRatio = resolveSplitCellHeightRatio(options);
+        int ratioKey = Math.round(cellHeightRatio * 100f);
+
+        // Render compact 5-row grid bitmap off-UI-thread (<= 720px, cached by height ratio)
         int dataHash = markers.dataHash() * 31 + (startSunday ? 1 : 0) + hijriOffset * 7;
-        String cacheKey = "split5-" + TanggalanWidgetSpec.buildCacheKey(
+        String cacheKey = "split5-r" + ratioKey + "-" + TanggalanWidgetSpec.buildCacheKey(
             year, month, todayDay, pal.code, dark,
             TanggalanWidgetSpec.CalendarSizeBucket.COMPACT_3X2,
             100, textScalePercent, dataHash
@@ -173,7 +183,7 @@ public class SplitCalendarWidgetReceiver extends AppWidgetProvider {
         Bitmap gridBmp = TanggalanWidgetSpec.getCachedBitmap(cacheKey);
         if (gridBmp == null) {
             gridBmp = renderCompactSplitGridBitmap(
-                year, month, todayDay, pal, dark, startSunday, hijriOffset, markers, textScale
+                year, month, todayDay, pal, dark, startSunday, hijriOffset, markers, textScale, cellHeightRatio
             );
             TanggalanWidgetSpec.putCachedBitmap(cacheKey, gridBmp);
         }
@@ -291,6 +301,22 @@ public class SplitCalendarWidgetReceiver extends AppWidgetProvider {
      * with 100% solid fills, continuous elapsed-days timeline band, square-circle corners,
      * and short "24·W" single-letter Pasaran sublabels.
      */
+    private static float resolveSplitCellHeightRatio(Bundle options) {
+        final float fallback = 0.78f;
+        if (options == null) return fallback;
+        int minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        if (minW <= 0 || maxH <= 0) return fallback;
+        // Left column is 70% of (minW - 24dp outer/pad), minus 7dp gap to pill column
+        float gridW = Math.max(120f, (minW - 24f) * 0.70f - 7f);
+        // Available height = maxH minus outer padding (20dp), header (28dp), top gap (4dp), DOW row (~12dp)
+        float availH = Math.max(72f, maxH - 64f);
+        float estCellW = gridW / 7f;
+        float estCellH = availH / 5f;
+        float ratio = estCellH / Math.max(1f, estCellW);
+        return Math.max(0.62f, Math.min(0.95f, ratio));
+    }
+
     private static Bitmap renderCompactSplitGridBitmap(
         int year,
         int monthZeroBased,
@@ -300,14 +326,15 @@ public class SplitCalendarWidgetReceiver extends AppWidgetProvider {
         boolean startSunday,
         int hijriOffset,
         WidgetPrefs.DayMarkers markers,
-        float textScale
+        float textScale,
+        float cellHeightRatio
     ) {
         final int widthPx = TanggalanWidgetSpec.MAX_BITMAP_WIDTH_PX;
-        final float padX = 4f;
-        final float gap = 8f;
+        final float padX = 2f;
+        final float gap = 6f;
         final float dowHeaderH = 26f;
         final float cellW = (widthPx - padX * 2f - gap * 6f) / 7f;
-        final float cellH = cellW * 0.62f;
+        final float cellH = cellW * cellHeightRatio;
         final float corner = Math.min(cellW, cellH) * 0.28f;
 
         Calendar firstCal = Calendar.getInstance();
