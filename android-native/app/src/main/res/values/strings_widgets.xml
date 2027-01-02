@@ -4,4 +4,6 @@
     <string name="widget_monthly_desc">Ringkasan tanggal Masehi, Weton, Hijriah, dan agenda terdekat</string>
     <string name="widget_countdown_label">Tanggalan · Hitung Mundur</string>
     <string name="widget_countdown_desc">Hitung mundur H-X menuju libur nasional atau agenda terdekat</string>
+    <string name="widget_date_icon_label">Tanggalan · Ikon 1×1</string>
+    <string name="widget_date_icon_desc">Ikon tanggal hari ini yang otomatis mengikuti warna tema aktif</string>
 </resources>

@@ -190,6 +190,7 @@ interface NativeUpdatePlugin {
     fileName: string;
     sha256: string | null;
     size: number;
+    versionName?: string;
   }): Promise<{ status: string }>;
   addListener(
     eventName: 'downloadProgress',
@@ -296,6 +297,7 @@ export async function runAutoUpdate(
       fileName: latest.apkName,
       sha256,
       size: latest.apkSize,
+      versionName: latest.version,
     });
     onStatus({
       ...base,

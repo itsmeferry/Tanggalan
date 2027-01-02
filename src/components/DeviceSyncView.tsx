@@ -415,7 +415,7 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
               onClick={() => {
                 triggerHaptic('tick', hapticsEnabled);
                 persist({ ...settings, mode: 'auto' });
-                onToast('Sinkron otomatis saat aplikasi dibuka');
+                onToast('Sinkron otomatis aktif');
               }}
             >
               Otomatis
@@ -427,7 +427,7 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
               onClick={() => {
                 triggerHaptic('tick', hapticsEnabled);
                 persist({ ...settings, mode: 'manual' });
-                onToast('Sinkron manual saja');
+                onToast('Sinkron manual aktif');
               }}
             >
               Manual saja
@@ -453,7 +453,7 @@ export const DeviceSyncView: React.FC<DeviceSyncViewProps> = ({
             className="t-sync-btn is-ghost"
             onClick={() => {
               exportEventsToIcs(allEvents.filter((ev) => !ev.deletedAt));
-              onToast('File cadangan .ics dibuat');
+              onToast('Cadangan .ics dibuat');
             }}
           >
             <Download size={17} aria-hidden="true" />

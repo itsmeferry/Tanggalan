@@ -51,7 +51,6 @@ import {
 } from './data/palettes';
 import {
   nativeSetLauncherIconDaily,
-  nativeSetLauncherIconPalette,
   nativeSetStatusBarStyle,
   nativeSetWidgetOpacity,
   nativeSyncWidgetData,
@@ -354,17 +353,38 @@ export default function App() {
     }
   }, []);
 
+  const updateToastPhaseRef = useRef<string | null>(null);
+  const handleUpdateStatus = useCallback((status: UpdateStatus) => {
+    setUpdateStatus(status);
+    if (status.phase !== updateToastPhaseRef.current) {
+      if (status.phase === 'downloading') {
+        updateToastPhaseRef.current = 'downloading';
+        setToastMsg('Mengunduh di notifikasi');
+      } else if (status.phase === 'permission-needed') {
+        updateToastPhaseRef.current = 'permission-needed';
+        setToastMsg('Izinkan instal dari sumber ini');
+      } else if (status.phase === 'signature-mismatch') {
+        updateToastPhaseRef.current = 'signature-mismatch';
+        setToastMsg('Tanda tangan APK berbeda');
+      } else if (status.phase === 'error' && status.latestVersion) {
+        updateToastPhaseRef.current = 'error';
+        setToastMsg('Unduhan update gagal');
+      } else if (status.phase === 'up-to-date' || status.phase === 'installer-opened') {
+        updateToastPhaseRef.current = status.phase;
+      }
+    }
+  }, []);
+
   // Pembaruan otomatis: sekali per pembukaan aplikasi, tanpa tombol
-  // download/install. Bila installer ditolak/ditunda, percobaan berikutnya
-  // baru pada pembukaan aplikasi berikutnya (guard ref per sesi ini).
+  // download/install. Progres unduhan tampil di bilah notifikasi Android.
   useEffect(() => {
     if (updateAttemptedRef.current) return;
     updateAttemptedRef.current = true;
     const id = window.setTimeout(() => {
-      void runAutoUpdate(setUpdateStatus);
+      void runAutoUpdate(handleUpdateStatus);
     }, 1500);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [handleUpdateStatus]);
 
   // Sinkron kalender perangkat otomatis (poin 2): hanya bila mode otomatis,
   // kalender sudah dipilih, dan izin sudah diberikan sebelumnya. Tidak
@@ -685,10 +705,17 @@ export default function App() {
     nativeSetStatusBarStyle(!effectiveIsDark);
   }, [activePalette, iconPalette, effectiveIsDark]);
 
-  // Sync live data to native home/lock screen RemoteViews widgets (TGL-001)
+  // Sync live data & palette colors to native home/lock screen RemoteViews widgets (TGL-001, TGL-050)
   useEffect(() => {
     nativeSyncWidgetData({
       themePrimary: activePalette.primary,
+      iconPaletteCode: activePalette.code,
+      surface: activePalette.surface,
+      primary: activePalette.primary,
+      primaryContainer: activePalette.primaryContainer,
+      dot1: activePalette.dot1,
+      dot2: activePalette.dot2,
+      dot3: activePalette.dot3,
       nextHolidayTitle: upcomingWidgetInfo.nextHolidayTitle,
       nextHolidayDate: upcomingWidgetInfo.nextHolidayDate,
       nextEventTitle: upcomingWidgetInfo.nextEventTitle,
@@ -697,7 +724,7 @@ export default function App() {
       wetonText: upcomingWidgetInfo.wetonText,
       isDark: effectiveIsDark,
     });
-  }, [activePalette.primary, effectiveIsDark, upcomingWidgetInfo]);
+  }, [activePalette, effectiveIsDark, upcomingWidgetInfo]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -957,7 +984,7 @@ export default function App() {
           ...prev.map((item) => (item.id === series.id ? series : item)),
           detached,
         ]);
-        showToast('Kejadian ini diubah — seri lainnya tetap');
+        showToast('Kejadian ini diubah');
         return;
       }
       setEvents((prev) =>
@@ -1007,14 +1034,14 @@ export default function App() {
             ev.id === id ? withOccurrenceException(ev, occurrenceDateKey) : ev
           )
         );
-        showToast('Kejadian ini dihapus — seri lainnya tetap');
+        showToast('Kejadian ini dihapus');
         return;
       }
       const now = new Date().toISOString();
       setAllEvents((prev) =>
         prev.map((ev) => (ev.id === id ? { ...ev, deletedAt: now } : ev))
       );
-      showToast('Acara dipindah ke Sampah');
+      showToast('Dipindah ke Sampah');
     },
     [prefs.hapticsEnabled, showToast]
   );
@@ -1141,8 +1168,8 @@ export default function App() {
       }));
       showToast(
         mode === 'move'
-          ? 'Kalender dihapus, acara pindah ke Pribadi'
-          : 'Kalender dihapus, acara masuk Sampah'
+          ? 'Kalender dihapus'
+          : 'Kalender masuk Sampah'
       );
     },
     [showToast]
@@ -1270,10 +1297,10 @@ export default function App() {
 
   return (
     <div className={`t-app-shell${CARD_TABS.includes(activeTab) ? ' is-card-theme' : ''}`}>
-      {activeTab !== 'trash' && activeTab !== 'manage' && activeTab !== 'sync' && (
+      {activeTab !== 'trash' && activeTab !== 'manage' && activeTab !== 'sync' && activeTab !== 'settings' && (
         <div className="t-header-fade" aria-hidden="true" />
       )}
-      {activeTab !== 'trash' && activeTab !== 'manage' && activeTab !== 'sync' && (
+      {activeTab !== 'trash' && activeTab !== 'manage' && activeTab !== 'sync' && activeTab !== 'settings' && (
       <header className="t-topbar">
         <div className="t-topbar-side">
           <button
@@ -1313,7 +1340,7 @@ export default function App() {
       </header>
       )}
 
-      <main className="t-main-container">
+      <main className={`t-main-container${activeTab === 'settings' ? ' is-settings-route' : ''}`}>
         {activeTab === 'calendar' && (
           <div className={`t-split-grid ratio-${prefs.splitRatio}`}>
             <div className="min-w-0 flex flex-col">
@@ -1621,20 +1648,21 @@ export default function App() {
             onSelectPalette={(code) => {
               const pInfo = getPaletteByCode(code);
               setPrefs((p) => ({ ...p, selectedIconCode: pInfo.code }));
-              nativeSetLauncherIconPalette(pInfo.code);
-              showToast(`Tema & ikon ${pInfo.name} aktif`);
+              // TGL-050: Main launcher icon stays dynamic daily (.DayIcon01..31);
+              // palette colors sync live to the 1x1 DateIconWidgetReceiver.
+              nativeSetLauncherIconDaily();
+              showToast('Tema diperbarui');
             }}
             onToggleNusantaraAuto={() => {
               setPrefs((p) => {
                 const currentlyAuto = p.globalTheme === 'nusantara' && p.selectedIconCode === null;
+                nativeSetLauncherIconDaily();
                 if (currentlyAuto) {
                   const currentCode = getActivePalette('nusantara', viewMonth).code;
-                  nativeSetLauncherIconPalette(currentCode);
-                  showToast('Ikon terkunci mengikuti palet bulan ini');
+                  showToast('Palet bulan dikunci');
                   return { ...p, selectedIconCode: currentCode };
                 }
-                nativeSetLauncherIconDaily();
-                showToast('Mode Nusantara & ikon harian otomatis aktif');
+                showToast('Mode Nusantara aktif');
                 return { ...p, globalTheme: 'nusantara', selectedIconCode: null };
               });
             }}
@@ -1670,8 +1698,8 @@ export default function App() {
                 const next = !p.dailySummaryEnabled;
                 showToast(
                   next
-                    ? 'Ringkasan pagi jam 06.00 aktif'
-                    : 'Ringkasan harian pagi dimatikan'
+                    ? 'Ringkasan pagi aktif'
+                    : 'Ringkasan pagi mati'
                 );
                 return { ...p, dailySummaryEnabled: next };
               });
@@ -1682,10 +1710,11 @@ export default function App() {
             onOpenTrash={() => navigate('trash')}
             onCheckUpdate={() => {
               if (!Capacitor.isNativePlatform()) {
-                showToast(`Versi web v${APP_VERSION_NAME} aktif`);
+                showToast(`Versi web v${APP_VERSION_NAME}`);
                 return;
               }
-              void runAutoUpdate(setUpdateStatus);
+              updateToastPhaseRef.current = null;
+              void runAutoUpdate(handleUpdateStatus);
             }}
             onToast={showToast}
             storageStatus={storageStatus}
@@ -1909,29 +1938,10 @@ export default function App() {
       )}
 
       {!isOnline && (
-        <div className="t-toast" style={{ backgroundColor: '#B45309', color: '#FFFFFF' }}>
-          Mode Offline — Data tersimpan lokal
+        <div className="t-toast is-offline">
+          Mode offline · Data lokal
         </div>
       )}
-
-      {updateStatus &&
-        (updateStatus.phase === 'downloading' ||
-          updateStatus.phase === 'verifying' ||
-          updateStatus.phase === 'installer-opened' ||
-          updateStatus.phase === 'permission-needed' ||
-          updateStatus.phase === 'signature-mismatch') && (
-          <div className="t-update-banner" role="status" aria-live="polite">
-            <span>{updateStatus.message}</span>
-            {(updateStatus.phase === 'downloading' || updateStatus.phase === 'verifying') && (
-              <span className="t-update-progress" aria-hidden="true">
-                <span
-                  className="t-update-progress-fill"
-                  style={{ width: `${updateStatus.progress ?? 0}%` }}
-                />
-              </span>
-            )}
-          </div>
-        )}
 
       {toastMsg && (
         <div className="t-toast" role="status" aria-live="polite">

@@ -6,6 +6,13 @@
 
 export interface NativeWidgetSyncPayload {
   themePrimary: string;
+  iconPaletteCode: string;
+  surface: string;
+  primary: string;
+  primaryContainer: string;
+  dot1: string;
+  dot2: string;
+  dot3: string;
   nextHolidayTitle: string;
   nextHolidayDate: string;
   nextEventTitle: string;

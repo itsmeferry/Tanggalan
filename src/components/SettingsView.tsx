@@ -318,6 +318,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [showMoreDisplay, setShowMoreDisplay] = useState(false);
   const [showMoreNotif, setShowMoreNotif] = useState(false);
   const [showMoreApp, setShowMoreApp] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const openPage = (next: 'main' | 'language') => {
+    setPage(next);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  };
 
   const today = useMemo(() => new Date(), []);
   const todaySummary = useMemo(
@@ -387,69 +393,79 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   /* ---------------- TGL-044: Sub-halaman Bahasa gaya Nashira ---------------- */
   if (page === 'language') {
     return (
-      <div className="t-set t-set-subpage">
-        <div className="t-set-header">
-          <button
-            type="button"
-            className="t-set-back"
-            aria-label={t.backLabel}
-            onClick={() => {
-              triggerHaptic('tick', hapticsEnabled);
-              setPage('main');
-            }}
-          >
-            <ChevronLeft size={24} aria-hidden="true" />
-          </button>
-          <h1 className="t-set-title">{t.language}</h1>
+      <div className="t-set-shell">
+        <div className="t-set-header-bar">
+          <div className="t-set-header">
+            <button
+              type="button"
+              className="t-set-back"
+              aria-label={t.backLabel}
+              onClick={() => {
+                triggerHaptic('tick', hapticsEnabled);
+                openPage('main');
+              }}
+            >
+              <ChevronLeft size={24} aria-hidden="true" />
+            </button>
+            <h1 className="t-set-title">{t.language}</h1>
+          </div>
         </div>
 
-        <Section label={t.langGroupPrimary}>
-          <div className="t-lang-list">
-            {LANGUAGE_GROUP_PRIMARY.map((opt) => (
-              <LanguageRowButton
-                key={opt.code}
-                opt={opt}
-                active={lang === opt.code}
-                activeLabel={t.langActive}
-                onSelect={() => {
-                  triggerHaptic('confirm', hapticsEnabled);
-                  onChangeLang(opt.code);
-                }}
-              />
-            ))}
-          </div>
-        </Section>
+        <div ref={scrollRef} className="t-set-scroll">
+          <div className="t-set t-set-subpage">
+            <Section label={t.langGroupPrimary}>
+              <div className="t-lang-list">
+                {LANGUAGE_GROUP_PRIMARY.map((opt) => (
+                  <LanguageRowButton
+                    key={opt.code}
+                    opt={opt}
+                    active={lang === opt.code}
+                    activeLabel={t.langActive}
+                    onSelect={() => {
+                      triggerHaptic('confirm', hapticsEnabled);
+                      onChangeLang(opt.code);
+                    }}
+                  />
+                ))}
+              </div>
+            </Section>
 
-        <Section label={t.langGroupRegional}>
-          <div className="t-lang-list">
-            {LANGUAGE_GROUP_REGIONAL.map((opt) => (
-              <LanguageRowButton
-                key={opt.code}
-                opt={opt}
-                active={lang === opt.code}
-                activeLabel={t.langActive}
-                onSelect={() => {
-                  triggerHaptic('confirm', hapticsEnabled);
-                  onChangeLang(opt.code);
-                }}
-              />
-            ))}
+            <Section label={t.langGroupRegional}>
+              <div className="t-lang-list">
+                {LANGUAGE_GROUP_REGIONAL.map((opt) => (
+                  <LanguageRowButton
+                    key={opt.code}
+                    opt={opt}
+                    active={lang === opt.code}
+                    activeLabel={t.langActive}
+                    onSelect={() => {
+                      triggerHaptic('confirm', hapticsEnabled);
+                      onChangeLang(opt.code);
+                    }}
+                  />
+                ))}
+              </div>
+            </Section>
           </div>
-        </Section>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="t-set">
-      <div className="t-set-header">
-        <button type="button" className="t-set-back" aria-label={t.backLabel} onClick={onBack}>
-          <ChevronLeft size={24} aria-hidden="true" />
-        </button>
-        <h1 className="t-set-title">{t.settingsTitle}</h1>
+    <div className="t-set-shell">
+      <div className="t-set-header-bar">
+        <div className="t-set-header">
+          <button type="button" className="t-set-back" aria-label={t.backLabel} onClick={onBack}>
+            <ChevronLeft size={24} aria-hidden="true" />
+          </button>
+          <h1 className="t-set-title">{t.settingsTitle}</h1>
+        </div>
       </div>
 
-      {/* 1. TEMA & IKON LAUNCHER (Hero Card) */}
+      <div ref={scrollRef} className="t-set-scroll">
+        <div className="t-set">
+          {/* 1. TEMA & IKON LAUNCHER (Hero Card) */}
       <ThemesAndIconsView
         lang={lang}
         globalTheme={globalTheme}
@@ -516,7 +532,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           className="t-set-row t-set-row-btn"
           onClick={() => {
             triggerHaptic('tick', hapticsEnabled);
-            setPage('language');
+            openPage('language');
           }}
         >
           <div className="t-set-row-main">
@@ -1054,6 +1070,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </Row>
         </AccordionPanel>
       </Section>
+        </div>
+      </div>
     </div>
   );
 };

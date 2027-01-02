@@ -197,15 +197,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.1.7-beta');
+  assert.equal(pkg.version, '0.1.8-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.1.7-beta"'));
-  assert.ok(gradle.includes('versionCode = 19'));
+  assert.ok(gradle.includes('versionName = "0.1.8-beta"'));
+  assert.ok(gradle.includes('versionCode = 20'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.7-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.8-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -215,6 +215,16 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   const workflowSrc = fs.readFileSync(path.resolve('.github/workflows/build-apk.yml'), 'utf8');
   assert.ok(workflowSrc.includes('android.permission.ACCESS_COARSE_LOCATION'));
   assert.ok(workflowSrc.includes('android.permission.ACCESS_FINE_LOCATION'));
+  assert.ok(workflowSrc.includes('android.permission.POST_NOTIFICATIONS'));
+  assert.ok(workflowSrc.includes('android.permission.REQUEST_INSTALL_PACKAGES'));
+  assert.ok(workflowSrc.includes('assert len(aliases) == 31'));
+  assert.ok(workflowSrc.includes('.widgets.DateIconWidgetReceiver'));
+  assert.ok(!workflowSrc.includes('f".LauncherIcon{cc}"'));
+
+  // Ensure Sesi 11 in-app update progress banner is removed
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.ok(!appSrc.includes('t-update-banner'));
+  assert.ok(appSrc.includes("activeTab !== 'settings'"));
 
   // Verify Tanggalan Android adaptive, monochrome, splash, widgets, palette & 31 daily icons are present
   for (const rel of [
@@ -228,8 +238,10 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
     'android-native/app/src/main/res/drawable/widget_bg_rounded.xml',
     'android-native/app/src/main/res/layout/widget_monthly_calendar.xml',
     'android-native/app/src/main/res/layout/widget_countdown.xml',
+    'android-native/app/src/main/res/layout/widget_date_icon.xml',
     'android-native/app/src/main/res/xml/monthly_calendar_widget_info.xml',
     'android-native/app/src/main/res/xml/countdown_widget_info.xml',
+    'android-native/app/src/main/res/xml/date_icon_widget_info.xml',
     'android-native/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
     'android-native/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml',
     'android-native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
@@ -240,6 +252,7 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
     'android-native/capacitor-java/com/tanggalan/fsw/widgets/WidgetPrefs.java',
     'android-native/capacitor-java/com/tanggalan/fsw/widgets/MonthlyCalendarWidgetReceiver.java',
     'android-native/capacitor-java/com/tanggalan/fsw/widgets/CountdownWidgetReceiver.java',
+    'android-native/capacitor-java/com/tanggalan/fsw/widgets/DateIconWidgetReceiver.java',
   ]) {
     assert.ok(fs.existsSync(path.resolve(rel)), `Missing resource: ${rel}`);
   }
@@ -274,6 +287,11 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
     'utf8'
   );
   assert.equal((manifest.match(/<activity-alias/g) || []).length, 31);
+  assert.ok(!manifest.includes('.LauncherIcon'));
+  assert.ok(manifest.includes('.widgets.DateIconWidgetReceiver'));
+  assert.ok(manifest.includes('.widgets.MonthlyCalendarWidgetReceiver'));
+  assert.ok(manifest.includes('.widgets.CountdownWidgetReceiver'));
+  assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
 });
 
 import { compareVersions, isNewerVersion, parseVersion, pickLatestRelease } from '../src/lib/updater';

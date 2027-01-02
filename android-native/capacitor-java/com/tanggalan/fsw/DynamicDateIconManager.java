@@ -4,14 +4,15 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import com.tanggalan.fsw.widgets.WidgetPrefs;
 import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * Single source of truth for Tanggalan dynamic launcher icons (45 aliases total):
- * - Daily mode ("daily", default): .DayIcon01..31 follows today's date.
- * - Palette mode ("palette"): .LauncherIcon00..13 matches the chosen global theme
- *   and is preserved across midnight, reboot, timezone change, and app update.
+ * TGL-050: Single source of truth for Tanggalan dynamic daily launcher icons.
+ * Strictly manages ONLY the 31 .DayIcon01..31 aliases so the main app icon
+ * always displays today's date (1..31). Theme-colored icon rendering lives in
+ * the 1x1 home screen widget (DateIconWidgetReceiver).
  */
 public final class DynamicDateIconManager {
     public static final String PREFS_NAME = "tanggalan_icon_prefs";
@@ -20,7 +21,6 @@ public final class DynamicDateIconManager {
     private static final String KEY_LAST_DAY = "last_synced_day";
 
     public static final String MODE_DAILY = "daily";
-    public static final String MODE_PALETTE = "palette";
 
     private DynamicDateIconManager() {}
 
@@ -29,30 +29,18 @@ public final class DynamicDateIconManager {
         return String.format(Locale.US, "com.tanggalan.fsw.DayIcon%02d", safeDay);
     }
 
-    public static String paletteAliasClassName(String code) {
-        int num = parsePaletteNumber(code);
-        return String.format(Locale.US, "com.tanggalan.fsw.LauncherIcon%02d", num);
-    }
-
     public static String normalizePaletteCode(String code) {
-        return String.format(Locale.US, "%02d", parsePaletteNumber(code));
-    }
-
-    private static int parsePaletteNumber(String code) {
-        if (code == null) return 0;
+        if (code == null) return "00";
         try {
             int parsed = Integer.parseInt(code.trim());
-            return Math.max(0, Math.min(13, parsed));
+            return String.format(Locale.US, "%02d", Math.max(0, Math.min(13, parsed)));
         } catch (NumberFormatException ignored) {
-            return 0;
+            return "00";
         }
     }
 
     public static String getIconMode(Context context) {
-        SharedPreferences prefs = context.getApplicationContext()
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String mode = prefs.getString(KEY_ICON_MODE, MODE_DAILY);
-        return MODE_PALETTE.equals(mode) ? MODE_PALETTE : MODE_DAILY;
+        return MODE_DAILY;
     }
 
     public static String getIconPalette(Context context) {
@@ -61,19 +49,23 @@ public final class DynamicDateIconManager {
         return normalizePaletteCode(prefs.getString(KEY_ICON_PALETTE, "00"));
     }
 
-    /** Switches to palette mode (.LauncherIcon00..13) and disables all other 44 aliases. */
+    /**
+     * Records the chosen palette code and refreshes the 1x1 dynamic widget
+     * while keeping the main launcher icon in daily date mode (.DayIcon01..31).
+     */
     public static boolean setPaletteMode(Context context, String code) {
         Context appContext = context.getApplicationContext();
         String safeCode = normalizePaletteCode(code);
         SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit()
-            .putString(KEY_ICON_MODE, MODE_PALETTE)
+            .putString(KEY_ICON_MODE, MODE_DAILY)
             .putString(KEY_ICON_PALETTE, safeCode)
             .apply();
-        return applySingleEnabledAlias(appContext, paletteAliasClassName(safeCode));
+        WidgetPrefs.refreshAllWidgets(appContext);
+        return setDailyMode(appContext);
     }
 
-    /** Switches back to daily auto mode (.DayIcon01..31) and activates today's icon. */
+    /** Ensures today's .DayIcon01..31 alias is active. */
     public static boolean setDailyMode(Context context) {
         Context appContext = context.getApplicationContext();
         int today = todayDayOfMonth();
@@ -89,18 +81,11 @@ public final class DynamicDateIconManager {
 
     /**
      * Called on launch, resume, midnight worker, date/time/timezone change, boot,
-     * and MY_PACKAGE_REPLACED. Never overwrites a user-selected palette icon.
+     * and MY_PACKAGE_REPLACED. Always keeps .DayIconXX aligned with today.
      */
     public static boolean sync(Context context) {
         Context appContext = context.getApplicationContext();
         SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String mode = getIconMode(appContext);
-
-        if (MODE_PALETTE.equals(mode)) {
-            String paletteCode = getIconPalette(appContext);
-            String targetName = paletteAliasClassName(paletteCode);
-            return applySingleEnabledAlias(appContext, targetName);
-        }
 
         int today = todayDayOfMonth();
         String targetName = dayAliasClassName(today);
@@ -114,7 +99,10 @@ public final class DynamicDateIconManager {
         }
 
         boolean changed = applySingleEnabledAlias(appContext, targetName);
-        prefs.edit().putInt(KEY_LAST_DAY, today).apply();
+        prefs.edit()
+            .putString(KEY_ICON_MODE, MODE_DAILY)
+            .putInt(KEY_LAST_DAY, today)
+            .apply();
         return changed;
     }
 
@@ -122,7 +110,7 @@ public final class DynamicDateIconManager {
         return Math.max(1, Math.min(31, Calendar.getInstance().get(Calendar.DAY_OF_MONTH)));
     }
 
-    /** Enables exactly one alias out of the 45 registered (.DayIcon01..31 + .LauncherIcon00..13). */
+    /** Enables strictly one alias out of the 31 registered (.DayIcon01..31). */
     private static boolean applySingleEnabledAlias(Context appContext, String targetClassName) {
         PackageManager pm = appContext.getPackageManager();
         String pkg = appContext.getPackageName();
@@ -145,16 +133,6 @@ public final class DynamicDateIconManager {
             if (className.equals(targetClassName)) continue;
             // Only .DayIcon01 starts enabled="true" in AndroidManifest.xml
             if (disableIfNeeded(pm, pkg, className, day == 1)) {
-                changed = true;
-            }
-        }
-
-        // Disable all other palette aliases (.LauncherIcon00..13)
-        for (int i = 0; i <= 13; i++) {
-            String code = String.format(Locale.US, "%02d", i);
-            String className = paletteAliasClassName(code);
-            if (className.equals(targetClassName)) continue;
-            if (disableIfNeeded(pm, pkg, className, false)) {
                 changed = true;
             }
         }

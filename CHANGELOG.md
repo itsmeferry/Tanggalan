@@ -2,6 +2,20 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.8-beta] - 2027-01-02
+
+- **`versionName`:** `0.1.8-beta` | **`versionCode`:** `20` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Widget Ikon Dinamis `1×1` (`TGL-050`)**: Menambahkan `DateIconWidgetReceiver` (`widget_date_icon.xml`, `date_icon_widget_info.xml`, `strings_widgets.xml`) yang menggambar logo resmi Tanggalan (`rx=280`, kapsul atas, angka tanggal `1–31`, motif `▬ ● ●`) lewat `Canvas` + `Paint` tersinkron penuh ke 14 palet melalui `tanggalan_widget_prefs`. Auto-refresh saat ganti tanggal/waktu/zona waktu/boot/update.
+
+### Changed
+- **Scroll Setelan & Satu Header Bersih (`TGL-049`)**: Menghilangkan duplikasi header `< Setelan` dan memindahkan area scroll ke `.t-set-scroll` (`flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y`) di dalam `.t-set-shell` (`height: 100dvh; overflow: hidden`) serta melepas `contain: layout paint` pada `.t-set-group` agar scroll vertikal mulus di Android WebView.
+- **Ikon Dinamis Opsi C (`TGL-050`)**: Menghapus alias statis `.LauncherIcon00..13` dari alur `DynamicDateIconManager` dan patcher manifest CI sehingga APK hanya memuat tepat `31` `<activity-alias>` (`.DayIcon01..31`) dengan hanya `.DayIcon01` aktif saat install awal. Memperbarui catatan Hero Card Setelan untuk mengarahkan pengguna ke **Widget Ikon 1×1**.
+- **Polish Toast Global (`TGL-051`)**: Memindahkan `.t-toast` tepat di atas bar bawah (`bottom: calc(84px + env(safe-area-inset-bottom, 0px))`), pill ramping tanpa border dengan Good Shadow serasi tema terang/gelap, animasi murni `transform` + `opacity`, dan pesan 1 baris singkat.
+- **Progres Update di Bilah Notifikasi Android (`TGL-052`)**: Menghapus banner progres hitam di dalam aplikasi dan menambahkan notifikasi progres senyap (`tanggalan_updates`, `IMPORTANCE_LOW`, throttle `≥ 2%` atau `≥ 350ms`) di `TanggalanUpdatePlugin` dengan ketuk-untuk-instal (`PendingIntent`), penanganan gagal, serta penghormatan izin `POST_NOTIFICATIONS` Android 13+.
+- **Regression Guard (`TGL-053`)**: Menjaga seluruh fitur Sesi #9–#10 (kartu `Mode Layar`, sub-halaman 12 `Bahasa`, libur & cuaca GPS otomatis, preview `Rasio Layar Lebar`, accordion SVG chevron, scrollbar tersembunyi, fade 3 tahap tanpa blur).
+
 ## [0.1.7-beta] - 2027-01-02
 
 - **`versionName`:** `0.1.7-beta` | **`versionCode`:** `19` (see [`VERSIONING.md`](./VERSIONING.md))

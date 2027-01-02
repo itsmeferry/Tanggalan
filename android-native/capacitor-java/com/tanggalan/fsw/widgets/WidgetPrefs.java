@@ -35,9 +35,21 @@ public final class WidgetPrefs {
     public static final String KEY_WETON_SYNC_DAY = "weton_sync_day";
     public static final String KEY_IS_DARK = "is_dark";
     public static final String KEY_HAS_DARK_PREF = "has_dark_pref";
+    public static final String KEY_ICON_PALETTE_CODE = "icon_palette_code";
+    public static final String KEY_ICON_SURFACE = "surface";
+    public static final String KEY_ICON_PRIMARY = "primary";
+    public static final String KEY_ICON_PRIMARY_CONTAINER = "primaryContainer";
+    public static final String KEY_ICON_DOT1 = "dot1";
+    public static final String KEY_ICON_DOT2 = "dot2";
+    public static final String KEY_ICON_DOT3 = "dot3";
 
     public static final int DEFAULT_OPACITY = 92;
     public static final String DEFAULT_PRIMARY = "#006A6A";
+    public static final String DEFAULT_SURFACE = "#F2FBFB";
+    public static final String DEFAULT_PRIMARY_CONTAINER = "#CCF4F3";
+    public static final String DEFAULT_DOT1 = "#0F766E";
+    public static final String DEFAULT_DOT2 = "#D97706";
+    public static final String DEFAULT_DOT3 = "#F59E0B";
 
     private static final String[] DAYS_ID = {
         "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"
@@ -81,7 +93,14 @@ public final class WidgetPrefs {
         String nextEventDate,
         String hijriText,
         String wetonText,
-        Boolean isDark
+        Boolean isDark,
+        String iconPaletteCode,
+        String iconSurface,
+        String iconPrimary,
+        String iconPrimaryContainer,
+        String iconDot1,
+        String iconDot2,
+        String iconDot3
     ) {
         String todayKey = todayIsoKey();
         SharedPreferences.Editor ed = prefs(context).edit();
@@ -112,8 +131,62 @@ public final class WidgetPrefs {
             ed.putBoolean(KEY_IS_DARK, isDark);
             ed.putBoolean(KEY_HAS_DARK_PREF, true);
         }
+        if (iconPaletteCode != null && !iconPaletteCode.trim().isEmpty()) {
+            ed.putString(KEY_ICON_PALETTE_CODE, iconPaletteCode.trim());
+        }
+        if (iconSurface != null && !iconSurface.trim().isEmpty()) {
+            ed.putString(KEY_ICON_SURFACE, iconSurface.trim());
+        }
+        if (iconPrimary != null && !iconPrimary.trim().isEmpty()) {
+            ed.putString(KEY_ICON_PRIMARY, iconPrimary.trim());
+        }
+        if (iconPrimaryContainer != null && !iconPrimaryContainer.trim().isEmpty()) {
+            ed.putString(KEY_ICON_PRIMARY_CONTAINER, iconPrimaryContainer.trim());
+        }
+        if (iconDot1 != null && !iconDot1.trim().isEmpty()) {
+            ed.putString(KEY_ICON_DOT1, iconDot1.trim());
+        }
+        if (iconDot2 != null && !iconDot2.trim().isEmpty()) {
+            ed.putString(KEY_ICON_DOT2, iconDot2.trim());
+        }
+        if (iconDot3 != null && !iconDot3.trim().isEmpty()) {
+            ed.putString(KEY_ICON_DOT3, iconDot3.trim());
+        }
         ed.apply();
         refreshAllWidgets(context);
+    }
+
+    private static int parseColorPref(Context context, String key, String fallback) {
+        String raw = prefs(context).getString(key, fallback);
+        try {
+            return Color.parseColor(raw);
+        } catch (Exception ignored) {
+            return Color.parseColor(fallback);
+        }
+    }
+
+    public static int getIconSurfaceColor(Context context) {
+        return parseColorPref(context, KEY_ICON_SURFACE, DEFAULT_SURFACE);
+    }
+
+    public static int getIconPrimaryColor(Context context) {
+        return parseColorPref(context, KEY_ICON_PRIMARY, DEFAULT_PRIMARY);
+    }
+
+    public static int getIconPrimaryContainerColor(Context context) {
+        return parseColorPref(context, KEY_ICON_PRIMARY_CONTAINER, DEFAULT_PRIMARY_CONTAINER);
+    }
+
+    public static int getIconDot1Color(Context context) {
+        return parseColorPref(context, KEY_ICON_DOT1, DEFAULT_DOT1);
+    }
+
+    public static int getIconDot2Color(Context context) {
+        return parseColorPref(context, KEY_ICON_DOT2, DEFAULT_DOT2);
+    }
+
+    public static int getIconDot3Color(Context context) {
+        return parseColorPref(context, KEY_ICON_DOT3, DEFAULT_DOT3);
     }
 
     public static boolean isDark(Context context) {
@@ -318,7 +391,7 @@ public final class WidgetPrefs {
         return utc.getTimeInMillis();
     }
 
-    /** Refreshes both Monthly Calendar and Countdown widgets directly and safely. */
+    /** Refreshes Monthly Calendar, Countdown, and 1x1 Dynamic Icon widgets directly and safely. */
     public static void refreshAllWidgets(Context context) {
         Context app = context.getApplicationContext();
         try {
@@ -340,6 +413,15 @@ public final class WidgetPrefs {
             if (countdownIds != null && countdownIds.length > 0) {
                 for (int id : countdownIds) {
                     CountdownWidgetReceiver.updateWidget(app, mgr, id);
+                }
+            }
+
+            int[] iconIds = mgr.getAppWidgetIds(
+                new ComponentName(app, DateIconWidgetReceiver.class)
+            );
+            if (iconIds != null && iconIds.length > 0) {
+                for (int id : iconIds) {
+                    DateIconWidgetReceiver.updateWidget(app, mgr, id);
                 }
             }
         } catch (Exception ignored) {

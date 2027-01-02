@@ -110,11 +110,11 @@ export const EventDetailBody: React.FC<EventDetailBodyProps> = ({
     setSendingInvite(true);
     try {
       const result = await handOffInvite(ev, recurring ? occurrenceDateKey : undefined);
-      if (result === 'shared') onToast('Pilih aplikasi email, lalu tekan Kirim sendiri');
+      if (result === 'shared') onToast('Pilih email untuk mengirim');
       else if (result === 'downloaded-mailto') {
-        onToast('Undangan .ics diunduh — lampirkan ke email, lalu tekan Kirim');
+        onToast('Undangan .ics diunduh');
       } else if (result === 'no-email') {
-        onToast('Tambahkan alamat email undangan dulu di Ubah acara');
+        onToast('Isi email undangan dahulu');
       }
     } finally {
       setSendingInvite(false);
@@ -123,7 +123,7 @@ export const EventDetailBody: React.FC<EventDetailBodyProps> = ({
 
   const handleAttachmentAction = async (att: EventAttachment, mode: 'open' | 'download') => {
     const ok = mode === 'open' ? await openAttachment(att) : await downloadAttachment(att);
-    if (!ok) onToast(`Isi "${att.name}" tidak tersimpan di perangkat ini`);
+    if (!ok) onToast('Berkas tidak tersimpan lokal');
   };
 
   const doDelete = (occurrenceOnly: boolean) => {

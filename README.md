@@ -4,7 +4,7 @@
 
 - **Play Store Title:** `Tanggalan: Multi-Calendar`
 - **Short Description:** `Dynamic Material 3 calendar with monthly themes, Hijri, Javanese & holidays.`
-- **Version:** `0.1.7-beta` (offline-first, zero login, zero ads, zero tracking SDKs, zero external API keys; cuaca lokal GPS otomatis)
+- **Version:** `0.1.8-beta` (offline-first, zero login, zero ads, zero tracking SDKs, zero external API keys; cuaca lokal GPS otomatis)
 
 ## Fitur Utama
 
@@ -20,7 +20,7 @@
 - **Penyimpanan SQLite (Android)**: acara + multi-kalender dimigrasi satu kali dari localStorage ke SQLite (`@capacitor-community/sqlite`) dengan backup mentah, verifikasi baca-balik, dan rollback otomatis bila gagal; localStorage tetap ditulis sebagai salinan cadangan. Di web data tetap di peramban.
 - **Cuaca lokal otomatis GPS**: meminta izin lokasi perangkat secara ramah saat pertama kali dipakai (tanpa input kota manual), mengambil prakiraan Open-Meteo lokal, dan menyimpannya offline. Bila ditolak, kartu cuaca disembunyikan tanpa error. Data cuaca [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
 - **Export**: Canvas PNG (**Light & Dark**) siap kirim WhatsApp dan ekspor/impor `.ics`.
-- **Android 17 Native Companion (`android-native/`)**: Widget **RemoteViews** Home & Lock Screen (`MonthlyCalendarWidgetReceiver`, `CountdownWidgetReceiver`) yang tersinkron langsung dari WebView, sistem ikon launcher dinamis terpadu **`45` `<activity-alias>`** (`.DayIcon01..31` + `.LauncherIcon00..13`), izin lokasi cuaca otomatis (`ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`), sinkron kalender perangkat dua arah (`READ_CALENDAR` / `WRITE_CALENDAR`), `WorkManager`/`AlarmManager`, serta konfigurasi R8 aman (`android.enableR8.fullMode=false`, `isShrinkResources=false`).
+- **Android 17 Native Companion (`android-native/`)**: 3 Widget **RemoteViews** Home & Lock Screen (`MonthlyCalendarWidgetReceiver`, `CountdownWidgetReceiver`, dan `DateIconWidgetReceiver` 1×1 dinamis) yang tersinkron langsung dari WebView, sistem ikon launcher harian murni **`31` `<activity-alias>`** (`.DayIcon01..31`), progres pembaruan otomatis di bilah notifikasi Android (`POST_NOTIFICATIONS`), izin lokasi cuaca otomatis (`ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`), sinkron kalender perangkat dua arah (`READ_CALENDAR` / `WRITE_CALENDAR`), `WorkManager`/`AlarmManager`, serta konfigurasi R8 aman (`android.enableR8.fullMode=false`, `isShrinkResources=false`).
 
 ## 14 Palet Tema Dinamis
 

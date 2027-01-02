@@ -71,7 +71,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Purge ALL Capacitor default icons/splashes & copy Tanggalan master + 31 daily + 14 palette icons + widget resources
+      - name: Purge ALL Capacitor default icons/splashes & copy Tanggalan master + 31 daily icons + widget resources
         run: |
           rm -f android/app/src/main/res/mipmap-*/ic_launcher*
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
@@ -135,7 +135,7 @@ jobs:
           grep -n -E 'versionCode|versionName|shrinkResources|minifyEnabled' android/app/build.gradle || true
           grep -n -E 'compileSdk|targetSdk|minSdk' android/variables.gradle android/app/build.gradle || true
 
-      - name: Patch & validate AndroidManifest.xml (45 icon aliases + DateIconReceiver + 2 widgets)
+      - name: Patch & validate AndroidManifest.xml (31 daily aliases + DateIconReceiver + 3 widgets)
         run: |
           python3 - <<'PY'
           import os, xml.etree.ElementTree as ET
@@ -151,13 +151,15 @@ jobs:
           root = tree.getroot()
 
           # Ensure RECEIVE_BOOT_COMPLETED + REQUEST_INSTALL_PACKAGES +
-          # READ_CALENDAR + WRITE_CALENDAR + LOCATION permissions exist
+          # POST_NOTIFICATIONS + READ_CALENDAR + WRITE_CALENDAR + LOCATION permissions exist
           # (REQUEST_INSTALL_PACKAGES: pembaruan otomatis membuka installer Android;
+          #  POST_NOTIFICATIONS: notifikasi progres update TGL-052 & pengingat;
           #  READ/WRITE_CALENDAR: sinkron kalender perangkat poin 2;
           #  ACCESS_*_LOCATION: cuaca lokal otomatis GPS TGL-046)
           required_perms = [
               "android.permission.RECEIVE_BOOT_COMPLETED",
               "android.permission.REQUEST_INSTALL_PACKAGES",
+              "android.permission.POST_NOTIFICATIONS",
               "android.permission.READ_CALENDAR",
               "android.permission.WRITE_CALENDAR",
               "android.permission.ACCESS_COARSE_LOCATION",
@@ -204,12 +206,14 @@ jobs:
               ".DateIconReceiver",
               ".widgets.MonthlyCalendarWidgetReceiver",
               ".widgets.CountdownWidgetReceiver",
+              ".widgets.DateIconWidgetReceiver",
           }
           for elem in list(app.findall("receiver")):
               if elem.get(f"{ns}name", "") in managed_receivers:
                   app.remove(elem)
 
-          # 1) Add 31 daily activity-alias entries (.DayIcon01 enabled, .DayIcon02..31 disabled)
+          # TGL-050: Strictly 31 daily activity-alias entries (.DayIcon01 enabled, .DayIcon02..31 disabled)
+          # Static .LauncherIcon00..13 aliases are intentionally removed; themed icons live in the 1x1 widget.
           for day in range(1, 32):
               dd = f"{day:02d}"
               alias = ET.SubElement(app, "activity-alias", {
@@ -218,22 +222,6 @@ jobs:
                   f"{ns}exported": "true",
                   f"{ns}icon": f"@mipmap/ic_launcher_day_{dd}",
                   f"{ns}roundIcon": f"@mipmap/ic_launcher_day_{dd}",
-                  f"{ns}label": "@string/app_name",
-                  f"{ns}targetActivity": main_name,
-              })
-              flt = ET.SubElement(alias, "intent-filter")
-              ET.SubElement(flt, "action", {f"{ns}name": "android.intent.action.MAIN"})
-              ET.SubElement(flt, "category", {f"{ns}name": "android.intent.category.LAUNCHER"})
-
-          # 2) Add 14 palette activity-alias entries (.LauncherIcon00..13, all default disabled)
-          for code_num in range(0, 14):
-              cc = f"{code_num:02d}"
-              alias = ET.SubElement(app, "activity-alias", {
-                  f"{ns}name": f".LauncherIcon{cc}",
-                  f"{ns}enabled": "false",
-                  f"{ns}exported": "true",
-                  f"{ns}icon": f"@mipmap/ic_launcher_palette_{cc}",
-                  f"{ns}roundIcon": f"@mipmap/ic_launcher_palette_{cc}",
                   f"{ns}label": "@string/app_name",
                   f"{ns}targetActivity": main_name,
               })
@@ -256,12 +244,13 @@ jobs:
           ]:
               ET.SubElement(rflt, "action", {f"{ns}name": act_name})
 
-          # Add 2 native RemoteViews home/lock screen widget receivers
+          # Add 3 native RemoteViews home/lock screen widget receivers
           widget_specs = [
-              (".widgets.MonthlyCalendarWidgetReceiver", "@string/widget_monthly_label", "@xml/monthly_calendar_widget_info"),
-              (".widgets.CountdownWidgetReceiver", "@string/widget_countdown_label", "@xml/countdown_widget_info"),
+              (".widgets.MonthlyCalendarWidgetReceiver", "@string/widget_monthly_label", "@xml/monthly_calendar_widget_info", False),
+              (".widgets.CountdownWidgetReceiver", "@string/widget_countdown_label", "@xml/countdown_widget_info", False),
+              (".widgets.DateIconWidgetReceiver", "@string/widget_date_icon_label", "@xml/date_icon_widget_info", True),
           ]
-          for wname, wlabel, wxml in widget_specs:
+          for wname, wlabel, wxml, extra_date_actions in widget_specs:
               wrecv = ET.SubElement(app, "receiver", {
                   f"{ns}name": wname,
                   f"{ns}exported": "true",
@@ -269,6 +258,15 @@ jobs:
               })
               wflt = ET.SubElement(wrecv, "intent-filter")
               ET.SubElement(wflt, "action", {f"{ns}name": "android.appwidget.action.APPWIDGET_UPDATE"})
+              if extra_date_actions:
+                  for act_name in [
+                      "android.intent.action.DATE_CHANGED",
+                      "android.intent.action.TIME_CHANGED",
+                      "android.intent.action.TIMEZONE_CHANGED",
+                      "android.intent.action.BOOT_COMPLETED",
+                      "android.intent.action.MY_PACKAGE_REPLACED",
+                  ]:
+                      ET.SubElement(wflt, "action", {f"{ns}name": act_name})
               ET.SubElement(wrecv, "meta-data", {
                   f"{ns}name": "android.appwidget.provider",
                   f"{ns}resource": wxml,
@@ -288,7 +286,9 @@ jobs:
           assert vmain.get(f"{ns}enableOnBackInvokedCallback") == "true", "Missing enableOnBackInvokedCallback=true"
 
           aliases = vapp.findall("activity-alias")
-          assert len(aliases) == 45, f"Expected 45 aliases (31 daily + 14 palette), found {len(aliases)}"
+          assert len(aliases) == 31, f"Expected 31 daily aliases (.DayIcon01..31), found {len(aliases)}"
+          for a in aliases:
+              assert not a.get(f"{ns}name", "").startswith(".LauncherIcon"), f"Unexpected static alias: {a.get(f'{ns}name')}"
           enabled = []
           for act in vapp.findall("activity") + aliases:
               if act.get(f"{ns}enabled", "true") != "false" and any(is_main_launcher(f) for f in act.findall("intent-filter")):
@@ -297,7 +297,7 @@ jobs:
           assert enabled == [".DayIcon01"], f"Expected only ['.DayIcon01'] enabled, got {enabled}"
 
           vreceivers = {r.get(f"{ns}name"): r for r in vapp.findall("receiver")}
-          for wname, _, wxml in widget_specs:
+          for wname, _, wxml, _ in widget_specs:
               assert wname in vreceivers, f"Missing widget receiver: {wname}"
               wr = vreceivers[wname]
               has_update = any(
@@ -321,15 +321,6 @@ jobs:
               ]:
                   assert os.path.isfile(os.path.join(res_root, p)), f"Missing {p}"
 
-          for c in range(0, 14):
-              cc = f"{c:02d}"
-              for p in [
-                  f"drawable/ic_launcher_palette_{cc}.xml",
-                  f"drawable/ic_launcher_palette_{cc}_mono.xml",
-                  f"mipmap-anydpi-v26/ic_launcher_palette_{cc}.xml",
-              ]:
-                  assert os.path.isfile(os.path.join(res_root, p)), f"Missing {p}"
-
           for p in [
               "values/colors_palette_icons.xml",
               "values/strings_widgets.xml",
@@ -338,8 +329,10 @@ jobs:
               "drawable/widget_pill_rounded.xml",
               "layout/widget_monthly_calendar.xml",
               "layout/widget_countdown.xml",
+              "layout/widget_date_icon.xml",
               "xml/monthly_calendar_widget_info.xml",
               "xml/countdown_widget_info.xml",
+              "xml/date_icon_widget_info.xml",
           ]:
               assert os.path.isfile(os.path.join(res_root, p)), f"Missing widget/icon resource {p}"
 
@@ -347,7 +340,7 @@ jobs:
               for fname in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png", "ic_launcher_background.png"]:
                   assert os.path.isfile(os.path.join(res_root, dens, fname)), f"Missing {dens}/{fname}"
 
-          print("AndroidManifest.xml, 45 aliases (31 daily + 14 palette), 2 widget receivers, and ALL resources validated.")
+          print("AndroidManifest.xml, 31 daily aliases, 3 widget receivers, and ALL resources validated.")
           PY
 
       - name: Prepare signing keystore (permanent release keystore required)

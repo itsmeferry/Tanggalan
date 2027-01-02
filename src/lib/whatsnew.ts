@@ -9,6 +9,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.8-beta',
+    items: [
+      'Scroll Setelan kini mulus penuh dari atas sampai bawah dengan satu header bersih.',
+      'Ikon utama selalu menampilkan tanggal hari ini secara otomatis (1–31).',
+      'Widget baru Ikon 1×1 di layar utama yang ikut berganti warna mengikuti tema aktif.',
+      'Notifikasi Toast tampil lebih ramping tepat di atas menu bawah dengan pesan singkat.',
+      'Progres unduhan pembaruan otomatis dipindah ke bilah notifikasi Android tanpa menutup layar.',
+    ],
+  },
+  {
     version: '0.1.7-beta',
     items: [
       'Kartu visual Mode Layar (Terang, Gelap, Sistem) tanpa border dan tanpa checklist.',
