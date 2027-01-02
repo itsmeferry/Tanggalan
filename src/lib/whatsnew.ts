@@ -9,6 +9,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.2.0-beta',
+    items: [
+      'Mode melar kalender kini langsung mengikuti jari 1:1 sejak sentuhan pertama tanpa loncat dan tanpa overlap tanggal.',
+      'Menu samping tampil solid tanpa bayangan transparan/ghosting dengan 1× swipe buka & tutup yang jauh lebih ringan.',
+      'Animasi dioptimalkan untuk layar 60Hz & 120Hz tanpa lag, dengan akselerasi perangkat keras penuh.',
+      'Kedipan layar terang sesaat saat membuka aplikasi dalam Mode Gelap kini dihilangkan.',
+    ],
+  },
+  {
     version: '0.1.10-beta',
     items: [
       'Swipe kanan dari tepi kiri untuk membuka menu samping kini jauh lebih responsif dan tidak bentrok dengan scroll atau kalender.',

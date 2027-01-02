@@ -179,6 +179,7 @@ jobs:
           assert app is not None, "Missing <application> element"
           app.set(f"{ns}icon", "@mipmap/ic_launcher")
           app.set(f"{ns}roundIcon", "@mipmap/ic_launcher_round")
+          app.set(f"{ns}hardwareAccelerated", "true")
 
           main_activity = None
           for act in app.findall("activity"):
@@ -190,6 +191,7 @@ jobs:
           main_name = main_activity.get(f"{ns}name")
           main_activity.set(f"{ns}exported", "true")
           main_activity.set(f"{ns}enableOnBackInvokedCallback", "true")
+          main_activity.set(f"{ns}hardwareAccelerated", "true")
 
           def is_main_launcher(flt):
               has_main = any(a.get(f"{ns}name") == "android.intent.action.MAIN" for a in flt.findall("action"))

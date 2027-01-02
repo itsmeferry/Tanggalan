@@ -197,15 +197,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.1.10-beta');
+  assert.equal(pkg.version, '0.2.0-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.1.10-beta"'));
-  assert.ok(gradle.includes('versionCode = 22'));
+  assert.ok(gradle.includes('versionName = "0.2.0-beta"'));
+  assert.ok(gradle.includes('versionCode = 23'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.1.10-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.0-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -238,8 +238,10 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
 
   const drawerSrc = fs.readFileSync(path.resolve('src/components/AppDrawer.tsx'), 'utf8');
   assert.ok(drawerSrc.includes('t-drawer-redesign'));
+  assert.ok(drawerSrc.includes('t-drawer-scrim'));
   assert.ok(drawerSrc.includes('pendingProgressRef'));
   assert.ok(drawerSrc.includes('snapTo'));
+  assert.ok(drawerSrc.includes('transitionend'));
   assert.ok(!drawerSrc.includes('t-drawer-sep'));
   assert.ok(!drawerSrc.match(/>\s*Tanggalan\s*</));
   assert.ok(!drawerSrc.match(/>\s*Tema & Ikon\s*</));
@@ -247,23 +249,33 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
 
   assert.ok(appSrc.includes('t-drawer-edge-strip'));
   assert.ok(appSrc.includes('snapTo('));
-  assert.ok(appSrc.includes('--t-clip-bottom'));
-  assert.ok(appSrc.includes('--t-agenda-y'));
+  assert.ok(appSrc.includes('--t-vp-h'));
+  assert.ok(appSrc.includes('--t-row-y-'));
+  assert.ok(appSrc.includes('--t-pill-op'));
 
   const collapseSrc = fs.readFileSync(path.resolve('src/lib/collapse.ts'), 'utf8');
   assert.ok(!collapseSrc.includes('window.scrollBy('));
-  assert.ok(collapseSrc.includes("passive: false"));
+  assert.ok(collapseSrc.includes('passive: false'));
+  assert.ok(collapseSrc.includes('0.032'));
 
   const cssSrc = fs.readFileSync(path.resolve('src/index.css'), 'utf8');
   assert.ok(cssSrc.includes('.t-drawer-edge-strip'));
-  assert.ok(cssSrc.includes('.t-drawer-scroll.is-dragging'));
-  assert.match(cssSrc, /\.t-month-card\.is-gpu-collapse\s*\{[^}]*touch-action:\s*none/);
+  assert.ok(cssSrc.includes('.t-drawer-scrim'));
+  assert.ok(cssSrc.includes('.t-drawer-scroll.is-drawer-moving'));
+  assert.ok(!cssSrc.includes('will-change: clip-path'));
+  assert.ok(!cssSrc.includes('@keyframes tDrawerIn'));
+  assert.match(cssSrc, /\.t-month-card\.is-gpu-rows\s*\{[^}]*touch-action:\s*none/);
 
   const gridSrc = fs.readFileSync(path.resolve('src/components/CalendarGrid.tsx'), 'utf8');
   assert.ok(gridSrc.includes('GRID_ROW_HEIGHT = 52'));
   assert.ok(gridSrc.includes('GRID_COLLAPSE_SHIFT = GRID_ROW_PITCH * 5'));
-  assert.ok(gridSrc.includes('clipPath'));
-  assert.ok(gridSrc.includes('!collapseDragging && collapse <= -0.5'));
+  assert.ok(gridSrc.includes('t-week-row'));
+  assert.ok(!gridSrc.includes('clipPath'));
+  assert.ok(!gridSrc.includes('is-stretched'));
+
+  const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.ok(htmlSrc.includes('tanggalan_prefs_v2'));
+  assert.ok(workflowSrc.includes('hardwareAccelerated'));
 
   // Verify Tanggalan Android adaptive, monochrome, splash, widgets, palette, generator & 31 base daily icons
   for (const rel of [
@@ -335,6 +347,7 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(manifest.includes('.widgets.DateIconWidgetReceiver'));
   assert.ok(manifest.includes('.widgets.MonthlyCalendarWidgetReceiver'));
   assert.ok(manifest.includes('.widgets.CountdownWidgetReceiver'));
+  assert.ok(manifest.includes('android:hardwareAccelerated="true"'));
   assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
 });
 

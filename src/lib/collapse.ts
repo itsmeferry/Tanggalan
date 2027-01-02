@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 
 /**
  * Sumbu collapse kalender Bulan:
- *   MELAR (-0.55) = cell melar penuh, pill event per hari terlihat, MENETAP
+ *   MELAR (-0.55) = 6 baris merenggang penuh, pill event per hari terlihat, MENETAP
  *   0             = bulan penuh normal
  *   1             = menciut ke minggu terpilih (agenda naik)
  */
@@ -33,11 +33,9 @@ export function settleCollapseTarget(
   if (typeof startCollapse === 'number') {
     const threshold = 36 / COLLAPSE_PX;
     const delta = collapse - startCollapse;
-    // Hysteresis from collapsed (week) -> normal (month)
     if (startCollapse >= 0.5) {
       return delta < -threshold || velocityPerSec < -0.35 ? 0 : 1;
     }
-    // Hysteresis from normal (month) -> collapsed (week)
     if (startCollapse >= -0.05) {
       return delta > threshold || velocityPerSec > 0.35 ? 1 : 0;
     }
@@ -60,9 +58,10 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * TGL-061: Zero-rerender spring physics collapse.
- * `onFrame` mutates CSS custom properties directly inside rAF (0 React re-renders during drag/spring).
- * `onSettle` commits React state strictly ONCE when the spring finishes at MELAR, 0, or 1.
+ * TGL-064: Zero-rerender spring physics collapse tuned for 60Hz & 120Hz displays.
+ * - Uses performance.now() with dt clamped <= 0.032s so motion speed is identical on 60Hz and 120Hz.
+ * - Calls `onFrame` (direct DOM mutation via CSS custom properties) inside rAF with 0 React re-renders.
+ * - Calls `onSettle` strictly ONCE when settled at MELAR, 0, or 1.
  */
 export function useCollapseSpring(
   collapseRef: React.MutableRefObject<number>,
@@ -92,9 +91,9 @@ export function useCollapseSpring(
       let last = performance.now();
       onFrame(value, true);
       const step = (now: number) => {
-        const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+        const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
         last = now;
-        const accel = 210 * (target - value) - 24 * vel;
+        const accel = 220 * (target - value) - 25 * vel;
         vel += accel * dt;
         value += vel * dt;
         if (Math.abs(target - value) < 0.002 && Math.abs(vel) < 0.015) {
@@ -104,7 +103,7 @@ export function useCollapseSpring(
           onSettle(target);
           return;
         }
-        const clamped = Math.max(MELAR - 0.04, Math.min(1.08, value));
+        const clamped = Math.max(MELAR - 0.04, Math.min(1.06, value));
         collapseRef.current = clamped;
         onFrame(clamped, true);
         rafRef.current = requestAnimationFrame(step);
@@ -116,12 +115,11 @@ export function useCollapseSpring(
 }
 
 /**
- * TGL-061: Unified vertical swipe handler for the lower area of Month View
- * (agenda, holidays, Islamic notes).
- * - Uses direct DOM frame updates (`onCollapseFrame`) without React re-renders per frame.
- * - Does NOT call window.scrollBy so native scrolling never doubles with JS scrolling.
- * - Attaches a non-passive `touchmove` listener via `zoneRef` so pulling down at scrollY <= 2
- *   or dragging collapse transitions cleanly without WebView overscroll stealing the gesture.
+ * TGL-062: Pure touch-only vertical swipe handler (`touchstart`/`touchmove`/`touchend`/`touchcancel`)
+ * for the lower area of Month View (agenda, holidays, Islamic notes).
+ * - Zero pointer* event mixing to prevent double events or fake pointercancel.
+ * - Zero window.scrollBy calls so native scrolling never conflicts with JS collapse.
+ * - Yields rightward drags inside x <= 64px immediately to AppDrawer.
  */
 export function useVerticalCollapseSwipe(
   collapseRef: React.MutableRefObject<number>,
@@ -130,111 +128,71 @@ export function useVerticalCollapseSwipe(
   onHaptic?: () => void
 ) {
   const zoneRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef<{
-    id: number;
-    startX: number;
-    startY: number;
-    lastY: number;
-    startCollapse: number;
-    inDrawerEdge: boolean;
-    mode: 'collapse' | 'scroll' | null;
-    samples: { t: number; collapse: number }[];
-    raf: number | null;
-    pending: number | null;
-  } | null>(null);
   const movedRef = useRef(false);
+  const frameRef = useRef(onCollapseFrame);
+  const springRef = useRef(onSpringCollapse);
+  const hapticRef = useRef(onHaptic);
+  frameRef.current = onCollapseFrame;
+  springRef.current = onSpringCollapse;
+  hapticRef.current = onHaptic;
 
-  // Non-passive touchmove guard: blocks native pull-to-refresh / overscroll only when
-  // dragging vertically inside collapse range (or pulling down while scrollY <= 2).
   useEffect(() => {
     const el = zoneRef.current;
     if (!el) return;
-    let startX = 0;
-    let startY = 0;
-    let lockedMode: 'collapse' | 'scroll' | 'horizontal' | null = null;
+
+    let drag: {
+      id: number;
+      startX: number;
+      startY: number;
+      lastY: number;
+      startCollapse: number;
+      inDrawerEdge: boolean;
+      mode: 'collapse' | 'scroll' | null;
+      samples: { t: number; collapse: number }[];
+      raf: number | null;
+      pending: number | null;
+    } | null = null;
+
+    const findTouch = (list: TouchList, id: number): Touch | null => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].identifier === id) return list[i];
+      }
+      return null;
+    };
+
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-      lockedMode = null;
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
       const t = e.touches[0];
-      const dx = t.clientX - startX;
-      const dy = t.clientY - startY;
-      if (!lockedMode) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
-        if (Math.abs(dx) > Math.abs(dy)) {
-          lockedMode = 'horizontal';
-          return;
-        }
-        // If pulling down at top of scroll OR calendar is not fully collapsed, JS handles collapse
-        const atTop = window.scrollY <= 2;
-        if ((dy > 0 && atTop) || (dy < 0 && collapseRef.current < 0.99)) {
-          lockedMode = 'collapse';
-        } else {
-          lockedMode = 'scroll';
-        }
-      }
-      if (lockedMode === 'collapse' && e.cancelable) {
-        e.preventDefault();
-      }
+      movedRef.current = false;
+      drag = {
+        id: t.identifier,
+        startX: t.clientX,
+        startY: t.clientY,
+        lastY: t.clientY,
+        startCollapse: collapseRef.current,
+        inDrawerEdge: t.clientX <= 64,
+        mode: null,
+        samples: [{ t: performance.now(), collapse: collapseRef.current }],
+        raf: null,
+        pending: null,
+      };
     };
-    const onTouchEnd = () => {
-      lockedMode = null;
-    };
-    el.addEventListener('touchstart', onTouchStart, { passive: true });
-    el.addEventListener('touchmove', onTouchMove, { passive: false });
-    el.addEventListener('touchend', onTouchEnd, { passive: true });
-    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
-    return () => {
-      el.removeEventListener('touchstart', onTouchStart);
-      el.removeEventListener('touchmove', onTouchMove);
-      el.removeEventListener('touchend', onTouchEnd);
-      el.removeEventListener('touchcancel', onTouchEnd);
-    };
-  }, [collapseRef]);
 
-  useEffect(
-    () => () => {
-      if (dragRef.current?.raf) cancelAnimationFrame(dragRef.current.raf);
-    },
-    []
-  );
-
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    movedRef.current = false;
-    dragRef.current = {
-      id: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      lastY: e.clientY,
-      startCollapse: collapseRef.current,
-      inDrawerEdge: e.clientX <= 92,
-      mode: null,
-      samples: [{ t: performance.now(), collapse: collapseRef.current }],
-      raf: null,
-      pending: null,
-    };
-  }, [collapseRef]);
-
-  const onPointerMove = useCallback(
-    (e: React.PointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag || e.pointerId !== drag.id) return;
-      const dx = e.clientX - drag.startX;
-      const dy = e.clientY - drag.startY;
-      // TGL-060: Immediately yield rightward edge swipes to AppDrawer before capturing pointer
+    const onTouchMove = (e: TouchEvent) => {
+      if (!drag) return;
+      const t = findTouch(e.touches, drag.id);
+      if (!t) return;
+      const dx = t.clientX - drag.startX;
+      const dy = t.clientY - drag.startY;
+      // Yield rightward edge swipes immediately to AppDrawer
       if (!drag.mode && drag.inDrawerEdge && dx > 4 && dx > Math.abs(dy)) {
-        dragRef.current = null;
+        drag = null;
         return;
       }
       if (!drag.mode) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
         if (Math.abs(dx) > Math.abs(dy)) {
-          dragRef.current = null;
+          drag = null;
           return;
         }
         const atTop = window.scrollY <= 2;
@@ -242,70 +200,66 @@ export function useVerticalCollapseSwipe(
           (dy > 0 && !atTop) ||
           (dy < 0 && collapseRef.current >= 0.99);
         if (shouldScroll) {
-          // Let native scroll handle it cleanly (no JS window.scrollBy double-scroll!)
           drag.mode = 'scroll';
-          drag.lastY = e.clientY;
+          drag.lastY = t.clientY;
           return;
         }
         movedRef.current = true;
         drag.mode = 'collapse';
-        drag.startY = e.clientY;
-        drag.lastY = e.clientY;
+        drag.startY = t.clientY;
+        drag.lastY = t.clientY;
         drag.startCollapse = collapseRef.current;
-        try { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* pointer sintetis */ }
-        onCollapseFrame(collapseRef.current, true);
+        frameRef.current(collapseRef.current, true);
       }
       if (drag.mode === 'scroll') {
-        const step = drag.lastY - e.clientY;
-        drag.lastY = e.clientY;
-        // Pulling down once scrollTop reaches 0 hands off smoothly into expanding/stretching calendar
+        const step = drag.lastY - t.clientY;
+        drag.lastY = t.clientY;
         if (step < 0 && window.scrollY <= 2) {
           drag.mode = 'collapse';
-          drag.startY = e.clientY;
+          drag.startY = t.clientY;
           drag.startCollapse = collapseRef.current;
           drag.samples = [{ t: performance.now(), collapse: collapseRef.current }];
           movedRef.current = true;
-          try { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* pointer sintetis */ }
-          onCollapseFrame(collapseRef.current, true);
+          frameRef.current(collapseRef.current, true);
+          if (e.cancelable) e.preventDefault();
         }
         return;
       }
-      const step = drag.lastY - e.clientY;
-      drag.lastY = e.clientY;
-      // Once fully collapsed, let subsequent upward pulls hand off cleanly to native scroll
+      const step = drag.lastY - t.clientY;
+      drag.lastY = t.clientY;
       if (step > 0 && collapseRef.current >= 0.99 && (drag.pending ?? collapseRef.current) >= 0.99) {
         drag.mode = 'scroll';
-        try { (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId); } catch { /* ignore */ }
-        onSpringCollapse(1, 0);
+        springRef.current(1, 0);
         return;
       }
-      const raw = drag.startCollapse + (drag.startY - e.clientY) / COLLAPSE_PX;
+      if (e.cancelable) e.preventDefault();
+      const raw = drag.startCollapse + (drag.startY - t.clientY) / COLLAPSE_PX;
       const next = rubberBandCollapse(raw);
       drag.pending = next;
       drag.samples.push({ t: performance.now(), collapse: next });
       if (drag.samples.length > 6) drag.samples.shift();
       if (drag.raf === null) {
         drag.raf = requestAnimationFrame(() => {
+          if (!drag) return;
           drag.raf = null;
           if (drag.pending !== null) {
             collapseRef.current = drag.pending;
-            onCollapseFrame(drag.pending, true);
+            frameRef.current(drag.pending, true);
           }
         });
       }
-    },
-    [collapseRef, onCollapseFrame, onSpringCollapse]
-  );
+    };
 
-  const onPointerUp = useCallback(
-    (e: React.PointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag || e.pointerId !== drag.id) return;
-      dragRef.current = null;
-      if (drag.raf !== null) cancelAnimationFrame(drag.raf);
-      if (drag.mode === 'collapse') {
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!drag) return;
+      const ended = findTouch(e.changedTouches, drag.id);
+      if (!ended && e.touches.length > 0) return;
+      const d = drag;
+      drag = null;
+      if (d.raf !== null) cancelAnimationFrame(d.raf);
+      if (d.mode === 'collapse') {
         const now = performance.now();
-        const recent = drag.samples.filter((s) => now - s.t < 110);
+        const recent = d.samples.filter((s) => now - s.t < 110);
         let velocity = 0;
         if (recent.length >= 2) {
           const first = recent[0];
@@ -314,19 +268,30 @@ export function useVerticalCollapseSwipe(
           if (dt > 0.01) velocity = (lastS.collapse - first.collapse) / dt;
         }
         velocity = Math.max(-4, Math.min(4, velocity));
-        const current = drag.pending ?? collapseRef.current;
+        const current = d.pending ?? collapseRef.current;
         collapseRef.current = current;
-        onCollapseFrame(current, true);
-        const target = settleCollapseTarget(current, velocity, drag.startCollapse);
-        if (target !== drag.startCollapse) onHaptic?.();
-        onSpringCollapse(target, velocity);
+        frameRef.current(current, true);
+        const target = settleCollapseTarget(current, velocity, d.startCollapse);
+        if (target !== d.startCollapse) hapticRef.current?.();
+        springRef.current(target, velocity);
       }
       window.setTimeout(() => {
         movedRef.current = false;
       }, 60);
-    },
-    [collapseRef, onCollapseFrame, onSpringCollapse, onHaptic]
-  );
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    return () => {
+      if (drag?.raf) cancelAnimationFrame(drag.raf);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [collapseRef]);
 
   const onClickCapture = useCallback((e: React.MouseEvent) => {
     if (movedRef.current) {
@@ -338,12 +303,7 @@ export function useVerticalCollapseSwipe(
   return {
     zoneRef,
     handlers: {
-      onPointerDown,
-      onPointerMove,
-      onPointerUp,
-      onPointerCancel: onPointerUp,
       onClickCapture,
     },
   };
 }
-

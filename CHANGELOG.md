@@ -2,6 +2,15 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.2.0-beta] - 2027-01-02
+
+- **`versionName`:** `0.2.0-beta` | **`versionCode`:** `23` (see [`VERSIONING.md`](./VERSIONING.md); rollover resmi dari `0.1.10-beta` ke `0.2.0-beta`)
+
+### Changed
+- **Kalender 6 Baris Minggu GPU 1:1 (`TGL-062`)**: Menghapus animasi `clip-path`, `will-change: clip-path`, dan toggle `.is-stretched` pasca-drag. Kalender kini dibagi menjadi 6 baris `.t-week-row` absolut yang bergerak murni dengan `translate3d`, pill acara selalu berada di DOM dan *fade-in* kontinu (`--t-pill-op`, `--t-pill-y`) sejak pixel pertama tarikan ke bawah, viewport `overflow: hidden` tersinkronisasi penuh dengan `.t-agenda-zone` solid (`z-index: 4`) sehingga baris `25–31` tidak pernah overlap/menembus agenda, dan seluruh gesture sentuh memakai event murni `touchstart`/`touchmove`/`touchend`/`touchcancel`.
+- **App Drawer Solid Anti-Ghosting & 1× Swipe (`TGL-063`)**: Memisahkan `.t-drawer-scrim` sebagai sibling dari `<aside className="t-drawer-panel">` (menghapus animasi `opacity` / `tDrawerIn` sehingga panel selalu solid `opacity: 1`). Swipe kanan kini memakai aturan *Gesture Zone* (`x <= 48px` ketat / `<= 92px` aman di bawah header pada Bulan, dan swipe kanan dari mana saja pada halaman non-kalender), tombol **Staggered Lines** instan 1× tap, swipe kiri non-passive langsung di `<aside>` menutup pada `dx < -48px || vel < -0.25 px/ms` dengan `snapTo` sinkron, serta `visibility`/`pointer-events` dibersihkan tepat saat `transitionend`.
+- **Optimasi 60/120fps WebView Android (`TGL-064`)**: Membatasi `will-change` hanya pada 3 layer aktif (`.t-drawer-panel`, `.t-calendar-rows`, `.t-agenda-zone`), mematikan sementara `mask-image` `.t-drawer-scroll` saat drawer bergerak (`.is-drawer-moving`), meng-clamp `dt <= 0.032s` berbasis `performance.now()` pada spring, menambahkan `android:hardwareAccelerated="true"` di `AndroidManifest.xml` & CI patcher, serta menambahkan inline boot `<script>` di `index.html` untuk menghilangkan kedipan Mode Terang saat membuka aplikasi dalam Mode Gelap.
+
 ## [0.1.10-beta] - 2027-01-02
 
 - **`versionName`:** `0.1.10-beta` | **`versionCode`:** `22` (see [`VERSIONING.md`](./VERSIONING.md); `.10` wajib sebelum naik ke `0.2.0-beta`)

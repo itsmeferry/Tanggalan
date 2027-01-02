@@ -24,6 +24,24 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('tanggalan_prefs_v2');
+          var prefs = raw ? JSON.parse(raw) : null;
+          var mode = prefs && prefs.themeMode ? prefs.themeMode : 'system';
+          var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = mode === 'dark' || (mode === 'system' && sysDark) || (prefs && !prefs.themeMode && prefs.isDark);
+          var root = document.documentElement;
+          var bg = isDark ? '#0E1117' : '#F2FBFB';
+          root.classList.toggle('dark', !!isDark);
+          root.setAttribute('data-mode', isDark ? 'dark' : 'light');
+          root.style.backgroundColor = bg;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#0E1117' : '#006A6A');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

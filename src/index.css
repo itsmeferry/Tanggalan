@@ -1069,11 +1069,6 @@ html.dark[data-mode="dark"] .t-toast {
   border-radius: 0 26px 26px 0;
   padding: calc(16px + env(safe-area-inset-top, 0px)) 14px calc(22px + env(safe-area-inset-bottom, 0px));
   box-shadow: 18px 0 44px rgba(0, 0, 0, 0.28);
-  animation: tDrawerIn 240ms var(--t-ease-expressive);
-}
-@keyframes tDrawerIn {
-  from { transform: translateX(-36px); opacity: 0.4; }
-  to { transform: translateX(0); opacity: 1; }
 }
 .t-drawer-head {
   display: flex;
@@ -2689,8 +2684,8 @@ button.t-drawer-manage.is-active { background-color: var(--t-card-accent, #4F6DF
    Borderless Good Shadow, tanpa garis pembatas, terang/gelap token kartu.
    ========================================================================== */
 .t-month-card .t-pager-viewport { touch-action: none; }
-.t-month-card .t-date-cell { will-change: height, transform, opacity; }
-.t-month-card .t-cell-greg { transition: transform 120ms linear; }
+.t-month-card .t-date-cell { will-change: auto; }
+.t-month-card .t-cell-greg { transition: none; }
 .t-cell-pills {
   width: 100%;
   display: flex;
@@ -2712,7 +2707,6 @@ button.t-drawer-manage.is-active { background-color: var(--t-card-accent, #4F6DF
   overflow: hidden;
   overflow-wrap: anywhere;
   transform-origin: top center;
-  will-change: opacity, transform, max-height;
   box-shadow: 0 2px 6px rgba(20, 24, 60, 0.18);
 }
 .t-cell-pill-time { display: block; font-weight: 700; font-size: 0.46rem; }
@@ -6161,12 +6155,41 @@ html.dark[data-mode="dark"] .t-about-whatsnew {
   color: #FFFFFF;
 }
 
+/* ---------- TGL-063: Zero-ghosting Split Drawer Root + Sibling Scrim ---------- */
+.t-drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.t-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: #000000;
+  opacity: 0;
+  pointer-events: auto;
+}
+.t-drawer-panel.t-drawer-redesign {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: min(86vw, 340px);
+  opacity: 1 !important;
+  transform: translate3d(-100%, 0, 0);
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  animation: none !important;
+}
+.t-drawer-scroll.is-drawer-moving,
 .t-drawer-scroll.is-dragging {
   overflow-y: hidden !important;
   touch-action: none;
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
 }
 
-/* ---------- TGL-060: Invisible Left-Edge Handle Strip for App Drawer ---------- */
+/* ---------- TGL-060 / TGL-063: Invisible Left-Edge Handle Strip for App Drawer ---------- */
 .t-drawer-edge-strip {
   position: fixed;
   left: 0;
@@ -6180,51 +6203,97 @@ html.dark[data-mode="dark"] .t-about-whatsnew {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* ---------- TGL-058 / TGL-061: GPU-only Calendar Collapse & Agenda Motion (Zero Reflow) ---------- */
-.t-month-card.is-gpu-collapse {
-  will-change: clip-path;
-  touch-action: none;
-  transition: clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.t-month-card .t-pager-viewport.is-gpu-collapse {
-  touch-action: none;
+/* ---------- TGL-062 / TGL-064: 6-Row GPU Month Grid (Zero clip-path, Zero Reflow, 0px Overlap) ---------- */
+.t-month-card.is-gpu-rows {
+  position: relative;
+  z-index: 2;
+  background-color: var(--t-card-surface);
   overflow: hidden;
+  touch-action: none;
+  contain: layout style;
 }
-.t-month-card .t-calendar-grid.is-gpu-collapse {
+.t-month-card .t-pager-viewport.is-gpu-rows {
+  height: var(--t-vp-h, 332px);
+  overflow: hidden;
+  touch-action: none;
+}
+.t-calendar-rows {
+  position: relative;
+  width: 100%;
+  height: 512px;
   will-change: transform;
+  transform: translateZ(0);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.t-month-card.is-stretched .t-calendar-grid {
-  grid-auto-rows: var(--t-stretch-row-h, 78px);
+.t-week-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 52px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
-.t-month-card.is-stretched .t-date-cell {
-  height: var(--t-stretch-row-h, 78px);
-  min-height: var(--t-stretch-row-h, 78px);
-  justify-content: flex-start;
-  overflow: hidden;
-}
-.t-month-card .t-date-cell {
+.t-month-card.is-gpu-rows .t-date-cell {
+  position: relative;
+  height: 52px;
+  min-height: 52px;
+  overflow: visible;
   will-change: auto;
 }
+.t-cell-sub-stretch,
+.t-cell-dots-stretch {
+  opacity: var(--t-sub-op, 1);
+}
+.t-cell-pills-live {
+  position: absolute;
+  top: 28px;
+  left: 1px;
+  right: 1px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  pointer-events: none;
+  opacity: var(--t-pill-op, 0);
+  transform: translate3d(0, var(--t-pill-y, -5px), 0);
+}
+.t-cell-pill-live {
+  padding: 2px 3px;
+  font-size: 0.5rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 9999px;
+  box-shadow: 0 1px 4px rgba(20, 24, 60, 0.16);
+}
 .t-agenda-zone.is-gpu-agenda {
+  position: relative;
+  z-index: 4;
+  background-color: var(--t-surface);
   will-change: transform;
+  transform: translateZ(0);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   touch-action: pan-y;
-  transform: translate3d(0, var(--t-agenda-y, 0px), 0);
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.is-collapse-dragging .t-month-card.is-gpu-collapse,
-.is-collapse-dragging .t-month-card .t-calendar-grid.is-gpu-collapse,
+.is-collapse-dragging .t-pager-viewport.is-gpu-rows,
+.is-collapse-dragging .t-week-row,
+.is-collapse-dragging .t-cell-pills-live,
 .is-collapse-dragging .t-agenda-zone.is-gpu-agenda {
   transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .t-drawer-chevron-pill,
-  .t-month-card.is-gpu-collapse,
-  .t-month-card .t-calendar-grid.is-gpu-collapse,
+  .t-drawer-panel.t-drawer-redesign,
+  .t-drawer-scrim,
+  .t-pager-viewport.is-gpu-rows,
+  .t-week-row,
+  .t-cell-pills-live,
   .t-agenda-zone.is-gpu-agenda {
     transition: none !important;
   }

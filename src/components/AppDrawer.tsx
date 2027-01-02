@@ -1,4 +1,4 @@
-import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   Bell,
   Calculator,
@@ -31,9 +31,9 @@ export type DrawerTab =
   | 'settings';
 
 export interface AppDrawerHandle {
-  /** Directly updates GPU transform/opacity inside rAF without triggering React re-renders. */
+  /** Directly updates GPU transform/scrim opacity inside rAF without React re-renders. */
   setDragProgress: (progress: number | null) => void;
-  /** Synchronously cancels pending rAF and snaps drawer open/closed without conflicting with useLayoutEffect. */
+  /** Synchronously cancels pending rAF and snaps drawer open/closed with zero React wait. */
   snapTo: (targetOpen: boolean) => void;
 }
 
@@ -53,15 +53,17 @@ interface AppDrawerProps {
   onToggleHolidays: () => void;
 }
 
-const SNAP_TRANSITION = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
-const SCRIM_TRANSITION = 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+const SNAP_TRANSFORM = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+const SCRIM_OPACITY = 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+const MAX_SCRIM_ALPHA = 0.52;
 
 /**
- * TGL-057 / TGL-059: Redesigned borderless Good-Shadow App Drawer:
- * - No "Tanggalan" wordmark on top-left; Settings gear anchored cleanly top-right
- * - Removed redundant "Tema & Ikon" and "Pengaturan" menu rows
- * - Zero horizontal divider lines; grouped in soft tonal cards with generous spacing
- * - GPU-accelerated translate3d + scrim opacity with latest-frame rAF, touch lock, and synchronous snapTo
+ * TGL-057 / TGL-063 / TGL-064: Zero-ghosting, 1-swipe App Drawer:
+ * - Sibling `.t-drawer-scrim` handles opacity fade (0 -> 0.52);
+ *   `.t-drawer-panel` is ALWAYS solid opacity: 1 and moves strictly via translate3d.
+ * - Pure non-passive `touchstart`/`touchmove`/`touchend`/`touchcancel` on `<aside>`.
+ * - Temporarily disables `mask-image` on `.t-drawer-scroll` (`.is-drawer-moving`) during motion.
+ * - Hides `visibility` / `pointer-events` strictly after `transitionend` completes.
  */
 export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
   open,
@@ -83,73 +85,129 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
     catch { return true; }
   });
 
-  const backdropRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number>(0);
+  const hideTimerRef = useRef<number>(0);
   const progressRef = useRef<number>(open ? 1 : 0);
   const pendingProgressRef = useRef<number>(open ? 1 : 0);
-  const swipeRef = useRef<{
-    id: number;
-    startX: number;
-    startY: number;
-    startProgress: number;
-    lastX: number;
-    lastT: number;
-    vel: number;
-    captured: boolean;
-  } | null>(null);
+  const targetOpenRef = useRef<boolean>(open);
+  const openPropRef = useRef<boolean>(open);
+  const onSetOpenRef = useRef(onSetOpen);
+  const draggingRef = useRef<boolean>(false);
+  openPropRef.current = open;
+  onSetOpenRef.current = onSetOpen;
 
-  const setDragLock = (locked: boolean) => {
-    const panel = panelRef.current;
-    const scroll = scrollRef.current;
-    if (panel) {
-      panel.style.touchAction = locked ? 'none' : 'pan-y';
+  const setMoving = (moving: boolean) => {
+    scrollRef.current?.classList.toggle('is-drawer-moving', moving);
+    scrollRef.current?.classList.toggle('is-dragging', moving);
+  };
+
+  const applyVisibilityClosed = () => {
+    const root = rootRef.current;
+    if (root && !targetOpenRef.current && !draggingRef.current) {
+      root.style.visibility = 'hidden';
+      root.style.pointerEvents = 'none';
     }
-    if (scroll) {
-      scroll.classList.toggle('is-dragging', locked);
-    }
+    setMoving(false);
   };
 
   const applyVisual = (progress: number, instant: boolean) => {
     const p = Math.max(0, Math.min(1, progress));
     progressRef.current = p;
     pendingProgressRef.current = p;
+    const root = rootRef.current;
+    const scrim = scrimRef.current;
     const panel = panelRef.current;
-    const backdrop = backdropRef.current;
+    if (hideTimerRef.current) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = 0;
+    }
+    if (root) {
+      if (p > 0.001 || targetOpenRef.current || draggingRef.current) {
+        root.style.visibility = 'visible';
+        root.style.pointerEvents = 'auto';
+      }
+    }
     if (panel) {
-      panel.style.transition = instant ? 'none' : SNAP_TRANSITION;
+      panel.style.transition = instant ? 'none' : SNAP_TRANSFORM;
       panel.style.transform = `translate3d(${(p - 1) * 100}%, 0, 0)`;
     }
-    if (backdrop) {
-      backdrop.style.transition = instant ? 'none' : SCRIM_TRANSITION;
-      backdrop.style.opacity = String(p);
-      backdrop.style.pointerEvents = p > 0.01 ? 'auto' : 'none';
-      backdrop.style.visibility = p > 0.001 ? 'visible' : 'hidden';
+    if (scrim) {
+      scrim.style.transition = instant ? 'none' : SCRIM_OPACITY;
+      scrim.style.opacity = String((p * MAX_SCRIM_ALPHA).toFixed(3));
+    }
+    if (!instant && p === 0 && !targetOpenRef.current) {
+      hideTimerRef.current = window.setTimeout(applyVisibilityClosed, 260);
+    }
+    if (!instant && p === 1 && targetOpenRef.current) {
+      hideTimerRef.current = window.setTimeout(() => setMoving(false), 260);
     }
   };
 
-  React.useLayoutEffect(() => {
-    if (swipeRef.current?.captured) return;
+  const snapToInternal = (targetOpen: boolean) => {
+    draggingRef.current = false;
+    targetOpenRef.current = targetOpen;
     if (rafRef.current) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     }
-    setDragLock(false);
-    const target = open ? 1 : 0;
-    applyVisual(target, false);
+    setMoving(true);
+    applyVisual(targetOpen ? 1 : 0, false);
+  };
+
+  // Sync open prop changes (e.g. gear/menu tap or Escape/Back)
+  useEffect(() => {
+    if (draggingRef.current) return;
+    targetOpenRef.current = open;
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    const targetP = open ? 1 : 0;
+    if (Math.abs(progressRef.current - targetP) > 0.005) {
+      setMoving(true);
+    }
+    applyVisual(targetP, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Clean visibility & pointer-events on panel transitionend
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const onEnd = (e: TransitionEvent) => {
+      if (e.target !== panel || e.propertyName !== 'transform') return;
+      if (hideTimerRef.current) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = 0;
+      }
+      if (!targetOpenRef.current && !draggingRef.current) {
+        applyVisibilityClosed();
+      } else {
+        setMoving(false);
+      }
+    };
+    panel.addEventListener('transitionend', onEnd);
+    return () => {
+      panel.removeEventListener('transitionend', onEnd);
+      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useImperativeHandle(ref, () => ({
     setDragProgress: (progress: number | null) => {
       if (progress === null) {
-        if (rafRef.current) {
-          window.cancelAnimationFrame(rafRef.current);
-          rafRef.current = 0;
-        }
-        applyVisual(open ? 1 : 0, false);
+        snapToInternal(openPropRef.current);
         return;
       }
+      draggingRef.current = true;
+      targetOpenRef.current = progress > 0.5;
+      setMoving(true);
       pendingProgressRef.current = progress;
       if (!rafRef.current) {
         rafRef.current = window.requestAnimationFrame(() => {
@@ -159,80 +217,71 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
       }
     },
     snapTo: (targetOpen: boolean) => {
-      swipeRef.current = null;
-      if (rafRef.current) {
-        window.cancelAnimationFrame(rafRef.current);
-        rafRef.current = 0;
-      }
-      setDragLock(false);
-      applyVisual(targetOpen ? 1 : 0, false);
+      snapToInternal(targetOpen);
     },
-  }), [open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
 
-  React.useEffect(() => {
-    return () => {
-      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
-    };
-  }, []);
+  // TGL-063: Pure non-passive touch listeners directly on `<aside>` for 1-swipe close
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
 
-  const finishDrag = (shouldSnap: boolean, targetOpen: boolean) => {
-    const sw = swipeRef.current;
-    swipeRef.current = null;
-    if (rafRef.current) {
-      window.cancelAnimationFrame(rafRef.current);
-      rafRef.current = 0;
-    }
-    setDragLock(false);
-    if (sw && sw.captured) {
-      try {
-        panelRef.current?.releasePointerCapture(sw.id);
-      } catch {
-        // Already released by OS
+    let sw: {
+      id: number;
+      startX: number;
+      startY: number;
+      startProgress: number;
+      lastX: number;
+      lastT: number;
+      vel: number;
+      captured: boolean;
+    } | null = null;
+
+    const findTouch = (list: TouchList, id: number): Touch | null => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].identifier === id) return list[i];
       }
-    }
-    const nextOpen = shouldSnap ? targetOpen : open;
-    applyVisual(nextOpen ? 1 : 0, false);
-    if (nextOpen !== open) {
-      onSetOpen(nextOpen);
-    }
-  };
+      return null;
+    };
 
-  const swipeHandlers = {
-    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-      if (!open) return;
-      swipeRef.current = {
-        id: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
+    const onTouchStart = (e: TouchEvent) => {
+      if (!openPropRef.current || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      sw = {
+        id: t.identifier,
+        startX: t.clientX,
+        startY: t.clientY,
         startProgress: progressRef.current,
-        lastX: e.clientX,
+        lastX: t.clientX,
         lastT: performance.now(),
         vel: 0,
         captured: false,
       };
-    },
-    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
-      const sw = swipeRef.current;
-      if (!sw || e.pointerId !== sw.id) return;
-      const dx = e.clientX - sw.startX;
-      const dy = e.clientY - sw.startY;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!sw) return;
+      const t = findTouch(e.touches, sw.id);
+      if (!t) return;
+      const dx = t.clientX - sw.startX;
+      const dy = t.clientY - sw.startY;
       if (!sw.captured) {
         if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
-          swipeRef.current = null;
+          sw = null;
           return;
         }
-        if (dx > -8 || Math.abs(dx) < Math.abs(dy)) return;
+        if (dx > -8 || Math.abs(dx) <= Math.abs(dy) * 1.05) return;
         sw.captured = true;
-        setDragLock(true);
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          // Safe fallback
-        }
+        draggingRef.current = true;
+        setMoving(true);
       }
+      if (e.cancelable) e.preventDefault();
       const now = performance.now();
-      if (now > sw.lastT) sw.vel = (e.clientX - sw.lastX) / (now - sw.lastT);
-      sw.lastX = e.clientX;
+      if (now > sw.lastT) {
+        sw.vel = (t.clientX - sw.lastX) / (now - sw.lastT);
+      }
+      sw.lastX = t.clientX;
       sw.lastT = now;
       const panelWidth = Math.min(window.innerWidth * 0.86, 340);
       const next = Math.max(0, Math.min(1, sw.startProgress + dx / panelWidth));
@@ -243,41 +292,42 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
           applyVisual(pendingProgressRef.current, true);
         });
       }
-    },
-    onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
-      const sw = swipeRef.current;
-      if (!sw || e.pointerId !== sw.id) return;
-      if (!sw.captured) {
-        swipeRef.current = null;
-        return;
-      }
-      const dx = e.clientX - sw.startX;
-      const shouldClose = dx < -42 || sw.vel < -0.25 || progressRef.current + sw.vel * 0.16 <= 0.5;
-      finishDrag(true, !shouldClose);
-    },
-    onPointerCancel: () => {
-      const sw = swipeRef.current;
+    };
+
+    const settle = (e: TouchEvent, isCancel: boolean) => {
       if (!sw) return;
-      if (!sw.captured) {
-        swipeRef.current = null;
-        return;
+      const ended = findTouch(e.changedTouches, sw.id);
+      if (!ended && e.touches.length > 0 && !isCancel) return;
+      const cur = sw;
+      sw = null;
+      if (!cur.captured) return;
+      const endX = ended ? ended.clientX : cur.lastX;
+      const dx = endX - cur.startX;
+      const shouldClose = isCancel
+        ? dx < -28 || cur.vel < -0.2
+        : dx < -48 || cur.vel < -0.25 || progressRef.current <= 0.52;
+      const nextOpen = !shouldClose;
+      snapToInternal(nextOpen);
+      if (nextOpen !== openPropRef.current) {
+        onSetOpenRef.current(nextOpen);
       }
-      const dx = sw.lastX - sw.startX;
-      const shouldClose = dx < -28 || sw.vel < -0.2;
-      finishDrag(true, !shouldClose);
-    },
-    onLostPointerCapture: () => {
-      const sw = swipeRef.current;
-      if (!sw) return;
-      if (!sw.captured) {
-        swipeRef.current = null;
-        return;
-      }
-      const dx = sw.lastX - sw.startX;
-      const shouldClose = dx < -28 || sw.vel < -0.2;
-      finishDrag(true, !shouldClose);
-    },
-  };
+    };
+
+    const onTouchEnd = (e: TouchEvent) => settle(e, false);
+    const onTouchCancel = (e: TouchEvent) => settle(e, true);
+
+    panel.addEventListener('touchstart', onTouchStart, { passive: true });
+    panel.addEventListener('touchmove', onTouchMove, { passive: false });
+    panel.addEventListener('touchend', onTouchEnd, { passive: true });
+    panel.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    return () => {
+      panel.removeEventListener('touchstart', onTouchStart);
+      panel.removeEventListener('touchmove', onTouchMove);
+      panel.removeEventListener('touchend', onTouchEnd);
+      panel.removeEventListener('touchcancel', onTouchCancel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const toggleCategories = () => {
     triggerHaptic('tick', hapticsEnabled);
@@ -335,29 +385,30 @@ export const AppDrawer = forwardRef<AppDrawerHandle, AppDrawerProps>(({
 
   return (
     <div
-      ref={backdropRef}
-      className="t-drawer-backdrop is-gpu-layer"
+      ref={rootRef}
+      className="t-drawer-root"
       role="dialog"
       aria-modal={open ? 'true' : undefined}
       aria-hidden={!open}
       aria-label="Menu navigasi"
       style={{
-        opacity: open ? 1 : 0,
-        pointerEvents: open ? 'auto' : 'none',
         visibility: open ? 'visible' : 'hidden',
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        pointerEvents: open ? 'auto' : 'none',
       }}
     >
+      <div
+        ref={scrimRef}
+        className="t-drawer-scrim"
+        style={{ opacity: open ? MAX_SCRIM_ALPHA : 0 }}
+        onClick={onClose}
+      />
       <aside
         ref={panelRef}
-        className="t-drawer-panel is-gpu-layer t-drawer-redesign"
+        className="t-drawer-panel t-drawer-redesign"
         style={{
           transform: open ? 'translate3d(0, 0, 0)' : 'translate3d(-100%, 0, 0)',
-          touchAction: 'pan-y',
+          opacity: 1,
         }}
-        {...swipeHandlers}
       >
         <div className="t-drawer-head is-gear-only">
           <button
