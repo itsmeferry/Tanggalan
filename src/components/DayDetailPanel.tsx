@@ -190,7 +190,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
             {summary.hijri.day} {summary.hijri.monthName}
           </div>
           <div className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--t-on-surface-muted)' }}>
-            {summary.hijri.year} H
+            {summary.hijri.year} H{summary.hijri.isEstimate ? ' · perkiraan (ikhbar NU belum ada)' : ''}
           </div>
         </div>
 

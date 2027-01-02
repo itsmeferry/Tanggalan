@@ -1,14 +1,32 @@
 import { HOLIDAY_MAP, formatDateKey } from '../data/holidays';
 
-export type HijriMethod = 'kemenag' | 'khgt' | 'urfi' | 'aboge' | 'asapon';
+export type HijriMethod = 'kemenag' | 'nu' | 'umm-al-qura' | 'khgt' | 'urfi' | 'aboge' | 'asapon';
 
 export const HIJRI_METHODS: { id: HijriMethod; label: string; desc: string }[] = [
-  { id: 'kemenag', label: 'Kemenag RI', desc: 'Imkanur rukyat MABIMS (standar resmi)' },
-  { id: 'khgt', label: 'KHGT / Muhammadiyah', desc: 'Kalender Hijriah Global Tunggal' },
-  { id: 'urfi', label: 'Urfi', desc: 'Hisab urfi tabular 30/29 hari' },
-  { id: 'aboge', label: 'Aboge', desc: 'Tradisi Alip Rebo Wage' },
-  { id: 'asapon', label: 'Asapon', desc: 'Tradisi Alip Selasa Pon' },
+  { id: 'kemenag', label: 'Kemenag', desc: 'Kemenag (KHI/SKB) — bawaan. 1 Jan 2027 = 23 Rajab 1448 H, Jumat Pon.' },
+  { id: 'nu', label: 'NU', desc: 'NU (LF PBNU) mengikuti ikhbar per bulan; bulan tanpa ikhbar dilabeli perkiraan mengikuti Kemenag. 1 Jan 2027 = 22 Rajab 1448 H.' },
+  { id: 'umm-al-qura', label: 'Umm al-Qura', desc: 'Kalender sipil Arab Saudi (astronomis, acuan Makkah). 1 Jan 2027 = 23 Rajab 1448 H.' },
 ];
+
+/** Preferensi metode lama (khgt/urfi/aboge/asapon) dipindah ke bawaan Kemenag. */
+export function normalizeHijriMethod(value: unknown): HijriMethod {
+  return value === 'nu' || value === 'umm-al-qura' || value === 'kemenag' ? value : 'kemenag';
+}
+
+/**
+ * Ikhbar LF PBNU yang sudah diketahui: selisih tanggal NU terhadap basis
+ * Kemenag per bulan Hijriah. Rajab 1448: 1 Rajab NU 11 Des 2026 (Kemenag
+ * 10 Des); Sya'ban 1448: 1 Sya'ban NU 10 Jan 2027 (Kemenag 9 Jan).
+ * Bulan lain belum ada ikhbarnya: perkiraan mengikuti Kemenag.
+ */
+const NU_IKHBAR_OFFSET_DAYS: Readonly<Record<string, number>> = {
+  '1448-7': -1,
+  '1448-8': -1,
+};
+
+export function isNuIkhbarKnown(hYear: number, hMonth: number): boolean {
+  return `${hYear}-${hMonth}` in NU_IKHBAR_OFFSET_DAYS;
+}
 
 export const HIJRI_MONTHS = [
   'Muharram',
@@ -128,6 +146,8 @@ export interface HijriInfo {
   events: string[];
   fastingTags: string[];
   isFastingProhibited: boolean;
+  /** NU tanpa ikhbar bulan ini: tanggal perkiraan mengikuti Kemenag. */
+  isEstimate: boolean;
   compactLabel: string; // e.g., "17"
 }
 
@@ -209,6 +229,8 @@ function hijriFromJdTabular(jd: number): { year: number; month: number; day: num
 function methodDayShift(method: HijriMethod): number {
   switch (method) {
     case 'kemenag':
+    case 'nu':
+    case 'umm-al-qura':
       return 0;
     case 'khgt':
       return 1; // KHGT / Global astronomical criteria can begin ~1 day earlier
@@ -228,16 +250,50 @@ export function getHijriInfo(
   maghribRollover = false
 ): HijriInfo {
   const rollover = maghribRollover && date.getHours() >= 18 ? 1 : 0;
-  let baseJd = toJulianDay(date.getFullYear(), date.getMonth() + 1, date.getDate());
+  const baseJd = toJulianDay(date.getFullYear(), date.getMonth() + 1, date.getDate());
   let shift = methodDayShift(method) + manualOffset + rollover;
 
-  // Kemenag RI 1448 H Rajab anchor alignment so 2027-01-05 = 27 Rajab 1448 H per SKB 3 Menteri
+  // Basis Kemenag: jangkar Rajab–Sya'ban 1448 H per SKB 3 Menteri:
+  // 1 Rajab 10 Des 2026, 1 Jan 2027 = 23 Rajab Jumat Pon, 1 Sya'ban
+  // 9 Jan 2027, lalu 1 Ramadan 8 Feb 2027 dari basis tabular.
   const dateKey = formatDateKey(date);
-  if (method === 'kemenag' && dateKey >= '2026-12-10' && dateKey <= '2027-01-08') {
+  const inRajabAnchor = dateKey >= '2026-12-10' && dateKey <= '2027-02-07';
+  if ((method === 'kemenag' || method === 'nu') && inRajabAnchor) {
     shift += 1;
   }
 
-  const raw = hijriFromJdTabular(baseJd + shift);
+  let raw = hijriFromJdTabular(baseJd + shift);
+  let isEstimate = false;
+  if (method === 'nu') {
+    // NU mengikuti ikhbar per bulan; tanpa ikhbar = perkiraan Kemenag.
+    const ikhbarOffset = NU_IKHBAR_OFFSET_DAYS[`${raw.year}-${raw.month}`];
+    if (ikhbarOffset === undefined) {
+      isEstimate = true;
+    } else if (ikhbarOffset !== 0) {
+      raw = hijriFromJdTabular(baseJd + shift + ikhbarOffset);
+    }
+  } else if (method === 'umm-al-qura') {
+    // Umm al-Qura resmi via Intl islamic-umalqura; fallback tabular bila
+    // WebView lama tidak mendukungnya. 1 Jan 2027 = 23 Rajab 1448 H.
+    try {
+      const shiftedDate = new Date(
+        date.getFullYear(),
+        date.getMonth(),
+        date.getDate() + manualOffset + rollover
+      );
+      const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+        day: 'numeric',
+        month: 'numeric',
+        year: 'numeric',
+      }).formatToParts(shiftedDate);
+      const part = (type: string) =>
+        Number(parts.find((x) => x.type === type)?.value.replace(/[^0-9]/g, ''));
+      const [d, m, y] = [part('day'), part('month'), part('year')];
+      if (d >= 1 && m >= 1 && m <= 12 && y > 0) raw = { year: y, month: m, day: d };
+    } catch {
+      // tetap tabular
+    }
+  }
   const isSacredMonth = [1, 7, 11, 12].includes(raw.month);
   const isSidangIsbat =
     (raw.month === 9 && raw.day === 1) ||
@@ -312,6 +368,7 @@ export function getHijriInfo(
     events,
     fastingTags,
     isFastingProhibited,
+    isEstimate,
     compactLabel: String(raw.day),
   };
 }

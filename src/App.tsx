@@ -37,7 +37,7 @@ import {
   type GlobalThemeId,
 } from './data/palettes';
 import { useOnlineStatus } from './hooks/usePWAInstall';
-import { getDaySummary, type HijriMethod } from './lib/calendarMath';
+import { getDaySummary, normalizeHijriMethod, type HijriMethod } from './lib/calendarMath';
 import {
   getEventsForDate,
   isRecurringEvent,
@@ -170,6 +170,7 @@ function loadPrefs(): SavedPrefs {
       ...DEFAULT_PREFS,
       ...parsed,
       weatherPlace,
+      hijriMethod: normalizeHijriMethod(parsed.hijriMethod),
       weatherEnabled: parsed.weatherEnabled === true,
       layers: { ...DEFAULT_PREFS.layers, ...(parsed.layers ?? {}) },
       visibleCategories: {
