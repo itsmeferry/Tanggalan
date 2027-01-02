@@ -71,23 +71,30 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Purge ALL Capacitor default icons/splashes & copy Tanggalan master + 31 live daily icons
+      - name: Purge ALL Capacitor default icons/splashes & copy Tanggalan master + 31 daily + 14 palette icons + widget resources
         run: |
           rm -f android/app/src/main/res/mipmap-*/ic_launcher*
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
           rm -f android/app/src/main/res/drawable*/ic_launcher*
           rm -f android/app/src/main/res/drawable*/splash*
-          mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable android/app/src/main/res/values
+          mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable android/app/src/main/res/values android/app/src/main/res/layout android/app/src/main/res/xml
           cp -rf android-native/app/src/main/res/mipmap-* android/app/src/main/res/
           cp -rf android-native/app/src/main/res/drawable/* android/app/src/main/res/drawable/
-          cp -rf android-native/app/src/main/res/values/ic_launcher_background.xml android/app/src/main/res/values/ic_launcher_background.xml
+          cp -f android-native/app/src/main/res/values/ic_launcher_background.xml android/app/src/main/res/values/ic_launcher_background.xml
+          cp -f android-native/app/src/main/res/values/colors_palette_icons.xml android/app/src/main/res/values/colors_palette_icons.xml
+          cp -f android-native/app/src/main/res/values/strings_widgets.xml android/app/src/main/res/values/strings_widgets.xml
+          cp -f android-native/app/src/main/res/layout/widget_*.xml android/app/src/main/res/layout/
+          cp -f android-native/app/src/main/res/xml/*widget_info.xml android/app/src/main/res/xml/
           echo "Installed Tanggalan icon count:"
           find android/app/src/main/res -name 'ic_launcher*' -o -name 'ic_day_*' -o -name 'splash*' | wc -l
+          echo "Installed Tanggalan widget resource count:"
+          find android/app/src/main/res -name '*widget*' | wc -l
 
-      - name: Install DynamicDateIconManager Java sources & WorkManager dependency
+      - name: Install DynamicDateIconManager + Widget Java sources & WorkManager dependency
         run: |
-          mkdir -p android/app/src/main/java/com/tanggalan/fsw
+          mkdir -p android/app/src/main/java/com/tanggalan/fsw/widgets
           cp -f android-native/capacitor-java/com/tanggalan/fsw/*.java android/app/src/main/java/com/tanggalan/fsw/
+          cp -f android-native/capacitor-java/com/tanggalan/fsw/widgets/*.java android/app/src/main/java/com/tanggalan/fsw/widgets/
           python3 - <<'PY'
           p = "android/app/build.gradle"
           with open(p, "r", encoding="utf-8") as f:
@@ -128,7 +135,7 @@ jobs:
           grep -n -E 'versionCode|versionName|shrinkResources|minifyEnabled' android/app/build.gradle || true
           grep -n -E 'compileSdk|targetSdk|minSdk' android/variables.gradle android/app/build.gradle || true
 
-      - name: Patch & validate AndroidManifest.xml (31 daily icon aliases + DateIconReceiver)
+      - name: Patch & validate AndroidManifest.xml (45 icon aliases + DateIconReceiver + 2 widgets)
         run: |
           python3 - <<'PY'
           import os, xml.etree.ElementTree as ET
@@ -185,15 +192,21 @@ jobs:
               if is_main_launcher(flt):
                   main_activity.remove(flt)
 
-          # Remove any previously injected aliases/DateIconReceiver to stay idempotent
+          # Remove any previously injected aliases/receivers to stay idempotent
           for elem in list(app.findall("activity-alias")):
-              if elem.get(f"{ns}name", "").startswith(".DayIcon"):
+              aname = elem.get(f"{ns}name", "")
+              if aname.startswith(".DayIcon") or aname.startswith(".LauncherIcon"):
                   app.remove(elem)
+          managed_receivers = {
+              ".DateIconReceiver",
+              ".widgets.MonthlyCalendarWidgetReceiver",
+              ".widgets.CountdownWidgetReceiver",
+          }
           for elem in list(app.findall("receiver")):
-              if elem.get(f"{ns}name", "") == ".DateIconReceiver":
+              if elem.get(f"{ns}name", "") in managed_receivers:
                   app.remove(elem)
 
-          # Add 31 daily activity-alias entries (.DayIcon01 enabled, .DayIcon02..31 disabled)
+          # 1) Add 31 daily activity-alias entries (.DayIcon01 enabled, .DayIcon02..31 disabled)
           for day in range(1, 32):
               dd = f"{day:02d}"
               alias = ET.SubElement(app, "activity-alias", {
@@ -202,6 +215,22 @@ jobs:
                   f"{ns}exported": "true",
                   f"{ns}icon": f"@mipmap/ic_launcher_day_{dd}",
                   f"{ns}roundIcon": f"@mipmap/ic_launcher_day_{dd}",
+                  f"{ns}label": "@string/app_name",
+                  f"{ns}targetActivity": main_name,
+              })
+              flt = ET.SubElement(alias, "intent-filter")
+              ET.SubElement(flt, "action", {f"{ns}name": "android.intent.action.MAIN"})
+              ET.SubElement(flt, "category", {f"{ns}name": "android.intent.category.LAUNCHER"})
+
+          # 2) Add 14 palette activity-alias entries (.LauncherIcon00..13, all default disabled)
+          for code_num in range(0, 14):
+              cc = f"{code_num:02d}"
+              alias = ET.SubElement(app, "activity-alias", {
+                  f"{ns}name": f".LauncherIcon{cc}",
+                  f"{ns}enabled": "false",
+                  f"{ns}exported": "true",
+                  f"{ns}icon": f"@mipmap/ic_launcher_palette_{cc}",
+                  f"{ns}roundIcon": f"@mipmap/ic_launcher_palette_{cc}",
                   f"{ns}label": "@string/app_name",
                   f"{ns}targetActivity": main_name,
               })
@@ -224,6 +253,24 @@ jobs:
           ]:
               ET.SubElement(rflt, "action", {f"{ns}name": act_name})
 
+          # Add 2 native RemoteViews home/lock screen widget receivers
+          widget_specs = [
+              (".widgets.MonthlyCalendarWidgetReceiver", "@string/widget_monthly_label", "@xml/monthly_calendar_widget_info"),
+              (".widgets.CountdownWidgetReceiver", "@string/widget_countdown_label", "@xml/countdown_widget_info"),
+          ]
+          for wname, wlabel, wxml in widget_specs:
+              wrecv = ET.SubElement(app, "receiver", {
+                  f"{ns}name": wname,
+                  f"{ns}exported": "true",
+                  f"{ns}label": wlabel,
+              })
+              wflt = ET.SubElement(wrecv, "intent-filter")
+              ET.SubElement(wflt, "action", {f"{ns}name": "android.appwidget.action.APPWIDGET_UPDATE"})
+              ET.SubElement(wrecv, "meta-data", {
+                  f"{ns}name": "android.appwidget.provider",
+                  f"{ns}resource": wxml,
+              })
+
           ET.indent(tree, space="    ")
           tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
@@ -234,14 +281,33 @@ jobs:
           for perm_name in required_perms:
               assert perm_name in vperms, f"Missing required permission: {perm_name}"
           vapp = vroot.find("application")
+          vmain = [a for a in vapp.findall("activity") if a.get(f"{ns}name") == main_name][0]
+          assert vmain.get(f"{ns}enableOnBackInvokedCallback") == "true", "Missing enableOnBackInvokedCallback=true"
+
           aliases = vapp.findall("activity-alias")
-          assert len(aliases) == 31, f"Expected 31 aliases, found {len(aliases)}"
+          assert len(aliases) == 45, f"Expected 45 aliases (31 daily + 14 palette), found {len(aliases)}"
           enabled = []
           for act in vapp.findall("activity") + aliases:
               if act.get(f"{ns}enabled", "true") != "false" and any(is_main_launcher(f) for f in act.findall("intent-filter")):
                   enabled.append(act.get(f"{ns}name"))
           print("Enabled MAIN/LAUNCHER entries:", enabled)
           assert enabled == [".DayIcon01"], f"Expected only ['.DayIcon01'] enabled, got {enabled}"
+
+          vreceivers = {r.get(f"{ns}name"): r for r in vapp.findall("receiver")}
+          for wname, _, wxml in widget_specs:
+              assert wname in vreceivers, f"Missing widget receiver: {wname}"
+              wr = vreceivers[wname]
+              has_update = any(
+                  a.get(f"{ns}name") == "android.appwidget.action.APPWIDGET_UPDATE"
+                  for f in wr.findall("intent-filter")
+                  for a in f.findall("action")
+              )
+              assert has_update, f"Widget {wname} missing APPWIDGET_UPDATE action"
+              has_meta = any(
+                  m.get(f"{ns}name") == "android.appwidget.provider" and m.get(f"{ns}resource") == wxml
+                  for m in wr.findall("meta-data")
+              )
+              assert has_meta, f"Widget {wname} missing provider meta-data {wxml}"
 
           for d in range(1, 32):
               dd = f"{d:02d}"
@@ -252,11 +318,33 @@ jobs:
               ]:
                   assert os.path.isfile(os.path.join(res_root, p)), f"Missing {p}"
 
+          for c in range(0, 14):
+              cc = f"{c:02d}"
+              for p in [
+                  f"drawable/ic_launcher_palette_{cc}.xml",
+                  f"drawable/ic_launcher_palette_{cc}_mono.xml",
+                  f"mipmap-anydpi-v26/ic_launcher_palette_{cc}.xml",
+              ]:
+                  assert os.path.isfile(os.path.join(res_root, p)), f"Missing {p}"
+
+          for p in [
+              "values/colors_palette_icons.xml",
+              "values/strings_widgets.xml",
+              "drawable/widget_bg_rounded.xml",
+              "drawable/widget_squircle_rounded.xml",
+              "drawable/widget_pill_rounded.xml",
+              "layout/widget_monthly_calendar.xml",
+              "layout/widget_countdown.xml",
+              "xml/monthly_calendar_widget_info.xml",
+              "xml/countdown_widget_info.xml",
+          ]:
+              assert os.path.isfile(os.path.join(res_root, p)), f"Missing widget/icon resource {p}"
+
           for dens in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"]:
               for fname in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png", "ic_launcher_background.png"]:
                   assert os.path.isfile(os.path.join(res_root, dens, fname)), f"Missing {dens}/{fname}"
 
-          print("AndroidManifest.xml, 31 daily icon aliases, and ALL legacy mipmap PNGs validated.")
+          print("AndroidManifest.xml, 45 aliases (31 daily + 14 palette), 2 widget receivers, and ALL resources validated.")
           PY
 
       - name: Prepare signing keystore (permanent release keystore required)

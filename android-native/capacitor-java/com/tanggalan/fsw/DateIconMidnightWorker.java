@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
+import com.tanggalan.fsw.widgets.WidgetPrefs;
 import java.util.Calendar;
 import java.util.concurrent.TimeUnit;
 
@@ -20,8 +21,10 @@ public class DateIconMidnightWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
-        DynamicDateIconManager.sync(getApplicationContext());
-        scheduleNextMidnight(getApplicationContext());
+        Context appContext = getApplicationContext();
+        DynamicDateIconManager.sync(appContext);
+        WidgetPrefs.refreshAllWidgets(appContext);
+        scheduleNextMidnight(appContext);
         return Result.success();
     }
 

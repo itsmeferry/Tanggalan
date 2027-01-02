@@ -16,6 +16,8 @@ export interface DisplayLayers {
   showFastingDots: boolean;
   showHolidayLabels: boolean;
   highlightFullDayEvents: boolean;
+  showHijri?: boolean;
+  showPasaran?: boolean;
 }
 
 interface CalendarGridProps {
@@ -28,6 +30,7 @@ interface CalendarGridProps {
   hijriMethod: HijriMethod;
   hijriOffset: number;
   maghribRollover: boolean;
+  weekStart?: 'mon' | 'sun';
   events: CalendarEvent[];
   showHolidays?: boolean;
   layers: DisplayLayers;
@@ -49,10 +52,9 @@ interface CellItem {
   isSunday: boolean;
 }
 
-function buildMonthCells(year: number, month: number): CellItem[] {
+function buildMonthCells(year: number, month: number, weekStart: 'mon' | 'sun' = 'mon'): CellItem[] {
   const first = new Date(year, month, 1);
-  // Monday-first grid (S S R K J S M), matching the approved card style.
-  const startDow = (first.getDay() + 6) % 7;
+  const startDow = weekStart === 'sun' ? first.getDay() : (first.getDay() + 6) % 7;
   const cells: CellItem[] = [];
   const cursor = new Date(year, month, 1 - startDow);
   for (let i = 0; i < 42; i++) {
@@ -78,6 +80,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   hijriMethod,
   hijriOffset,
   maghribRollover,
+  weekStart = 'mon',
   events,
   showHolidays = true,
   layers,
@@ -135,12 +138,15 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     const next = new Date(year, month + 1, 1);
     return [prev, curr, next].map((d) => ({
       key: `${d.getFullYear()}-${d.getMonth()}`,
-      cells: buildMonthCells(d.getFullYear(), d.getMonth()),
+      cells: buildMonthCells(d.getFullYear(), d.getMonth(), weekStart),
     }));
-  }, [year, month]);
+  }, [year, month, weekStart]);
 
-  // One-letter weekday header, Monday first.
-  const weekdays = [1, 2, 3, 4, 5, 6, 0].map((dow) => WEEKDAY_SHORT[lang][dow].charAt(0));
+  const weekdayOrder = weekStart === 'sun' ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0];
+  const weekdays = weekdayOrder.map((dow) => ({
+    label: WEEKDAY_SHORT[lang][dow].charAt(0),
+    isSunday: dow === 0,
+  }));
 
   // Row of the selected date inside the viewed month (for the collapse).
   const selectedRow = useMemo(() => {
@@ -297,8 +303,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     >
       <div className="t-weekday-row" aria-hidden="true">
         {weekdays.map((wd, idx) => (
-          <div key={idx} className={idx === 6 ? 'is-sunday' : undefined}>
-            {wd}
+          <div key={idx} className={wd.isSunday ? 'is-sunday' : undefined}>
+            {wd.label}
           </div>
         ))}
       </div>
@@ -407,18 +413,29 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                       {cell.date.getDate()}
                     </span>
 
-                    {layers.showHijriPasaran && prog < 0.42 && (
-                      <span
-                        className="t-cell-sub"
-                        style={{
-                          opacity: Math.max(0, 1 - prog * 2.5),
-                          maxHeight: Math.max(0, 10 * (1 - prog * 2.2)),
-                          overflow: 'hidden',
-                        }}
-                      >
-                        {summary.compactCellLabel}
-                      </span>
-                    )}
+                    {(() => {
+                      const wantHijri = layers.showHijri ?? layers.showHijriPasaran;
+                      const wantPasaran = layers.showPasaran ?? layers.showHijriPasaran;
+                      if ((!wantHijri && !wantPasaran) || prog >= 0.42) return null;
+                      const subLabel =
+                        wantHijri && wantPasaran
+                          ? summary.compactCellLabel
+                          : wantHijri
+                            ? `${summary.hijri.day} H`
+                            : summary.javanese.pasaran;
+                      return (
+                        <span
+                          className="t-cell-sub"
+                          style={{
+                            opacity: Math.max(0, 1 - prog * 2.5),
+                            maxHeight: Math.max(0, 10 * (1 - prog * 2.2)),
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {subLabel}
+                        </span>
+                      );
+                    })()}
 
                     {(() => {
                       const dotColors: string[] = [];

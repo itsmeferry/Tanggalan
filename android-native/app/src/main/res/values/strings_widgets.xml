@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_monthly_label">Tanggalan · Kalender</string>
+    <string name="widget_monthly_desc">Ringkasan tanggal Masehi, Weton, Hijriah, dan agenda terdekat</string>
+    <string name="widget_countdown_label">Tanggalan · Hitung Mundur</string>
+    <string name="widget_countdown_desc">Hitung mundur H-X menuju libur nasional atau agenda terdekat</string>
+</resources>

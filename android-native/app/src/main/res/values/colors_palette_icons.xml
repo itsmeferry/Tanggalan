@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_palette_bg_00">#F2FBFB</color>
+    <color name="ic_palette_bg_01">#F4F7FF</color>
+    <color name="ic_palette_bg_02">#FFF5F6</color>
+    <color name="ic_palette_bg_03">#F2FBF9</color>
+    <color name="ic_palette_bg_04">#FCF8F2</color>
+    <color name="ic_palette_bg_05">#F3FAF5</color>
+    <color name="ic_palette_bg_06">#FFF7F2</color>
+    <color name="ic_palette_bg_07">#F3F6FF</color>
+    <color name="ic_palette_bg_08">#FFF5F5</color>
+    <color name="ic_palette_bg_09">#FDF7F0</color>
+    <color name="ic_palette_bg_10">#F7F4FF</color>
+    <color name="ic_palette_bg_11">#F2FAFC</color>
+    <color name="ic_palette_bg_12">#F2FAF6</color>
+    <color name="ic_palette_bg_13">#FDF2F5</color>
+</resources>

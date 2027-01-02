@@ -17,6 +17,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.tanggalan.fsw.widgets.WidgetPrefs;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -26,6 +27,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Calendar;
 
 /**
  * Pembaruan otomatis Tanggalan: unduh APK rilis, verifikasi ukuran +
@@ -75,6 +77,72 @@ public class TanggalanUpdatePlugin extends Plugin {
             controller.setAppearanceLightNavigationBars(darkIcons);
         });
         call.resolve();
+    }
+
+    /** Simpan opasitas latar widget (0..100) lalu segarkan kedua widget home/lock screen. */
+    @PluginMethod
+    public void setWidgetOpacity(PluginCall call) {
+        int opacity = call.getInt("opacity", WidgetPrefs.DEFAULT_OPACITY);
+        WidgetPrefs.setOpacity(getContext(), opacity);
+        JSObject result = new JSObject();
+        result.put("opacity", WidgetPrefs.getOpacity(getContext()));
+        call.resolve(result);
+    }
+
+    /** Sinkron data tema, tanggal Hijriah, Weton, libur/acara terdekat ke widget native. */
+    @PluginMethod
+    public void syncWidgetData(PluginCall call) {
+        String themePrimary = call.getString("themePrimary", null);
+        String nextHolidayTitle = call.getString("nextHolidayTitle", null);
+        String nextHolidayDate = call.getString("nextHolidayDate", null);
+        String nextEventTitle = call.getString("nextEventTitle", null);
+        String nextEventDate = call.getString("nextEventDate", null);
+        String hijriText = call.getString("hijriText", null);
+        String wetonText = call.getString("wetonText", null);
+        Boolean isDark = call.hasOption("isDark") ? call.getBoolean("isDark", false) : null;
+        WidgetPrefs.saveSyncData(
+                getContext(),
+                themePrimary,
+                nextHolidayTitle,
+                nextHolidayDate,
+                nextEventTitle,
+                nextEventDate,
+                hijriText,
+                wetonText,
+                isDark
+        );
+        call.resolve();
+    }
+
+    /** Aktifkan mode ikon palet (.LauncherIcon00..13) dan simpan pilihan agar tidak tertimpa. */
+    @PluginMethod
+    public void setLauncherIconPalette(PluginCall call) {
+        String code = call.getString("code", "00");
+        DynamicDateIconManager.setPaletteMode(getContext(), code);
+        JSObject result = new JSObject();
+        result.put("mode", DynamicDateIconManager.MODE_PALETTE);
+        result.put("palette", DynamicDateIconManager.normalizePaletteCode(code));
+        call.resolve(result);
+    }
+
+    /** Aktifkan mode ikon tanggal otomatis harian (.DayIcon01..31). */
+    @PluginMethod
+    public void setLauncherIconDaily(PluginCall call) {
+        DynamicDateIconManager.setDailyMode(getContext());
+        JSObject result = new JSObject();
+        result.put("mode", DynamicDateIconManager.MODE_DAILY);
+        result.put("day", Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
+        call.resolve(result);
+    }
+
+    /** Baca mode ikon launcher yang sedang aktif di perangkat. */
+    @PluginMethod
+    public void getLauncherIconState(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("mode", DynamicDateIconManager.getIconMode(getContext()));
+        result.put("palette", DynamicDateIconManager.getIconPalette(getContext()));
+        result.put("day", Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
+        call.resolve(result);
     }
 
     @PluginMethod

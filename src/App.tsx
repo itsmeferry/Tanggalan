@@ -17,7 +17,7 @@ import { QuickAddModal } from './components/QuickAddModal';
 import { EventDetailSheet } from './components/EventDetailSheet';
 import { BottomQuickBar } from './components/BottomQuickBar';
 import { SearchModal } from './components/SearchModal';
-import { SettingsView, type SplitRatio } from './components/SettingsView';
+import { SettingsView, type SplitRatio, type ThemeMode, type WeekStart } from './components/SettingsView';
 import { WeatherCard } from './components/WeatherCard';
 import { clearWeatherCache, type WeatherPlace } from './lib/weather';
 import {
@@ -28,7 +28,12 @@ import {
 import { TrashView, ManageCalendarsView } from './components/TrashManageViews';
 import { DeviceSyncView } from './components/DeviceSyncView';
 import { YearOverviewView } from './components/YearOverviewView';
-import { formatDateKey, getHolidaysForDate, type HolidayRegion } from './data/holidays';
+import {
+  formatDateKey,
+  getHolidaysForDate,
+  getHolidaysForYear,
+  type HolidayRegion,
+} from './data/holidays';
 import { MONTH_NAMES, UI_TEXT, WEEKDAY_FULL, type LangCode } from './data/i18n';
 import {
   buildCssVariables,
@@ -36,6 +41,13 @@ import {
   getPaletteByCode,
   type GlobalThemeId,
 } from './data/palettes';
+import {
+  nativeSetLauncherIconDaily,
+  nativeSetLauncherIconPalette,
+  nativeSetStatusBarStyle,
+  nativeSetWidgetOpacity,
+  nativeSyncWidgetData,
+} from './lib/nativeBridge';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { getDaySummary, normalizeHijriMethod, type HijriMethod } from './lib/calendarMath';
 import {
@@ -107,6 +119,9 @@ interface SavedPrefs {
   hijriOffset: number;
   maghribRollover: boolean;
   isDark: boolean;
+  themeMode: ThemeMode;
+  weekStart: WeekStart;
+  showIslamicNotes: boolean;
   hapticsEnabled: boolean;
   dailySummaryEnabled: boolean;
   notifSound: boolean;
@@ -131,6 +146,9 @@ const DEFAULT_PREFS: SavedPrefs = {
   hijriOffset: 0,
   maghribRollover: false,
   isDark: false,
+  themeMode: 'system',
+  weekStart: 'mon',
+  showIslamicNotes: true,
   hapticsEnabled: true,
   dailySummaryEnabled: true,
   notifSound: true,
@@ -142,6 +160,8 @@ const DEFAULT_PREFS: SavedPrefs = {
     showFastingDots: true,
     showHolidayLabels: true,
     highlightFullDayEvents: false,
+    showHijri: true,
+    showPasaran: true,
   },
   visibleCategories: {
     personal: true,
@@ -166,13 +186,28 @@ function loadPrefs(): SavedPrefs {
       wp && typeof wp.name === 'string' && Number.isFinite(wp.latitude) && Number.isFinite(wp.longitude)
         ? wp
         : null;
+    const themeMode: ThemeMode =
+      parsed.themeMode === 'system' || parsed.themeMode === 'light' || parsed.themeMode === 'dark'
+        ? parsed.themeMode
+        : parsed.isDark === true
+          ? 'dark'
+          : 'light';
+    const weekStart: WeekStart = parsed.weekStart === 'sun' ? 'sun' : 'mon';
+    const mergedLayers = { ...DEFAULT_PREFS.layers, ...(parsed.layers ?? {}) };
     return {
       ...DEFAULT_PREFS,
       ...parsed,
+      themeMode,
+      weekStart,
+      showIslamicNotes: parsed.showIslamicNotes !== false,
       weatherPlace,
       hijriMethod: normalizeHijriMethod(parsed.hijriMethod),
       weatherEnabled: parsed.weatherEnabled === true,
-      layers: { ...DEFAULT_PREFS.layers, ...(parsed.layers ?? {}) },
+      layers: {
+        ...mergedLayers,
+        showHijri: mergedLayers.showHijri ?? mergedLayers.showHijriPasaran,
+        showPasaran: mergedLayers.showPasaran ?? mergedLayers.showHijriPasaran,
+      },
       visibleCategories: {
         ...DEFAULT_PREFS.visibleCategories,
         ...(parsed.visibleCategories ?? {}),
@@ -509,19 +544,80 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const activePalette = useMemo(
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    setSystemPrefersDark(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const effectiveIsDark =
+    prefs.themeMode === 'system' ? systemPrefersDark : prefs.themeMode === 'dark';
+
+  const basePalette = useMemo(
     () => getActivePalette(prefs.globalTheme, viewMonth),
     [prefs.globalTheme, viewMonth]
   );
 
-  const iconPalette = useMemo(
-    () => (prefs.selectedIconCode ? getPaletteByCode(prefs.selectedIconCode) : activePalette),
-    [prefs.selectedIconCode, activePalette]
+  // When a specific palette code (00..13) is explicitly chosen, global theme & icon unify on it
+  const activePalette = useMemo(
+    () => (prefs.selectedIconCode ? getPaletteByCode(prefs.selectedIconCode) : basePalette),
+    [prefs.selectedIconCode, basePalette]
   );
+
+  const iconPalette = activePalette;
+
+  const upcomingWidgetInfo = useMemo(() => {
+    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const holidays = [
+      ...getHolidaysForYear(today.getFullYear(), prefs.region),
+      ...getHolidaysForYear(today.getFullYear() + 1, prefs.region),
+    ].filter((h) => h.type === 'national' && h.date >= todayKey);
+    holidays.sort((a, b) => a.date.localeCompare(b.date));
+    const nextHoliday = holidays[0] ?? null;
+
+    const upcomingEvents = events
+      .filter((ev) => ev.date >= todayKey && ev.category !== 'reminder')
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const nextEvent = upcomingEvents[0] ?? null;
+
+    let nextHolidayDays = 0;
+    if (nextHoliday) {
+      const [y, m, d] = nextHoliday.date.split('-').map(Number);
+      const target = new Date(y, m - 1, d);
+      nextHolidayDays = Math.max(
+        0,
+        Math.round((target.getTime() - startOfToday.getTime()) / 86_400_000)
+      );
+    }
+
+    const todaySum = getDaySummary(
+      today,
+      prefs.hijriMethod,
+      prefs.hijriOffset,
+      prefs.maghribRollover
+    );
+    return {
+      nextHolidayTitle: nextHoliday?.name ?? '',
+      nextHolidayDate: nextHoliday?.date ?? '',
+      nextHolidayDays,
+      nextEventTitle: nextEvent?.title ?? '',
+      nextEventDate: nextEvent?.date ?? '',
+      hijriText: `${todaySum.hijri.day} ${todaySum.hijri.monthName} ${todaySum.hijri.year} H`,
+      wetonText: todaySum.javanese.weton,
+    };
+  }, [today, todayKey, prefs.region, prefs.hijriMethod, prefs.hijriOffset, prefs.maghribRollover, events]);
 
   useEffect(() => {
     const root = document.documentElement;
-    if (prefs.isDark) {
+    if (effectiveIsDark) {
       root.classList.add('dark');
       root.setAttribute('data-mode', 'dark');
     } else {
@@ -529,23 +625,30 @@ export default function App() {
       root.setAttribute('data-mode', 'light');
     }
     root.setAttribute('data-theme', activePalette.code);
-    const vars = buildCssVariables(activePalette, prefs.isDark);
+    const vars = buildCssVariables(activePalette, effectiveIsDark);
     for (const [k, v] of Object.entries(vars)) {
       root.style.setProperty(k, v);
     }
     syncDynamicFavicon(iconPalette);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta && vars['--t-surface']) meta.setAttribute('content', vars['--t-surface']);
-    root.style.colorScheme = prefs.isDark ? 'dark' : 'light';
-    // Plugin StatusBar tidak terpasang; gaya ikon status bar diatur lewat
-    // plugin native Tanggalan yang memang ikut APK. Terang = ikon gelap
-    // (terbaca), gelap = ikon terang.
-    const cap = (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor;
-    const nativePlugin = cap?.Plugins?.TanggalanUpdate as
-      | { setStatusBarStyle?: (o: { darkIcons: boolean }) => Promise<void> }
-      | undefined;
-    void nativePlugin?.setStatusBarStyle?.({ darkIcons: !prefs.isDark }).catch(() => undefined);
-  }, [activePalette, iconPalette, prefs.isDark]);
+    root.style.colorScheme = effectiveIsDark ? 'dark' : 'light';
+    nativeSetStatusBarStyle(!effectiveIsDark);
+  }, [activePalette, iconPalette, effectiveIsDark]);
+
+  // Sync live data to native home/lock screen RemoteViews widgets (TGL-001)
+  useEffect(() => {
+    nativeSyncWidgetData({
+      themePrimary: activePalette.primary,
+      nextHolidayTitle: upcomingWidgetInfo.nextHolidayTitle,
+      nextHolidayDate: upcomingWidgetInfo.nextHolidayDate,
+      nextEventTitle: upcomingWidgetInfo.nextEventTitle,
+      nextEventDate: upcomingWidgetInfo.nextEventDate,
+      hijriText: upcomingWidgetInfo.hijriText,
+      wetonText: upcomingWidgetInfo.wetonText,
+      isDark: effectiveIsDark,
+    });
+  }, [activePalette.primary, effectiveIsDark, upcomingWidgetInfo]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -1046,7 +1149,11 @@ export default function App() {
       else if (k === 'h') navigate('holidays');
       else if (k === 'c') navigate('tools');
       else if (k === 's') navigate('settings');
-      else if (k === 'd') setPrefs((p) => ({ ...p, isDark: !p.isDark }));
+      else if (k === 'd')
+        setPrefs((p) => {
+          const nextDark = !(p.themeMode === 'system' ? systemPrefersDark : p.themeMode === 'dark');
+          return { ...p, isDark: nextDark, themeMode: nextDark ? 'dark' : 'light' };
+        });
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -1172,6 +1279,7 @@ export default function App() {
                 hijriMethod={prefs.hijriMethod}
                 hijriOffset={prefs.hijriOffset}
                 maghribRollover={prefs.maghribRollover}
+                weekStart={prefs.weekStart}
                 events={visibleEvents}
                 showHolidays={prefs.showHolidays}
                 layers={prefs.layers}
@@ -1243,15 +1351,17 @@ export default function App() {
               )}
 
               {/* "Catatan Penting Hari Islam" Card on S01 */}
-              <IslamicNotesCard
-                year={viewYear}
-                month={viewMonth}
-                lang={prefs.lang}
-                hijriMethod={prefs.hijriMethod}
-                hijriOffset={prefs.hijriOffset}
-                maghribRollover={prefs.maghribRollover}
-                onSelectDate={handleSelectDate}
-              />
+              {prefs.showIslamicNotes && (
+                <IslamicNotesCard
+                  year={viewYear}
+                  month={viewMonth}
+                  lang={prefs.lang}
+                  hijriMethod={prefs.hijriMethod}
+                  hijriOffset={prefs.hijriOffset}
+                  maghribRollover={prefs.maghribRollover}
+                  onSelectDate={handleSelectDate}
+                />
+              )}
 
               {prefs.weatherEnabled && prefs.weatherPlace && (
                 <WeatherCard
@@ -1413,16 +1523,23 @@ export default function App() {
             hijriOffset={prefs.hijriOffset}
             maghribRollover={prefs.maghribRollover}
             layers={prefs.layers}
+            showHolidays={prefs.showHolidays}
+            showIslamicNotes={prefs.showIslamicNotes}
+            weekStart={prefs.weekStart}
+            themeMode={prefs.themeMode}
             splitRatio={prefs.splitRatio}
-            isDark={prefs.isDark}
+            isDark={effectiveIsDark}
             hapticsEnabled={prefs.hapticsEnabled}
             dailySummaryEnabled={prefs.dailySummaryEnabled}
             events={events}
+            trashCount={trashEvents.length}
             updateStatus={updateStatus}
             notifStatus={notifStatus}
             notifSound={prefs.notifSound}
             notifVibrate={prefs.notifVibrate}
             defaultReminderMinutes={prefs.defaultReminderMinutes}
+            nextHolidayTitle={upcomingWidgetInfo.nextHolidayTitle}
+            nextHolidayDays={upcomingWidgetInfo.nextHolidayDays}
             onBack={() => handleBack()}
             onToggleNotifSound={() => setPrefs((p) => ({ ...p, notifSound: !p.notifSound }))}
             onToggleNotifVibrate={() => setPrefs((p) => ({ ...p, notifVibrate: !p.notifVibrate }))}
@@ -1460,25 +1577,52 @@ export default function App() {
               setPrefs((p) => ({ ...p, region }));
               showToast(`Wilayah libur: ${region}`);
             }}
-            onSelectTheme={(id) => {
-              setPrefs((p) => ({ ...p, globalTheme: id, selectedIconCode: null }));
-              showToast(`Tema ${id.replace('_', ' ')} aktif`);
+            onSelectPalette={(code) => {
+              const pInfo = getPaletteByCode(code);
+              setPrefs((p) => ({ ...p, selectedIconCode: pInfo.code }));
+              nativeSetLauncherIconPalette(pInfo.code);
+              showToast(`Tema & ikon ${pInfo.name} aktif`);
             }}
-            onSelectIconCode={(code) => {
-              setPrefs((p) => ({ ...p, selectedIconCode: code }));
-              showToast(code ? `Ikon palet ${code} aktif` : 'Ikon mengikuti tema otomatis');
+            onToggleNusantaraAuto={() => {
+              setPrefs((p) => {
+                const currentlyAuto = p.globalTheme === 'nusantara' && p.selectedIconCode === null;
+                if (currentlyAuto) {
+                  const currentCode = getActivePalette('nusantara', viewMonth).code;
+                  nativeSetLauncherIconPalette(currentCode);
+                  showToast('Ikon terkunci mengikuti palet bulan ini');
+                  return { ...p, selectedIconCode: currentCode };
+                }
+                nativeSetLauncherIconDaily();
+                showToast('Mode Nusantara & ikon harian otomatis aktif');
+                return { ...p, globalTheme: 'nusantara', selectedIconCode: null };
+              });
             }}
-            onChangeWidgetOpacity={(widgetOpacity) =>
-              setPrefs((p) => ({ ...p, widgetOpacity }))
-            }
+            onChangeWidgetOpacity={(widgetOpacity) => {
+              const clamped = Math.max(20, Math.min(100, widgetOpacity));
+              setPrefs((p) => ({ ...p, widgetOpacity: clamped }));
+              nativeSetWidgetOpacity(clamped);
+            }}
             onChangeHijriMethod={(hijriMethod) => setPrefs((p) => ({ ...p, hijriMethod }))}
             onChangeHijriOffset={(hijriOffset) => setPrefs((p) => ({ ...p, hijriOffset }))}
             onToggleMaghrib={() =>
               setPrefs((p) => ({ ...p, maghribRollover: !p.maghribRollover }))
             }
             onChangeLayers={(layers) => setPrefs((p) => ({ ...p, layers }))}
+            onToggleHolidays={() =>
+              setPrefs((p) => ({ ...p, showHolidays: !p.showHolidays }))
+            }
+            onToggleIslamicNotes={() =>
+              setPrefs((p) => ({ ...p, showIslamicNotes: !p.showIslamicNotes }))
+            }
+            onChangeWeekStart={(weekStart) => setPrefs((p) => ({ ...p, weekStart }))}
+            onChangeThemeMode={(themeMode) =>
+              setPrefs((p) => ({
+                ...p,
+                themeMode,
+                isDark: themeMode === 'system' ? systemPrefersDark : themeMode === 'dark',
+              }))
+            }
             onChangeSplitRatio={(splitRatio) => setPrefs((p) => ({ ...p, splitRatio }))}
-            onToggleDark={() => setPrefs((p) => ({ ...p, isDark: !p.isDark }))}
             onToggleHaptics={() => setPrefs((p) => ({ ...p, hapticsEnabled: !p.hapticsEnabled }))}
             onToggleDailySummary={() => {
               setPrefs((p) => {
@@ -1494,6 +1638,14 @@ export default function App() {
             onImportEvents={(incoming) =>
               setAllEvents((prev) => mergeImportedEvents(prev, incoming))
             }
+            onOpenTrash={() => navigate('trash')}
+            onCheckUpdate={() => {
+              if (!Capacitor.isNativePlatform()) {
+                showToast(`Versi web v${APP_VERSION_NAME} aktif`);
+                return;
+              }
+              void runAutoUpdate(setUpdateStatus);
+            }}
             onToast={showToast}
             weatherEnabled={prefs.weatherEnabled}
             weatherPlace={prefs.weatherPlace}
@@ -1524,24 +1676,25 @@ export default function App() {
         </button>
       )}
 
+      {(CARD_TABS.includes(activeTab) || activeTab === 'settings') && (
+        <div className="t-footer-fade" aria-hidden="true" />
+      )}
+
       {CARD_TABS.includes(activeTab) && (
-        <>
-          <div className="t-footer-fade" aria-hidden="true" />
-          <BottomQuickBar
-            dateLabel={`${selectedDate.getDate()} ${MONTH_NAMES[prefs.lang][selectedDate.getMonth()].slice(0, 3)}`}
-            hapticsEnabled={prefs.hapticsEnabled}
-            editorOpen={editorOpen}
-            onQuickAdd={handleQuickAdd}
-            onToggleEditor={() => {
-              if (editorOpen) {
-                setEditorOpen(false);
-                setEditingEvent(null);
-              } else {
-                handleOpenCreate(activeTab === 'reminders' ? 'reminder' : undefined);
-              }
-            }}
-          />
-        </>
+        <BottomQuickBar
+          dateLabel={`${selectedDate.getDate()} ${MONTH_NAMES[prefs.lang][selectedDate.getMonth()].slice(0, 3)}`}
+          hapticsEnabled={prefs.hapticsEnabled}
+          editorOpen={editorOpen}
+          onQuickAdd={handleQuickAdd}
+          onToggleEditor={() => {
+            if (editorOpen) {
+              setEditorOpen(false);
+              setEditingEvent(null);
+            } else {
+              handleOpenCreate(activeTab === 'reminders' ? 'reminder' : undefined);
+            }
+          }}
+        />
       )}
 
       {whatsNew && (

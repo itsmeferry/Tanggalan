@@ -9,6 +9,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.1.6-beta',
+    items: [
+      'Widget Beranda & Layar Kunci kini aktif di APK: Kalender harian dan Hitung Mundur H-X.',
+      'Slider transparansi latar widget tersinkron langsung ke layar utama.',
+      'Ikon launcher otomatis sinkron dengan 14 warna tema atau tanggal harian.',
+      'Setelan ditata ulang menjadi 5 kartu bersih dengan pratinjau langsung.',
+    ],
+  },
+  {
     version: '0.1.5-beta',
     items: [
       'Sinkronkan sekarang berfungsi: acara kalender perangkat (termasuk Google di HP) masuk dua arah tanpa duplikat.',

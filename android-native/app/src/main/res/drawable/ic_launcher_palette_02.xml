@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <!-- Palette 02 adaptive foreground inside 64% safe zone around (512, 512) -->
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.64"
+        android:scaleY="0.64">
+        <path
+            android:fillColor="#FFE4E6"
+            android:pathData="M296,212 L728,212 A56,56 0 0,1 784,268 L784,268 A56,56 0 0,1 728,324 L296,324 A56,56 0 0,1 240,268 L240,268 A56,56 0 0,1 296,212 Z" />
+        <path
+            android:pathData="M342,478 L420,424 L420,648"
+            android:strokeColor="#9F1239"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="64" />
+        <path
+            android:pathData="M520,424 L682,424 L574,648"
+            android:strokeColor="#9F1239"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="64" />
+        <path
+            android:fillColor="#9F1239"
+            android:pathData="M386,742 L430,742 A32,32 0 0,1 462,774 L462,774 A32,32 0 0,1 430,806 L386,806 A32,32 0 0,1 354,774 L354,774 A32,32 0 0,1 386,742 Z" />
+        <path
+            android:fillColor="#CA8A04"
+            android:pathData="M502,774 A32,32 0 1,0 566,774 A32,32 0 1,0 502,774 Z" />
+        <path
+            android:fillColor="#BE123C"
+            android:pathData="M606,774 A32,32 0 1,0 670,774 A32,32 0 1,0 606,774 Z" />
+    </group>
+</vector>

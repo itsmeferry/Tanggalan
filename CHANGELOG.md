@@ -2,6 +2,17 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.6-beta] - 2027-01-02
+
+- **`versionName`:** `0.1.6-beta` | **`versionCode`:** `18` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Widget Home & Lock Screen Native Java (`TGL-001`)**: Menambahkan `MonthlyCalendarWidgetReceiver` (tanggal Masehi, Weton/Pasaran, Hijriah, agenda/libur terdekat) dan `CountdownWidgetReceiver` (hitung mundur `H-X` libur nasional SKB 3 Menteri atau agenda terdekat) dengan `WidgetPrefs`, layout `24dp` borderless Light/Dark, string resource AAPT2-safe, bridge WebView (`setWidgetOpacity`, `syncWidgetData`), serta auto-refresh harian dari `DateIconReceiver` dan `DateIconMidnightWorker`.
+
+### Changed
+- **Penyatuan Sistem Ikon Dinamis (`TGL-002`)**: Menyatukan `.DayIcon01..31` dan `.LauncherIcon00..13` (tepat `45` `<activity-alias>` di workflow APK, hanya `.DayIcon01` aktif saat install awal) dalam `DynamicDateIconManager` (`tanggalan_icon_prefs`: `icon_mode`, `icon_palette`). Memilih salah satu dari 14 warna Tema Global otomatis menyinkronkan ikon launcher dan tetap terjaga saat ganti tanggal/boot/update.
+- **Redesign Menu Setelan 5 Kartu Bersih (`TGL-042`)**: Menghapus blok terpisah `Paket Ikon Dinamis (14 Warna)`, tombol shape, `Unduh SVG`, serta banner pintasan papan ketik. Menata ulang menjadi 5 kartu bersih (`Tema & Ikon Launcher` dengan pratinjau dinamis + badge `Sinkron otomatis` + grid 2 kolom 14 palet, `Tampilan`, `Widget Beranda` dengan slider `20%–100%` + pratinjau real-time, `Notifikasi & Hari Penting`, `Data & Aplikasi` menampilkan hanya `versionName`) lengkap dengan fade 3 tahap tanpa blur.
+
 ## [0.1.5-beta] - 2027-01-02
 
 - **`versionName`:** `0.1.5-beta` | **`versionCode`:** `17` (see [`VERSIONING.md`](./VERSIONING.md))

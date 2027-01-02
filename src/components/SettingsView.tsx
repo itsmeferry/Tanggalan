@@ -1,14 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ChevronLeft, Download, Upload } from 'lucide-react';
-import { HOLIDAY_REGIONS, formatDateKey as toDateKey, type HolidayRegion } from '../data/holidays';
-import { LANGUAGE_OPTIONS, UI_TEXT, WEEKDAY_SHORT, type LangCode } from '../data/i18n';
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Trash2, Upload } from 'lucide-react';
+import { HOLIDAY_REGIONS, type HolidayRegion } from '../data/holidays';
+import { LANGUAGE_OPTIONS, MONTH_NAMES, UI_TEXT, type LangCode } from '../data/i18n';
 import type { GlobalThemeId, PaletteDefinition } from '../data/palettes';
-import { HIJRI_METHODS, type HijriMethod } from '../lib/calendarMath';
+import { getDaySummary, HIJRI_METHODS, type HijriMethod } from '../lib/calendarMath';
 import { APP_VERSION_NAME } from '../lib/appVersion';
 import {
-  calendarMeta,
   exportEventsToIcs,
-  getEventsForDate,
   parseIcsEvents,
   type CalendarEvent,
 } from '../lib/events';
@@ -33,6 +31,8 @@ import {
 import type { StorageStatus } from '../lib/sqliteStore';
 
 export type SplitRatio = '70-30' | '50-50' | '90-10';
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type WeekStart = 'mon' | 'sun';
 
 interface SettingsViewProps {
   lang: LangCode;
@@ -45,28 +45,38 @@ interface SettingsViewProps {
   hijriOffset: number;
   maghribRollover: boolean;
   layers: DisplayLayers;
+  showHolidays: boolean;
+  showIslamicNotes: boolean;
+  weekStart: WeekStart;
+  themeMode: ThemeMode;
   splitRatio: SplitRatio;
   isDark: boolean;
   hapticsEnabled: boolean;
   dailySummaryEnabled: boolean;
   events: CalendarEvent[];
+  trashCount: number;
   updateStatus: UpdateStatus | null;
   notifStatus: NotifStatus | null;
   notifSound: boolean;
   notifVibrate: boolean;
   defaultReminderMinutes: number | null;
+  nextHolidayTitle: string;
+  nextHolidayDays: number;
   onBack: () => void;
   onChangeLang: (lang: LangCode) => void;
   onChangeRegion: (region: HolidayRegion) => void;
-  onSelectTheme: (id: GlobalThemeId) => void;
-  onSelectIconCode: (code: string | null) => void;
+  onSelectPalette: (code: string) => void;
+  onToggleNusantaraAuto: () => void;
   onChangeWidgetOpacity: (opacity: number) => void;
   onChangeHijriMethod: (m: HijriMethod) => void;
   onChangeHijriOffset: (offset: number) => void;
   onToggleMaghrib: () => void;
   onChangeLayers: (layers: DisplayLayers) => void;
+  onToggleHolidays: () => void;
+  onToggleIslamicNotes: () => void;
+  onChangeWeekStart: (start: WeekStart) => void;
+  onChangeThemeMode: (mode: ThemeMode) => void;
   onChangeSplitRatio: (r: SplitRatio) => void;
-  onToggleDark: () => void;
   onToggleHaptics: () => void;
   onToggleDailySummary: () => void;
   onToggleNotifSound: () => void;
@@ -75,6 +85,8 @@ interface SettingsViewProps {
   onRequestNotifPermission: () => void;
   onOpenExactAlarmSettings: () => void;
   onImportEvents: (newEvents: CalendarEvent[]) => void;
+  onOpenTrash: () => void;
+  onCheckUpdate: () => void;
   onToast: (msg: string) => void;
   weatherEnabled: boolean;
   weatherPlace: WeatherPlace | null;
@@ -83,7 +95,6 @@ interface SettingsViewProps {
   storageStatus: StorageStatus | null;
 }
 
-/** Baris setelan lega: judul + subjudul, kontrol di kanan. Tanpa garis/border. */
 const Row: React.FC<{
   title: string;
   subtitle?: string;
@@ -129,6 +140,35 @@ const Section: React.FC<{ label: string; children: React.ReactNode }> = ({ label
   </section>
 );
 
+const SegmentedPill = <T extends string>({
+  value,
+  options,
+  ariaLabel,
+  onChange,
+}: {
+  value: T;
+  options: { id: T; label: string }[];
+  ariaLabel: string;
+  onChange: (next: T) => void;
+}) => (
+  <div className="t-seg" role="group" aria-label={ariaLabel}>
+    {options.map((opt) => {
+      const active = value === opt.id;
+      return (
+        <button
+          key={opt.id}
+          type="button"
+          className={`t-seg-btn${active ? ' is-active' : ''}`}
+          aria-pressed={active}
+          onClick={() => onChange(opt.id)}
+        >
+          {opt.label}
+        </button>
+      );
+    })}
+  </div>
+);
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   lang,
   region,
@@ -140,28 +180,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   hijriOffset,
   maghribRollover,
   layers,
+  showHolidays,
+  showIslamicNotes,
+  weekStart,
+  themeMode,
   splitRatio,
   isDark,
   hapticsEnabled,
   dailySummaryEnabled,
   events,
+  trashCount,
   updateStatus,
   notifStatus,
   notifSound,
   notifVibrate,
   defaultReminderMinutes,
+  nextHolidayTitle,
+  nextHolidayDays,
   onBack,
   onChangeLang,
   onChangeRegion,
-  onSelectTheme,
-  onSelectIconCode,
+  onSelectPalette,
+  onToggleNusantaraAuto,
   onChangeWidgetOpacity,
   onChangeHijriMethod,
   onChangeHijriOffset,
   onToggleMaghrib,
   onChangeLayers,
+  onToggleHolidays,
+  onToggleIslamicNotes,
+  onChangeWeekStart,
+  onChangeThemeMode,
   onChangeSplitRatio,
-  onToggleDark,
   onToggleHaptics,
   onToggleDailySummary,
   onToggleNotifSound,
@@ -170,6 +220,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRequestNotifPermission,
   onOpenExactAlarmSettings,
   onImportEvents,
+  onOpenTrash,
+  onCheckUpdate,
   onToast,
   weatherEnabled,
   weatherPlace,
@@ -179,13 +231,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const t = UI_TEXT[lang];
   const fileRef = useRef<HTMLInputElement>(null);
-  const themesRef = useRef<HTMLDivElement>(null);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [showReminderPicker, setShowReminderPicker] = useState(false);
+  const [showMoreDisplay, setShowMoreDisplay] = useState(false);
+  const [showMoreNotif, setShowMoreNotif] = useState(false);
+  const [showMoreApp, setShowMoreApp] = useState(false);
   const [weatherQuery, setWeatherQuery] = useState('');
   const [weatherResults, setWeatherResults] = useState<WeatherPlace[]>([]);
   const [weatherSearching, setWeatherSearching] = useState(false);
   const [weatherSearchError, setWeatherSearchError] = useState('');
+
+  const today = useMemo(() => new Date(), []);
+  const todaySummary = useMemo(
+    () => getDaySummary(today, hijriMethod, hijriOffset, maghribRollover),
+    [today, hijriMethod, hijriOffset, maghribRollover]
+  );
+
+  const showHijri = layers.showHijri ?? layers.showHijriPasaran;
+  const showPasaran = layers.showPasaran ?? layers.showHijriPasaran;
 
   const handleWeatherSearch = async () => {
     const q = weatherQuery.trim();
@@ -221,18 +285,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     e.target.value = '';
   };
 
-  // Pratinjau mini: minggu berjalan dengan acara asli pengguna.
-  const previewDays = useMemo(() => {
-    const now = new Date();
-    const mondayOffset = (now.getDay() + 6) % 7;
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset);
-    return Array.from({ length: 7 }, (_, i) => {
-      const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
-      const key = toDateKey(dt);
-      return { dt, key, events: getEventsForDate(events, key), isToday: key === toDateKey(now) };
-    });
-  }, [events]);
-
   const notifGranted = notifStatus?.permission === 'granted';
   const notifSubtitle = !notifStatus?.native
     ? 'Di web pengingat tidak bunyi; di aplikasi Android pengingat bunyi dari sistem.'
@@ -248,414 +300,611 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const updateSubtitle =
     updateStatus === null
-      ? 'Aktif di aplikasi Android, dicek setiap aplikasi dibuka, unduh sendiri tanpa tombol.'
+      ? `Versi v${APP_VERSION_NAME} · Ketuk untuk cek pembaruan`
       : updateStatus.phase === 'up-to-date'
-        ? `Sudah versi terbaru (v${updateStatus.currentVersion}).`
-        : (updateStatus.message ??
-          `Versi terbaru v${updateStatus.latestVersion ?? updateStatus.currentVersion}.`);
+        ? `Sudah versi terbaru (v${APP_VERSION_NAME})`
+        : updateStatus.phase === 'checking'
+          ? 'Memeriksa pembaruan…'
+          : (updateStatus.message ?? `Versi v${APP_VERSION_NAME}`);
+
+  const clampedOpacity = Math.max(20, Math.min(100, widgetOpacity));
+  const previewBgRgb = isDark ? '24, 29, 39' : '255, 255, 255';
+  const previewInk = isDark ? '#F1F5F9' : '#111827';
+  const previewMuted = isDark ? '#AAB5C8' : '#5C6676';
 
   return (
     <div className="t-set">
       <div className="t-set-header">
         <button type="button" className="t-set-back" aria-label="Kembali" onClick={onBack}>
-          <ChevronLeft size={26} aria-hidden="true" />
+          <ChevronLeft size={24} aria-hidden="true" />
         </button>
-        <h1 className="t-set-title">Pengaturan kalender</h1>
+        <h1 className="t-set-title">Setelan</h1>
       </div>
 
-      {/* Kartu pratinjau kalender mini + ubah gaya */}
-      <div className="t-set-preview">
-        <div className="t-set-preview-week" aria-hidden="true">
-          {previewDays.map(({ dt, key, events: dayEvents, isToday }, idx) => (
-            <div key={key} className="t-set-preview-day">
-              <span className={`t-set-preview-dow${idx === 6 ? ' is-sunday' : ''}`}>
-                {WEEKDAY_SHORT[lang][dt.getDay()].slice(0, 3).toUpperCase()}
-              </span>
-              <span className={`t-set-preview-num${isToday ? ' is-today' : ''}${idx === 6 ? ' is-sunday' : ''}`}>
-                {dt.getDate()}
-              </span>
-              <span className="t-set-preview-bars">
-                {dayEvents.slice(0, 2).map((ev) => (
-                  <span
-                    key={ev.id}
-                    className="t-set-preview-bar"
-                    style={{
-                      backgroundColor: calendarMeta(ev.category).solid,
-                      color: calendarMeta(ev.category).onSolid,
-                    }}
-                  >
-                    {ev.title}
-                  </span>
-                ))}
-              </span>
-            </div>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="t-set-style-btn"
-          onClick={() => themesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-        >
-          Ubah gaya kalender
-        </button>
-      </div>
+      {/* 1. TEMA & IKON LAUNCHER (Hero Card) */}
+      <ThemesAndIconsView
+        globalTheme={globalTheme}
+        activePalette={activePalette}
+        selectedIconCode={selectedIconCode}
+        hapticsEnabled={hapticsEnabled}
+        onSelectPalette={onSelectPalette}
+        onToggleNusantaraAuto={onToggleNusantaraAuto}
+      />
 
-      <Section label="Informasi opsional">
-        <Row title={t.language} subtitle={LANGUAGE_OPTIONS.find((o) => o.code === lang)?.label} subtitleAccent>
-          <div className="t-set-chips">
-            {LANGUAGE_OPTIONS.map((opt) => (
-              <button
-                key={opt.code}
-                type="button"
-                className={`t-option-pill${lang === opt.code ? ' is-active' : ''}`}
-                aria-pressed={lang === opt.code}
-                onClick={() => {
-                  triggerHaptic('tick', hapticsEnabled);
-                  onChangeLang(opt.code);
-                }}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+      {/* 2. TAMPILAN */}
+      <Section label="Tampilan">
+        <Row title="Mode Layar">
+          <SegmentedPill<ThemeMode>
+            ariaLabel="Mode Layar"
+            value={themeMode}
+            options={[
+              { id: 'system', label: 'Sistem' },
+              { id: 'light', label: 'Terang' },
+              { id: 'dark', label: 'Gelap' },
+            ]}
+            onChange={(next) => {
+              triggerHaptic('tick', hapticsEnabled);
+              onChangeThemeMode(next);
+            }}
+          />
         </Row>
-        <Row title={t.region} subtitle={HOLIDAY_REGIONS.find((r) => r.id === region)?.label} subtitleAccent>
-          <div className="t-set-chips">
-            {HOLIDAY_REGIONS.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                className={`t-option-pill${region === r.id ? ' is-active' : ''}`}
-                aria-pressed={region === r.id}
-                onClick={() => {
-                  triggerHaptic('tick', hapticsEnabled);
-                  onChangeRegion(r.id);
-                }}
-              >
-                {r.id} · {r.label}
-              </button>
-            ))}
-          </div>
+        <Row title="Awal Pekan">
+          <SegmentedPill<WeekStart>
+            ariaLabel="Awal Pekan"
+            value={weekStart}
+            options={[
+              { id: 'mon', label: 'Senin' },
+              { id: 'sun', label: 'Minggu' },
+            ]}
+            onChange={(next) => {
+              triggerHaptic('tick', hapticsEnabled);
+              onChangeWeekStart(next);
+            }}
+          />
         </Row>
         <Row
-          title={t.hijriMethod}
-          subtitle={HIJRI_METHODS.find((m) => m.id === hijriMethod)?.label}
-          subtitleAccent
-        >
-          <div className="t-set-chips">
-            {HIJRI_METHODS.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className={`t-option-pill${hijriMethod === m.id ? ' is-active' : ''}`}
-                aria-pressed={hijriMethod === m.id}
-                onClick={() => {
-                  triggerHaptic('tick', hapticsEnabled);
-                  onChangeHijriMethod(m.id);
-                }}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-          <p className="t-set-note">{HIJRI_METHODS.find((m) => m.id === hijriMethod)?.desc}</p>
-        </Row>
-        <Row title={t.hijriOffset} subtitle={hijriOffset === 0 ? 'Tanpa koreksi' : `${hijriOffset > 0 ? '+' : ''}${hijriOffset} hari`} subtitleAccent>
-          <div className="t-set-chips">
-            {[-2, -1, 0, 1, 2].map((off) => (
-              <button
-                key={off}
-                type="button"
-                className={`t-option-pill tabular-nums${hijriOffset === off ? ' is-active' : ''}`}
-                aria-pressed={hijriOffset === off}
-                onClick={() => onChangeHijriOffset(off)}
-              >
-                {off > 0 ? `+${off}` : off}
-              </button>
-            ))}
-          </div>
-        </Row>
-        <Row
-          title={t.maghribRollover}
-          subtitle="Tanggal Hijriah berganti setelah Maghrib"
-          right={<Toggle on={maghribRollover} label={t.maghribRollover} onToggle={onToggleMaghrib} />}
-        />
-        <Row
-          title="Label Hijriah–Pasaran"
-          subtitle="Contoh: 23 Rajab · Jumat Pon di sel tanggal"
+          title="Kalender Hijriah"
+          subtitle="Tampil di tanggal & agenda"
           right={
             <Toggle
-              on={layers.showHijriPasaran}
-              label="Label Hijriah–Pasaran"
-              onToggle={() => onChangeLayers({ ...layers, showHijriPasaran: !layers.showHijriPasaran })}
-            />
-          }
-        />
-        <Row
-          title="Penanda puasa sunnah"
-          subtitle="Puasa sunnah & Ayyamul Bidh"
-          right={
-            <Toggle
-              on={layers.showFastingDots}
-              label="Penanda puasa sunnah"
-              onToggle={() => onChangeLayers({ ...layers, showFastingDots: !layers.showFastingDots })}
-            />
-          }
-        />
-        <Row
-          title="Penanda libur & cuti"
-          subtitle="Libur nasional dan cuti bersama"
-          right={
-            <Toggle
-              on={layers.showHolidayLabels}
-              label="Penanda libur dan cuti"
-              onToggle={() => onChangeLayers({ ...layers, showHolidayLabels: !layers.showHolidayLabels })}
-            />
-          }
-        />
-        <Row
-          title={t.highlightFullDay}
-          subtitle="Sel tanggal acara seharian diwarnai penuh"
-          right={
-            <Toggle
-              on={layers.highlightFullDayEvents}
-              label={t.highlightFullDay}
+              on={showHijri}
+              label="Kalender Hijriah"
               onToggle={() => {
                 triggerHaptic('tick', hapticsEnabled);
-                onChangeLayers({ ...layers, highlightFullDayEvents: !layers.highlightFullDayEvents });
+                const next = !showHijri;
+                onChangeLayers({
+                  ...layers,
+                  showHijri: next,
+                  showPasaran,
+                  showHijriPasaran: next || showPasaran,
+                });
               }}
             />
           }
         />
-      </Section>
-
-      <Section label="Cuaca (opsional)">
         <Row
-          title="Tampilkan cuaca"
-          subtitle={
-            weatherEnabled
-              ? weatherPlace
-                ? placeLabel(weatherPlace)
-                : 'Pilih kota di bawah agar kartu cuaca tampil'
-              : 'Mati — tidak ada permintaan jaringan untuk cuaca'
+          title="Pasaran & Weton Jawa"
+          subtitle="Legi, Pahing, Pon, Wage, Kliwon"
+          right={
+            <Toggle
+              on={showPasaran}
+              label="Pasaran & Weton Jawa"
+              onToggle={() => {
+                triggerHaptic('tick', hapticsEnabled);
+                const next = !showPasaran;
+                onChangeLayers({
+                  ...layers,
+                  showHijri,
+                  showPasaran: next,
+                  showHijriPasaran: showHijri || next,
+                });
+              }}
+            />
           }
-          subtitleAccent={weatherEnabled && !!weatherPlace}
-          right={<Toggle on={weatherEnabled} label="Tampilkan cuaca" onToggle={onToggleWeather} />}
+        />
+
+        <button
+          type="button"
+          className="t-set-expand-btn"
+          aria-expanded={showMoreDisplay}
+          onClick={() => setShowMoreDisplay((v) => !v)}
         >
-          {weatherEnabled && (
-            <>
-              <div className="t-weather-search">
-                <input
-                  type="search"
-                  className="t-weather-input"
-                  placeholder="Nama kota, mis. Malang"
-                  aria-label="Cari kota untuk cuaca"
-                  value={weatherQuery}
-                  onChange={(e) => setWeatherQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleWeatherSearch();
+          <span>Opsi tampilan lanjutan</span>
+          <ChevronDown
+            size={16}
+            className={`t-set-expand-icon${showMoreDisplay ? ' is-open' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {showMoreDisplay && (
+          <div className="t-set-advanced">
+            <Row title={t.language} subtitle={LANGUAGE_OPTIONS.find((o) => o.code === lang)?.label} subtitleAccent>
+              <div className="t-set-chips">
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    className={`t-option-pill${lang === opt.code ? ' is-active' : ''}`}
+                    aria-pressed={lang === opt.code}
+                    onClick={() => {
+                      triggerHaptic('tick', hapticsEnabled);
+                      onChangeLang(opt.code);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </Row>
+            <Row title={t.region} subtitle={HOLIDAY_REGIONS.find((r) => r.id === region)?.label} subtitleAccent>
+              <div className="t-set-chips">
+                {HOLIDAY_REGIONS.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className={`t-option-pill${region === r.id ? ' is-active' : ''}`}
+                    aria-pressed={region === r.id}
+                    onClick={() => {
+                      triggerHaptic('tick', hapticsEnabled);
+                      onChangeRegion(r.id);
+                    }}
+                  >
+                    {r.id} · {r.label}
+                  </button>
+                ))}
+              </div>
+            </Row>
+            <Row
+              title={t.hijriMethod}
+              subtitle={HIJRI_METHODS.find((m) => m.id === hijriMethod)?.label}
+              subtitleAccent
+            >
+              <div className="t-set-chips">
+                {HIJRI_METHODS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`t-option-pill${hijriMethod === m.id ? ' is-active' : ''}`}
+                    aria-pressed={hijriMethod === m.id}
+                    onClick={() => {
+                      triggerHaptic('tick', hapticsEnabled);
+                      onChangeHijriMethod(m.id);
+                    }}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <p className="t-set-note">{HIJRI_METHODS.find((m) => m.id === hijriMethod)?.desc}</p>
+            </Row>
+            <Row
+              title={t.hijriOffset}
+              subtitle={hijriOffset === 0 ? 'Tanpa koreksi' : `${hijriOffset > 0 ? '+' : ''}${hijriOffset} hari`}
+              subtitleAccent
+            >
+              <div className="t-set-chips">
+                {[-2, -1, 0, 1, 2].map((off) => (
+                  <button
+                    key={off}
+                    type="button"
+                    className={`t-option-pill tabular-nums${hijriOffset === off ? ' is-active' : ''}`}
+                    aria-pressed={hijriOffset === off}
+                    onClick={() => onChangeHijriOffset(off)}
+                  >
+                    {off > 0 ? `+${off}` : off}
+                  </button>
+                ))}
+              </div>
+            </Row>
+            <Row
+              title={t.maghribRollover}
+              subtitle="Tanggal Hijriah berganti setelah Maghrib"
+              right={<Toggle on={maghribRollover} label={t.maghribRollover} onToggle={onToggleMaghrib} />}
+            />
+            <Row
+              title="Penanda puasa sunnah"
+              subtitle="Puasa sunnah & Ayyamul Bidh"
+              right={
+                <Toggle
+                  on={layers.showFastingDots}
+                  label="Penanda puasa sunnah"
+                  onToggle={() => onChangeLayers({ ...layers, showFastingDots: !layers.showFastingDots })}
+                />
+              }
+            />
+            <Row
+              title={t.highlightFullDay}
+              subtitle="Sel tanggal acara seharian diwarnai penuh"
+              right={
+                <Toggle
+                  on={layers.highlightFullDayEvents}
+                  label={t.highlightFullDay}
+                  onToggle={() => {
+                    triggerHaptic('tick', hapticsEnabled);
+                    onChangeLayers({ ...layers, highlightFullDayEvents: !layers.highlightFullDayEvents });
                   }}
                 />
-                <button
-                  type="button"
-                  className="t-set-action"
-                  disabled={weatherSearching || weatherQuery.trim().length < 2}
-                  onClick={() => void handleWeatherSearch()}
-                >
-                  {weatherSearching ? 'Mencari…' : 'Cari kota'}
-                </button>
-              </div>
-              {weatherSearchError && <p className="t-set-note" role="status">{weatherSearchError}</p>}
-              {weatherResults.length > 0 && (
-                <div className="t-set-chips">
-                  {weatherResults.map((place) => (
-                    <button
-                      key={`${place.latitude},${place.longitude},${place.name}`}
-                      type="button"
-                      className={`t-option-pill${weatherPlace && placeLabel(weatherPlace) === placeLabel(place) ? ' is-active' : ''}`}
-                      aria-pressed={!!weatherPlace && placeLabel(weatherPlace) === placeLabel(place)}
-                      onClick={() => {
-                        onSelectWeatherPlace(place);
-                        setWeatherResults([]);
-                        onToast(`Cuaca: ${placeLabel(place)}`);
-                      }}
-                    >
-                      {placeLabel(place)}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {weatherPlace && (
-                <div className="t-set-chips">
+              }
+            />
+            <Row
+              title={t.haptics}
+              subtitle="Getaran halus saat mengetuk dan menggeser"
+              right={<Toggle on={hapticsEnabled} label={t.haptics} onToggle={onToggleHaptics} />}
+            />
+            <Row title={t.splitRatio} subtitle={splitRatio.replace('-', ':')} subtitleAccent>
+              <div className="t-set-chips">
+                {(['50-50', '70-30', '90-10'] as SplitRatio[]).map((ratio) => (
                   <button
+                    key={ratio}
                     type="button"
-                    className="t-option-pill"
-                    onClick={() => onSelectWeatherPlace(null)}
+                    className={`t-option-pill tabular-nums${splitRatio === ratio ? ' is-active' : ''}`}
+                    aria-pressed={splitRatio === ratio}
+                    onClick={() => onChangeSplitRatio(ratio)}
                   >
-                    Hapus kota
+                    {ratio.replace('-', ':')}
                   </button>
-                </div>
-              )}
-              <p className="t-set-note">
-                Cuaca hanya dimuat setelah kamu menyalakannya dan memilih kota sendiri — tanpa
-                izin lokasi/GPS dan tanpa akun. Prakiraan terakhir disimpan di perangkat agar
-                tetap terbaca saat offline. <a href={OPEN_METEO_URL} target="_blank" rel="noreferrer">{OPEN_METEO_ATTRIBUTION}</a>
-              </p>
-            </>
-          )}
-        </Row>
-      </Section>
-
-      <Section label="Pengingat">
-        <Row
-          title="Izin notifikasi"
-          subtitle={notifSubtitle}
-          subtitleAccent={notifGranted}
-          right={
-            notifStatus?.native && !notifGranted ? (
-              <button type="button" className="t-set-action" onClick={onRequestNotifPermission}>
-                Aktifkan
-              </button>
-            ) : undefined
-          }
-        />
-        <Row
-          title="Alarm tepat waktu"
-          subtitle={exactSubtitle}
-          subtitleAccent={notifStatus?.exactAlarm === true}
-          right={
-            notifStatus?.native && notifStatus.exactAlarm === false ? (
-              <button type="button" className="t-set-action" onClick={onOpenExactAlarmSettings}>
-                Buka pengaturan
-              </button>
-            ) : undefined
-          }
-        />
-        <Row
-          title="Bunyi pengingat"
-          subtitle={notifSound ? 'Berdering saat pengingat tiba' : 'Senyap, hanya tampil di layar'}
-          right={<Toggle on={notifSound} label="Bunyi pengingat" onToggle={onToggleNotifSound} />}
-        />
-        <Row
-          title="Getar pengingat"
-          subtitle={notifVibrate ? 'HP bergetar saat pengingat tiba' : 'Tanpa getar'}
-          right={<Toggle on={notifVibrate} label="Getar pengingat" onToggle={onToggleNotifVibrate} />}
-        />
-        <Row
-          title="Ringkasan pagi"
-          subtitle="Jam 06.00, berisi acara hari itu"
-          right={<Toggle on={dailySummaryEnabled} label="Ringkasan pagi jam 06.00" onToggle={onToggleDailySummary} />}
-        />
-        <Row
-          title="Pengingat bawaan acara baru"
-          subtitle={defaultReminderMinutes == null ? 'Tidak ada' : reminderLabel(defaultReminderMinutes)}
-          subtitleAccent
-        >
-          <div className="t-set-chips">
-            <button
-              type="button"
-              className={`t-option-pill${defaultReminderMinutes == null ? ' is-active' : ''}`}
-              aria-pressed={defaultReminderMinutes == null}
-              onClick={() => onChangeDefaultReminder(null)}
+                ))}
+              </div>
+            </Row>
+            <Row
+              title="Tampilkan cuaca"
+              subtitle={
+                weatherEnabled
+                  ? weatherPlace
+                    ? placeLabel(weatherPlace)
+                    : 'Pilih kota di bawah agar kartu cuaca tampil'
+                  : 'Mati — tanpa permintaan jaringan'
+              }
+              subtitleAccent={weatherEnabled && !!weatherPlace}
+              right={<Toggle on={weatherEnabled} label="Tampilkan cuaca" onToggle={onToggleWeather} />}
             >
-              Tidak ada
-            </button>
-            {REMINDER_OPTIONS.map((opt) => (
-              <button
-                key={opt.minutes}
-                type="button"
-                className={`t-option-pill${defaultReminderMinutes === opt.minutes ? ' is-active' : ''}`}
-                aria-pressed={defaultReminderMinutes === opt.minutes}
-                onClick={() => onChangeDefaultReminder(opt.minutes)}
-              >
-                {opt.label}
-              </button>
-            ))}
+              {weatherEnabled && (
+                <>
+                  <div className="t-weather-search">
+                    <input
+                      type="search"
+                      className="t-weather-input"
+                      placeholder="Nama kota, mis. Malang"
+                      aria-label="Cari kota untuk cuaca"
+                      value={weatherQuery}
+                      onChange={(e) => setWeatherQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleWeatherSearch();
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="t-set-action"
+                      disabled={weatherSearching || weatherQuery.trim().length < 2}
+                      onClick={() => void handleWeatherSearch()}
+                    >
+                      {weatherSearching ? 'Mencari…' : 'Cari kota'}
+                    </button>
+                  </div>
+                  {weatherSearchError && <p className="t-set-note" role="status">{weatherSearchError}</p>}
+                  {weatherResults.length > 0 && (
+                    <div className="t-set-chips">
+                      {weatherResults.map((place) => (
+                        <button
+                          key={`${place.latitude},${place.longitude},${place.name}`}
+                          type="button"
+                          className={`t-option-pill${weatherPlace && placeLabel(weatherPlace) === placeLabel(place) ? ' is-active' : ''}`}
+                          aria-pressed={!!weatherPlace && placeLabel(weatherPlace) === placeLabel(place)}
+                          onClick={() => {
+                            onSelectWeatherPlace(place);
+                            setWeatherResults([]);
+                            onToast(`Cuaca: ${placeLabel(place)}`);
+                          }}
+                        >
+                          {placeLabel(place)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {weatherPlace && (
+                    <div className="t-set-chips">
+                      <button
+                        type="button"
+                        className="t-option-pill"
+                        onClick={() => onSelectWeatherPlace(null)}
+                      >
+                        Hapus kota
+                      </button>
+                    </div>
+                  )}
+                  <p className="t-set-note">
+                    Tanpa izin GPS &amp; tanpa akun. Prakiraan disimpan lokal agar tetap terbaca offline.{' '}
+                    <a href={OPEN_METEO_URL} target="_blank" rel="noreferrer">{OPEN_METEO_ATTRIBUTION}</a>
+                  </p>
+                </>
+              )}
+            </Row>
           </div>
-          <p className="t-set-note">
-            Pengingat tetap bunyi saat aplikasi tertutup dan tanpa internet, dan terpasang ulang
-            setelah HP restart. Bila aplikasi dipaksa berhenti (force stop), izin dimatikan, atau
-            hemat baterai HP menahan aplikasi, pengingat bisa tidak bunyi sampai aplikasi dibuka lagi.
-          </p>
-        </Row>
+        )}
       </Section>
 
-      <Section label="Tampilan & rasa sentuh">
-        <Row
-          title={t.darkMode}
-          subtitle={isDark ? 'Gelap' : 'Terang'}
-          subtitleAccent
-          right={<Toggle on={isDark} label={t.darkMode} onToggle={onToggleDark} />}
-        />
-        <Row
-          title={t.haptics}
-          subtitle="Getaran halus saat mengetuk dan menggeser"
-          right={<Toggle on={hapticsEnabled} label={t.haptics} onToggle={onToggleHaptics} />}
-        />
-        <Row title={t.splitRatio} subtitle={splitRatio.replace('-', ':')} subtitleAccent>
-          <div className="t-set-chips">
-            {(['50-50', '70-30', '90-10'] as SplitRatio[]).map((ratio) => (
-              <button
-                key={ratio}
-                type="button"
-                className={`t-option-pill tabular-nums${splitRatio === ratio ? ' is-active' : ''}`}
-                aria-pressed={splitRatio === ratio}
-                onClick={() => onChangeSplitRatio(ratio)}
-              >
-                {ratio.replace('-', ':')}
-              </button>
-            ))}
+      {/* 3. WIDGET BERANDA */}
+      <Section label="Widget Beranda">
+        <div className="t-widget-card">
+          <div className="t-widget-slider-head">
+            <div className="t-set-row-text">
+              <span className="t-set-row-title">Transparansi Latar Widget</span>
+              <span className="t-set-row-sub">Sinkron ke widget layar utama &amp; kunci</span>
+            </div>
+            <span className="t-widget-pct tabular-nums">{clampedOpacity}%</span>
           </div>
-        </Row>
-      </Section>
 
-      <Section label="Data & cadangan">
-        <Row
-          title="Penyimpanan acara"
-          subtitle={
-            storageStatus === null
-              ? 'Memeriksa penyimpanan…'
-              : storageStatus.mode === 'sqlite'
-                ? `SQLite di perangkat · ${storageStatus.eventCount} acara · ${storageStatus.calendarCount} kalender${storageStatus.lastSavedAt ? ` · terakhir disimpan ${new Date(storageStatus.lastSavedAt).toLocaleString('id-ID')}` : ''}`
-                : storageStatus.mode === 'checking'
-                  ? 'Memeriksa penyimpanan…'
-                  : `Penyimpanan lokal perangkat · ${storageStatus.eventCount} acara · ${storageStatus.calendarCount} kalender`
-          }
-          subtitleAccent={storageStatus?.mode === 'sqlite'}
-        >
-          {storageStatus?.message ? (
-            <p className="t-set-note" role="status">{storageStatus.message}</p>
-          ) : storageStatus?.mode === 'sqlite' ? (
-            <p className="t-set-note">
-              Acara dan kalender tersimpan di SQLite; salinan cadangan lokal tetap ditulis agar
-              data bisa dipulihkan bila SQLite bermasalah.
-            </p>
-          ) : null}
-        </Row>
-        <Row title="Backup & sinkronisasi .ics" subtitle={`${events.length} acara tersimpan di perangkat ini`}>
-          <div className="t-set-chips">
-            <button
-              type="button"
-              className="t-option-pill"
-              onClick={() => {
-                exportEventsToIcs(events);
-                onToast(t.copiedToast);
+          <input
+            type="range"
+            className="t-widget-range"
+            min={20}
+            max={100}
+            step={1}
+            aria-label="Transparansi Latar Widget"
+            value={clampedOpacity}
+            onChange={(e) => onChangeWidgetOpacity(Number(e.target.value))}
+          />
+
+          <div
+            className="t-widget-stage"
+            style={{
+              background: isDark
+                ? `linear-gradient(135deg, ${activePalette.primary}88, #1E293B, #0F172A)`
+                : `linear-gradient(135deg, ${activePalette.primaryContainer}, ${activePalette.tertiary}55, ${activePalette.primary}45)`,
+            }}
+            aria-label="Pratinjau mini widget"
+          >
+            <div
+              className="t-widget-preview-box"
+              style={{
+                backgroundColor: `rgba(${previewBgRgb}, ${(clampedOpacity / 100).toFixed(2)})`,
+                color: previewInk,
               }}
             >
-              <Download size={15} aria-hidden="true" /> {t.exportIcs} ({events.length})
+              <span
+                className="t-widget-preview-badge tabular-nums"
+                style={{ backgroundColor: activePalette.primary, color: '#FFFFFF' }}
+              >
+                {today.getDate()}
+              </span>
+              <div className="t-widget-preview-copy">
+                <span className="t-widget-preview-month" style={{ color: 'var(--t-primary-ink)' }}>
+                  {MONTH_NAMES[lang][today.getMonth()]} {today.getFullYear()}
+                </span>
+                <span className="t-widget-preview-weton">{todaySummary.javanese.weton}</span>
+                <span className="t-widget-preview-hijri" style={{ color: previewMuted }}>
+                  {todaySummary.hijri.day} {todaySummary.hijri.monthName} {todaySummary.hijri.year} H
+                </span>
+              </div>
+              <span
+                className="t-widget-preview-cd tabular-nums"
+                style={{ backgroundColor: '#B91C1C', color: '#FFFFFF' }}
+                title={nextHolidayTitle}
+              >
+                {nextHolidayDays <= 0 ? 'HARI INI' : `H-${nextHolidayDays}`}
+              </span>
+            </div>
+          </div>
+        </div>
+      </Section>
+
+      {/* 4. NOTIFIKASI & HARI PENTING */}
+      <Section label="Notifikasi & Hari Penting">
+        <Row
+          title="Pengingat Bawaan"
+          subtitle="Untuk acara baru"
+          right={
+            <button
+              type="button"
+              className="t-set-chip-btn tabular-nums"
+              onClick={() => {
+                triggerHaptic('tick', hapticsEnabled);
+                setShowReminderPicker((v) => !v);
+              }}
+            >
+              {defaultReminderMinutes == null ? 'Mati' : reminderLabel(defaultReminderMinutes).replace(' sebelumnya', '').replace(' menit', ' mnt')}
             </button>
-            <button type="button" className="t-option-pill" onClick={() => fileRef.current?.click()}>
-              <Upload size={15} aria-hidden="true" /> {t.importIcs}
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".ics,text/calendar"
-              className="is-hidden"
-              onChange={handleFileChange}
+          }
+        >
+          {showReminderPicker && (
+            <div className="t-set-chips">
+              <button
+                type="button"
+                className={`t-option-pill${defaultReminderMinutes == null ? ' is-active' : ''}`}
+                aria-pressed={defaultReminderMinutes == null}
+                onClick={() => {
+                  onChangeDefaultReminder(null);
+                  setShowReminderPicker(false);
+                }}
+              >
+                Mati
+              </button>
+              {REMINDER_OPTIONS.map((opt) => (
+                <button
+                  key={opt.minutes}
+                  type="button"
+                  className={`t-option-pill${defaultReminderMinutes === opt.minutes ? ' is-active' : ''}`}
+                  aria-pressed={defaultReminderMinutes === opt.minutes}
+                  onClick={() => {
+                    onChangeDefaultReminder(opt.minutes);
+                    setShowReminderPicker(false);
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </Row>
+        <Row
+          title="Libur & Cuti Bersama"
+          subtitle={`SKB 3 Menteri (${region})`}
+          right={
+            <Toggle
+              on={showHolidays}
+              label="Libur & Cuti Bersama"
+              onToggle={() => {
+                triggerHaptic('tick', hapticsEnabled);
+                onToggleHolidays();
+              }}
+            />
+          }
+        />
+        <Row
+          title="Catatan Hari Islam"
+          subtitle="Puasa sunnah & hari besar"
+          right={
+            <Toggle
+              on={showIslamicNotes}
+              label="Catatan Hari Islam"
+              onToggle={() => {
+                triggerHaptic('tick', hapticsEnabled);
+                onToggleIslamicNotes();
+              }}
+            />
+          }
+        />
+
+        <button
+          type="button"
+          className="t-set-expand-btn"
+          aria-expanded={showMoreNotif}
+          onClick={() => setShowMoreNotif((v) => !v)}
+        >
+          <span>Opsi notifikasi lanjutan</span>
+          <ChevronDown
+            size={16}
+            className={`t-set-expand-icon${showMoreNotif ? ' is-open' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {showMoreNotif && (
+          <div className="t-set-advanced">
+            <Row
+              title="Izin notifikasi"
+              subtitle={notifSubtitle}
+              subtitleAccent={notifGranted}
+              right={
+                notifStatus?.native && !notifGranted ? (
+                  <button type="button" className="t-set-action" onClick={onRequestNotifPermission}>
+                    Aktifkan
+                  </button>
+                ) : undefined
+              }
+            />
+            <Row
+              title="Alarm tepat waktu"
+              subtitle={exactSubtitle}
+              subtitleAccent={notifStatus?.exactAlarm === true}
+              right={
+                notifStatus?.native && notifStatus.exactAlarm === false ? (
+                  <button type="button" className="t-set-action" onClick={onOpenExactAlarmSettings}>
+                    Buka pengaturan
+                  </button>
+                ) : undefined
+              }
+            />
+            <Row
+              title="Bunyi pengingat"
+              subtitle={notifSound ? 'Berdering saat pengingat tiba' : 'Senyap, hanya tampil di layar'}
+              right={<Toggle on={notifSound} label="Bunyi pengingat" onToggle={onToggleNotifSound} />}
+            />
+            <Row
+              title="Getar pengingat"
+              subtitle={notifVibrate ? 'HP bergetar saat pengingat tiba' : 'Tanpa getar'}
+              right={<Toggle on={notifVibrate} label="Getar pengingat" onToggle={onToggleNotifVibrate} />}
+            />
+            <Row
+              title="Ringkasan pagi"
+              subtitle="Jam 06.00, berisi acara hari itu"
+              right={<Toggle on={dailySummaryEnabled} label="Ringkasan pagi jam 06.00" onToggle={onToggleDailySummary} />}
             />
           </div>
-        </Row>
+        )}
+      </Section>
+
+      {/* 5. DATA & APLIKASI */}
+      <Section label="Data & Aplikasi">
+        <Row
+          title="Ekspor & Impor (.ics)"
+          subtitle="Cadangkan atau pulihkan jadwal"
+          right={
+            <div className="t-set-inline-actions">
+              <button
+                type="button"
+                className="t-set-icon-btn"
+                aria-label="Ekspor berkas .ics"
+                onClick={() => {
+                  triggerHaptic('confirm', hapticsEnabled);
+                  exportEventsToIcs(events);
+                  onToast(t.copiedToast);
+                }}
+              >
+                <Download size={17} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="t-set-icon-btn"
+                aria-label="Impor berkas .ics"
+                onClick={() => {
+                  triggerHaptic('tick', hapticsEnabled);
+                  fileRef.current?.click();
+                }}
+              >
+                <Upload size={17} aria-hidden="true" />
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".ics,text/calendar"
+                className="is-hidden"
+                onChange={handleFileChange}
+              />
+            </div>
+          }
+        />
+
+        <button
+          type="button"
+          className="t-set-row t-set-row-btn"
+          onClick={() => {
+            triggerHaptic('tick', hapticsEnabled);
+            onOpenTrash();
+          }}
+        >
+          <div className="t-set-row-main">
+            <div className="t-set-row-text">
+              <span className="t-set-row-title">Sampah</span>
+              <span className="t-set-row-sub">
+                {trashCount > 0 ? `${trashCount} item · simpan sementara 30 hari` : 'Simpan sementara 30 hari'}
+              </span>
+            </div>
+            <span className="t-set-row-trailing">
+              <Trash2 size={16} aria-hidden="true" />
+              <ChevronRight size={18} aria-hidden="true" />
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="t-set-row t-set-row-btn"
+          onClick={() => {
+            triggerHaptic('tick', hapticsEnabled);
+            onCheckUpdate();
+          }}
+        >
+          <div className="t-set-row-main">
+            <div className="t-set-row-text">
+              <span className="t-set-row-title">Cek Pembaruan</span>
+              <span className="t-set-row-sub is-accent">{updateSubtitle}</span>
+            </div>
+            <ChevronRight size={18} className="t-set-row-trailing" aria-hidden="true" />
+          </div>
+        </button>
+
         {!isInstalled && (isInstallable || isIOS) && (
           <Row title={t.installApp} subtitle="Pasang Tanggalan di layar utama">
             <div className="t-set-chips">
@@ -672,61 +921,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </Row>
         )}
-      </Section>
 
-      <Section label="Tentang & pembaruan">
-        <Row
-          title={`Tanggalan v${APP_VERSION_NAME}`}
-          subtitle="Offline-first · tanpa login, iklan, dan pelacakan · cuaca opsional bila dinyalakan"
-        />
-        <Row
-          title="Pembaruan otomatis"
-          subtitle={
-            updateSubtitle +
-            (updateStatus?.lastCheckedAt
-              ? ` Terakhir dicek ${new Date(updateStatus.lastCheckedAt).toLocaleString('id-ID')}.`
-              : '')
-          }
-        />
-        <Row title="Changelog versi" subtitle="Riwayat perubahan tiap versi">
-          <div className="t-changelog">
-            {WHATS_NEW.map((entry) => (
-              <div key={entry.version} className="t-changelog-entry">
-                <div className="t-changelog-head">
-                  <span className="t-changelog-version">v{entry.version}</span>
-                  {entry.version === APP_VERSION_NAME && (
-                    <span className="t-changelog-badge">Versi terinstall</span>
-                  )}
-                </div>
-                <ul className="t-changelog-items">
-                  {entry.items.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
+        <button
+          type="button"
+          className="t-set-expand-btn"
+          aria-expanded={showMoreApp}
+          onClick={() => setShowMoreApp((v) => !v)}
+        >
+          <span>Detail penyimpanan &amp; riwayat versi</span>
+          <ChevronDown
+            size={16}
+            className={`t-set-expand-icon${showMoreApp ? ' is-open' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {showMoreApp && (
+          <div className="t-set-advanced">
+            <Row
+              title="Penyimpanan acara"
+              subtitle={
+                storageStatus === null
+                  ? 'Memeriksa penyimpanan…'
+                  : storageStatus.mode === 'sqlite'
+                    ? `SQLite · ${storageStatus.eventCount} acara · ${storageStatus.calendarCount} kalender`
+                    : storageStatus.mode === 'checking'
+                      ? 'Memeriksa penyimpanan…'
+                      : `Penyimpanan lokal · ${storageStatus.eventCount} acara · ${storageStatus.calendarCount} kalender`
+              }
+              subtitleAccent={storageStatus?.mode === 'sqlite'}
+            >
+              {storageStatus?.message ? (
+                <p className="t-set-note" role="status">{storageStatus.message}</p>
+              ) : null}
+            </Row>
+            <Row title={`Tanggalan v${APP_VERSION_NAME}`} subtitle="Offline-first · tanpa login, iklan, dan pelacakan">
+              <div className="t-changelog">
+                {WHATS_NEW.map((entry) => (
+                  <div key={entry.version} className="t-changelog-entry">
+                    <div className="t-changelog-head">
+                      <span className="t-changelog-version">v{entry.version}</span>
+                      {entry.version === APP_VERSION_NAME && (
+                        <span className="t-changelog-badge">Terpasang</span>
+                      )}
+                    </div>
+                    <ul className="t-changelog-items">
+                      {entry.items.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
-            ))}
+            </Row>
           </div>
-        </Row>
-        <Row
-          title="Pintasan papan ketik"
-          subtitle="Panah kiri/kanan pindah bulan · T hari ini · N tambah acara · Y tahun · H libur · C alat · S setelan · D gelap"
-        />
+        )}
       </Section>
-
-      <div ref={themesRef} className="t-set-themes-anchor">
-        <ThemesAndIconsView
-          lang={lang}
-          globalTheme={globalTheme}
-          activePalette={activePalette}
-          selectedIconCode={selectedIconCode}
-          widgetOpacity={widgetOpacity}
-          hapticsEnabled={hapticsEnabled}
-          onSelectTheme={onSelectTheme}
-          onSelectIconCode={onSelectIconCode}
-          onChangeWidgetOpacity={onChangeWidgetOpacity}
-          onToast={onToast}
-        />
-      </div>
     </div>
   );
 };
