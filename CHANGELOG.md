@@ -2,6 +2,17 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.1.5-beta] - 2027-01-02
+
+- **`versionName`:** `0.1.5-beta` | **`versionCode`:** `17` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Sinkron kalender perangkat (poin 2)**: plugin kalender Android dua arah dengan dedupe uid/externalId, tombol Sinkronkan sekarang berfungsi, izin READ_CALENDAR + WRITE_CALENDAR ditambah dan divalidasi di workflow build.
+- **Database SQLite + multi-kalender (poin 3)**: migrasi aman dari penyimpanan lama dengan cadangan, verifikasi, dan rollback.
+- **Detail acara lanjutan (poin 4)**: lembar detail, ubah/hapus hanya kejadian ini vs seluruh seri, isi lampiran tersimpan dan bisa dibuka/diunduh, undangan .ics METHOD:REQUEST lewat berbagi/email.
+- **Cuaca Open-Meteo (poin 5)**: opt-in, mati bawaan tanpa jaringan, atribusi CC BY 4.0.
+- **Hijriah tiga metode**: Kemenag bawaan (1 Jan 2027 = 23 Rajab, Jumat Pon), NU berbasis ikhbar (1 Jan = 22 Rajab; bulan tanpa ikhbar dilabeli perkiraan), Umm al-Qura.
+
 ## [0.1.4-beta] - 2027-01-01
 
 - **`versionName`:** `0.1.4-beta` | **`versionCode`:** `16` (see [`VERSIONING.md`](./VERSIONING.md))
