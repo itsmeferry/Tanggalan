@@ -527,9 +527,9 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
 
                 float cx = left + cellW * 0.5f;
                 float numY = top + cellH * (isCompact ? 0.44f : 0.39f)
-                    - (numPaint.ascent() + numPaint.descent) * 0.5f;
+                    - (numPaint.ascent() + numPaint.descent()) * 0.5f;
                 float subY = top + cellH * (isCompact ? 0.74f : 0.66f)
-                    - (subPaint.ascent() + subPaint.descent) * 0.5f;
+                    - (subPaint.ascent() + subPaint.descent()) * 0.5f;
 
                 canvas.drawText(String.valueOf(cDay), cx, numY, numPaint);
                 canvas.drawText(cellSub, cx, subY, subPaint);
