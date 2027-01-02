@@ -9,6 +9,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.2.5-beta',
+    items: [
+      'Seluruh 4 widget beranda kini menggunakan latar belakang 100% solid (tanpa transparansi dan tanpa garis tepi) dengan kontras tajam di Mode Terang maupun Mode Gelap.',
+      'Widget Ikon 1×1 dirombak: sudut membulat bersih tanpa pita atas yang terpotong, pill hari dan bulan, angka tanggal lebih besar di tengah, serta motif khas di dalam ruang aman.',
+      'Widget 3×1 kini fokus menampilkan Libur Nasional terdekat dengan lencana tanggal merah solid, hitung mundur H-X, dan footer informasi libur berikutnya.',
+      'Widget baru 4×2 Split 70:30 menggabungkan kalender bulanan ringkas (dengan pita tanggal berjalan) dan 4 panel cepat: Libur Nasional, Cuti Bersama, Event Terdekat, serta Catatan Islam.',
+    ],
+  },
+  {
     version: '0.2.4-beta',
     items: [
       'Sinkronisasi otomatis 1 ketuk dari menu samping tanpa daftar panjang akun/email — dan tampilan Sinkronkan kini jauh lebih ringkas.',

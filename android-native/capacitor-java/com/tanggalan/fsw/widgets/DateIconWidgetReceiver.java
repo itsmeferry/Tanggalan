@@ -16,10 +16,11 @@ import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * TGL-066 / TGL-067: Official 1x1 Tanggalan dynamic home screen widget.
- * Off-UI-thread Canvas renderer with LruCache, synced to active palette (00..13),
- * Light/Dark high-contrast colors, opacity, top capsule, bold date numeral,
- * compact Hijriah + Pasaran sublabel (e.g. "24 RJB · WAGE"), and bottom motif ▬ ● ●.
+ * TGL-081 / TGL-082: Official 1x1 Tanggalan dynamic home screen widget (Sesi #19 overhaul).
+ * - 100% SOLID squircle body (alpha = 255, no transparency, no borders)
+ * - No straight top accent band (fixes rounded-corner clipping)
+ * - Top pill ("SAB · JAN"), hero display date numeral (~46% height, FontMetrics centered),
+ *   sublabel ("24 RJB · WAGE"), and signature motif ▬ ● ● safely inside padding.
  */
 public class DateIconWidgetReceiver extends AppWidgetProvider {
     private static final int REQUEST_CODE_OPEN = 9003;
@@ -92,9 +93,11 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         int day = Math.max(1, Math.min(31, now.get(Calendar.DAY_OF_MONTH)));
 
         boolean dark = WidgetPrefs.isDark(context);
-        int opacity = WidgetPrefs.getOpacity(context);
         int textScale = WidgetPrefs.getTextScalePercent(context);
         TanggalanWidgetSpec.PaletteColors pal = WidgetPrefs.getPalette(context);
+
+        String topPill = (WidgetPrefs.formatDayShort(now) + " · " + WidgetPrefs.formatMonthShort(now))
+            .toUpperCase(Locale.US);
 
         WidgetPrefs.HijriDate hd = WidgetPrefs.computeHijri(
             year, month, day, WidgetPrefs.getHijriOffset(context)
@@ -102,17 +105,17 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         String pasaran = WidgetPrefs.computePasaran(year, month, day).toUpperCase(Locale.US);
         String subLabel = (hd.day + " " + hd.monthShort() + " · " + pasaran).toUpperCase(Locale.US);
 
-        int dataHash = subLabel.hashCode();
-        String cacheKey = "icon-" + TanggalanWidgetSpec.buildCacheKey(
+        int dataHash = (topPill + "|" + subLabel).hashCode();
+        String cacheKey = "icon-s19-" + TanggalanWidgetSpec.buildCacheKey(
             year, month, day, pal.code, dark,
             TanggalanWidgetSpec.CalendarSizeBucket.COMPACT_3X2,
-            opacity, textScale, dataHash
+            100, textScale, dataHash
         );
 
         Bitmap iconBitmap = TanggalanWidgetSpec.getCachedBitmap(cacheKey);
         if (iconBitmap == null) {
             iconBitmap = renderIconBitmap(
-                day, subLabel, pal, dark, opacity, textScale / 100f
+                day, topPill, subLabel, pal, dark, textScale / 100f
             );
             TanggalanWidgetSpec.putCachedBitmap(cacheKey, iconBitmap);
         }
@@ -121,7 +124,7 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         views.setImageViewBitmap(R.id.widget_date_icon_img, iconBitmap);
         views.setContentDescription(
             R.id.widget_date_icon_img,
-            "Tanggalan · " + day + " · " + subLabel
+            "Tanggalan · " + topPill + " · " + day + " · " + subLabel
         );
         views.setOnClickPendingIntent(
             R.id.widget_date_icon_root,
@@ -134,10 +137,10 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
 
     private static Bitmap renderIconBitmap(
         int day,
+        String topPill,
         String subLabel,
         TanggalanWidgetSpec.PaletteColors pal,
         boolean dark,
-        int opacityPercent,
         float textScale
     ) {
         Bitmap bitmap = Bitmap.createBitmap(BITMAP_SIZE_PX, BITMAP_SIZE_PX, Bitmap.Config.ARGB_8888);
@@ -145,35 +148,43 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         float scale = BITMAP_SIZE_PX / BASE_VIEWPORT;
         canvas.scale(scale, scale);
 
+        float safeScale = Math.min(1.06f, Math.max(0.90f, textScale));
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setStyle(Paint.Style.FILL);
 
-        // Borderless official squircle body (rx=280) with live opacity & Light/Dark surface
-        int bgColor = TanggalanWidgetSpec.withAlpha(
-            pal.bg(dark), WidgetPrefs.opacityToAlpha(opacityPercent)
-        );
+        // 100% SOLID squircle body (alpha = 255, NO border, NO straight top accent band)
+        int bgColor = TanggalanWidgetSpec.forceOpaque(pal.bg(dark));
         paint.setColor(bgColor);
-        RectF bodyRect = new RectF(28f, 28f, 996f, 996f);
-        canvas.drawRoundRect(bodyRect, 280f, 280f, paint);
+        RectF bodyRect = new RectF(20f, 20f, 1004f, 1004f);
+        canvas.drawRoundRect(bodyRect, 240f, 240f, paint);
 
-        // Top accent capsule (primaryContainer in light, translucent luminous primary in dark)
-        int capColor = dark
-            ? TanggalanWidgetSpec.withAlpha(pal.primaryInkDark, 96)
-            : pal.primaryContainer;
-        paint.setColor(capColor);
-        RectF capRect = new RectF(220f, 152f, 804f, 240f);
-        canvas.drawRoundRect(capRect, 44f, 44f, paint);
+        // Top pill badge ("SAB · JAN") safely inside padding
+        Paint pillTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pillTextPaint.setColor(pal.primaryInk(dark));
+        pillTextPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        pillTextPaint.setTextAlign(Paint.Align.CENTER);
+        pillTextPaint.setTextSize(68f * safeScale);
+        pillTextPaint.setLetterSpacing(0.06f);
+        float pillTextW = pillTextPaint.measureText(topPill);
+        float pillHalfW = Math.max(220f, Math.min(360f, pillTextW * 0.5f + 56f));
+        RectF pillBgRect = new RectF(512f - pillHalfW, 112f, 512f + pillHalfW, 224f);
+        paint.setColor(pal.badgeBg(dark));
+        canvas.drawRoundRect(pillBgRect, 56f, 56f, paint);
 
-        // Centered bold date numeral (1..31)
+        Paint.FontMetrics pfm = pillTextPaint.getFontMetrics();
+        float pillCenterY = pillBgRect.centerY() - (pfm.ascent + pfm.descent) * 0.5f;
+        canvas.drawText(topPill, 512f, pillCenterY, pillTextPaint);
+
+        // Hero display date numeral (~46% height, optically centered via FontMetrics)
         String numText = String.valueOf(day);
         Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         numPaint.setColor(pal.primaryInk(dark));
         numPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         numPaint.setTextAlign(Paint.Align.CENTER);
-        float baseNumSize = day < 10 ? 390f : 348f;
-        numPaint.setTextSize(baseNumSize * Math.min(1.06f, Math.max(0.9f, textScale)));
+        float heroSize = day < 10 ? 468f : 408f; // ~46% of 1024 viewport
+        numPaint.setTextSize(heroSize * safeScale);
         Paint.FontMetrics fm = numPaint.getFontMetrics();
-        float numCenterY = 478f - (fm.ascent + fm.descent) * 0.5f;
+        float numCenterY = 486f - (fm.ascent + fm.descent) * 0.5f;
         canvas.drawText(numText, 512f, numCenterY, numPaint);
 
         // Compact Hijriah + Pasaran sublabel (e.g. "24 RJB · WAGE")
@@ -181,22 +192,22 @@ public class DateIconWidgetReceiver extends AppWidgetProvider {
         subPaint.setColor(dark ? TanggalanWidgetSpec.MUTED_DARK : TanggalanWidgetSpec.MUTED_LIGHT);
         subPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         subPaint.setTextAlign(Paint.Align.CENTER);
-        subPaint.setTextSize(72f * Math.min(1.06f, Math.max(0.9f, textScale)));
-        subPaint.setLetterSpacing(0.03f);
+        subPaint.setTextSize(68f * safeScale);
+        subPaint.setLetterSpacing(0.04f);
         Paint.FontMetrics sfm = subPaint.getFontMetrics();
-        float subCenterY = 708f - (sfm.ascent + sfm.descent) * 0.5f;
+        float subCenterY = 744f - (sfm.ascent + sfm.descent) * 0.5f;
         canvas.drawText(subLabel, 512f, subCenterY, subPaint);
 
-        // Bottom signature motif: pill + dot + dot (▬ ● ●), optically centered at x=512
+        // Bottom signature motif: pill + dot + dot (▬ ● ●), safely inside padding
         paint.setColor(dark ? pal.primaryInkDark : pal.dot1);
-        RectF pillRect = new RectF(344f, 808f, 460f, 868f);
-        canvas.drawRoundRect(pillRect, 30f, 30f, paint);
+        RectF motifPill = new RectF(362f, 824f, 474f, 878f);
+        canvas.drawRoundRect(motifPill, 27f, 27f, paint);
 
         paint.setColor(pal.dot2);
-        canvas.drawCircle(528f, 838f, 30f, paint);
+        canvas.drawCircle(538f, 851f, 27f, paint);
 
         paint.setColor(pal.dot3);
-        canvas.drawCircle(632f, 838f, 30f, paint);
+        canvas.drawCircle(634f, 851f, 27f, paint);
 
         return bitmap;
     }

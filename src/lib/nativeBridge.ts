@@ -15,6 +15,9 @@ export interface NativeWidgetSyncPayload {
   dot3: string;
   nextHolidayTitle: string;
   nextHolidayDate: string;
+  followingHolidayTitle?: string;
+  followingHolidayDate?: string;
+  region?: string;
   nextCutiTitle?: string;
   nextCutiDate?: string;
   nextEventTitle: string;

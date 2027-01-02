@@ -197,15 +197,15 @@ test('Locked VERSIONING.md compliance & versionCode hidden in UI', () => {
   assert.ok(versioningDoc.includes('0..10 rollover'));
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.2.4-beta');
+  assert.equal(pkg.version, '0.2.5-beta');
 
   const gradle = fs.readFileSync(path.resolve('android-native/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradle.includes('versionName = "0.2.4-beta"'));
-  assert.ok(gradle.includes('versionCode = 27'));
+  assert.ok(gradle.includes('versionName = "0.2.5-beta"'));
+  assert.ok(gradle.includes('versionCode = 28'));
 
   const settingsSrc = fs.readFileSync(path.resolve('src/components/SettingsView.tsx'), 'utf8');
   const appVersionSrc = fs.readFileSync(path.resolve('src/lib/appVersion.ts'), 'utf8');
-  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.4-beta'"));
+  assert.ok(appVersionSrc.includes("export const APP_VERSION_NAME = '0.2.5-beta'"));
   assert.ok(settingsSrc.includes('APP_VERSION_NAME'));
   // Ensure JSX never renders a versionCode literal value
   assert.ok(!settingsSrc.match(/versionCode\s*[:=]\s*\d+/));
@@ -1503,4 +1503,82 @@ test('Sesi 18: Sampah/Sync Otomatis, Drawer Poles & Gear Auto-Hide, Zero Sparkle
   assert.ok(appSrc.includes('handleQuickDeviceSync'));
 });
 
+test('Sesi 19: 4 Widget 100% Solid, Overhaul 1x1 & 3x1 Libur Nasional, Split 4x2 (70:30), Bridge & CI', () => {
+  const resRoot = path.resolve('android-native/app/src/main/res');
+  const javaWidgets = path.resolve('android-native/capacitor-java/com/tanggalan/fsw/widgets');
+
+  // TGL-081: 100% SOLID (SURFACE_ALPHA = 255, IS_SOLID_BACKGROUND = true, WIDGET_COUNT = 4) & no stroke
+  const specJava = fs.readFileSync(path.join(javaWidgets, 'TanggalanWidgetSpec.java'), 'utf8');
+  assert.ok(specJava.includes('WIDGET_COUNT = 4'));
+  assert.ok(specJava.includes('IS_SOLID_BACKGROUND = true'));
+  assert.ok(specJava.includes('SURFACE_ALPHA = 255'));
+  assert.ok(specJava.includes('blendOpaque('));
+  assert.ok(specJava.includes('0xFFF0F4FB'));
+  assert.ok(specJava.includes('0xFF141C2B'));
+  const bgRounded = fs.readFileSync(path.join(resRoot, 'drawable', 'widget_bg_rounded.xml'), 'utf8');
+  assert.ok(bgRounded.includes('#FFEEF8F8'));
+  assert.ok(fs.existsSync(path.join(resRoot, 'drawable', 'widget_bg_solid_light.xml')));
+  assert.ok(fs.existsSync(path.join(resRoot, 'drawable', 'widget_bg_solid_dark.xml')));
+  for (const fname of fs.readdirSync(path.join(resRoot, 'drawable'))) {
+    if (fname.startsWith('widget_') && fname.endsWith('.xml')) {
+      const xml = fs.readFileSync(path.join(resRoot, 'drawable', fname), 'utf8');
+      assert.ok(!xml.includes('<stroke'), `Drawable ${fname} must remain borderless`);
+    }
+  }
+
+  // TGL-082: 1x1 Daily widget solid squircle + top pill + no straight top accent band
+  const dateIconJava = fs.readFileSync(path.join(javaWidgets, 'DateIconWidgetReceiver.java'), 'utf8');
+  assert.ok(dateIconJava.includes('formatMonthShort(now)'));
+  assert.ok(dateIconJava.includes('forceOpaque'));
+  assert.ok(!dateIconJava.includes('capRect'));
+
+  // TGL-083: 3x1 National Holiday widget + footer strip + bridge sync
+  const countJava = fs.readFileSync(path.join(javaWidgets, 'CountdownWidgetReceiver.java'), 'utf8');
+  assert.ok(countJava.includes('LIBUR NASIONAL'));
+  assert.ok(countJava.includes('resolveFollowingHoliday'));
+  assert.ok(countJava.includes('formatYearRegionLabel'));
+  assert.ok(countJava.includes('SURFACE_ALPHA'));
+  const countXml = fs.readFileSync(path.join(resRoot, 'layout', 'widget_countdown.xml'), 'utf8');
+  assert.ok(countXml.includes('widget_countdown_footer_left'));
+  assert.ok(countXml.includes('widget_countdown_footer_right'));
+  const bridgeSrc = fs.readFileSync(path.resolve('src/lib/nativeBridge.ts'), 'utf8');
+  assert.ok(bridgeSrc.includes('followingHolidayTitle'));
+  assert.ok(bridgeSrc.includes('followingHolidayDate'));
+  assert.ok(bridgeSrc.includes('region?:'));
+  const pluginSrc = fs.readFileSync(
+    path.resolve('android-native/capacitor-java/com/tanggalan/fsw/TanggalanUpdatePlugin.java'),
+    'utf8'
+  );
+  assert.ok(pluginSrc.includes('saveFollowingHoliday'));
+
+  // TGL-084: 4x2 Split 70:30 + flipped 30:70 + provider + preview + strings + CI registration
+  const splitJava = fs.readFileSync(path.join(javaWidgets, 'SplitCalendarWidgetReceiver.java'), 'utf8');
+  assert.ok(splitJava.includes('widget_split_calendar_flipped'));
+  assert.ok(splitJava.includes('isSplitFlipped'));
+  assert.ok(splitJava.includes('SURFACE_ALPHA'));
+  assert.ok(splitJava.includes('renderCompactSplitGridBitmap'));
+  assert.ok(fs.existsSync(path.join(resRoot, 'layout', 'widget_split_calendar.xml')));
+  assert.ok(fs.existsSync(path.join(resRoot, 'layout', 'widget_split_calendar_flipped.xml')));
+  assert.ok(fs.existsSync(path.join(resRoot, 'layout', 'widget_preview_split_calendar.xml')));
+  const splitPng = path.join(resRoot, 'drawable-nodpi', 'widget_preview_split_calendar.png');
+  assert.ok(fs.existsSync(splitPng) && fs.statSync(splitPng).size > 1024);
+  const splitInfo = fs.readFileSync(path.join(resRoot, 'xml', 'split_calendar_widget_info.xml'), 'utf8');
+  assert.ok(splitInfo.includes('@layout/widget_split_calendar'));
+  assert.ok(splitInfo.includes('@layout/widget_preview_split_calendar'));
+  assert.ok(splitInfo.includes('@drawable/widget_preview_split_calendar'));
+  assert.ok(splitInfo.includes('android:updatePeriodMillis="0"'));
+  const stringsXml = fs.readFileSync(path.join(resRoot, 'values', 'strings_widgets.xml'), 'utf8');
+  assert.ok(stringsXml.includes('widget_split_calendar_label'));
+  assert.ok(stringsXml.includes('widget_split_calendar_desc'));
+  const prefsJava = fs.readFileSync(path.join(javaWidgets, 'WidgetPrefs.java'), 'utf8');
+  assert.ok(prefsJava.includes('SplitCalendarWidgetReceiver.updateWidgetSync'));
+  const monthJava = fs.readFileSync(path.join(javaWidgets, 'MonthlyCalendarWidgetReceiver.java'), 'utf8');
+  assert.ok(monthJava.includes('SURFACE_ALPHA'));
+  assert.ok(monthJava.includes('blendOpaque('));
+  const ciSrc = fs.readFileSync(path.resolve('.github/workflows/build-apk.yml'), 'utf8');
+  assert.ok(ciSrc.includes('.widgets.SplitCalendarWidgetReceiver'));
+  assert.ok(ciSrc.includes('xml/split_calendar_widget_info.xml'));
+  assert.ok(ciSrc.includes('drawable-nodpi/widget_preview_split_calendar.png'));
+  assert.ok(ciSrc.includes('layout/widget_split_calendar_flipped.xml'));
+});
 

@@ -2,91 +2,112 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_rounded"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp">
+    android:orientation="vertical"
+    android:padding="10dp"
+    android:background="@drawable/widget_bg_solid_light">
 
     <LinearLayout
-        android:layout_width="54dp"
-        android:layout_height="54dp"
-        android:background="@drawable/widget_squircle_rounded"
-        android:gravity="center"
-        android:orientation="vertical">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:text="2"
-            android:textColor="#002020"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:text="SAB"
-            android:textColor="#002020"
-            android:textSize="8sp"
-            android:textStyle="bold" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:text="24 RJB"
-            android:textColor="#002020"
-            android:textSize="7sp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="vertical">
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_badge_red">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="05"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:includeFontPadding="false"
+                android:textColor="#FFFFFF" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="JAN"
+                android:textSize="7sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="LIBUR NASIONAL · 27 RAJAB"
+                android:textSize="8sp"
+                android:textStyle="bold"
+                android:textColor="#D42F2F"
+                android:singleLine="true" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Isra Mikraj Nabi Muhammad SAW"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:textColor="#111827"
+                android:singleLine="true" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Selasa Pahing · 5 Jan 2027"
+                android:textSize="8sp"
+                android:textColor="#4A5A6D"
+                android:singleLine="true" />
+        </LinearLayout>
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="LIBUR TERDEKAT · SABTU WAGE"
-            android:textColor="#006A6A"
-            android:textSize="9sp"
-            android:textStyle="bold" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Isra Mikraj Nabi Muhammad SAW"
-            android:textColor="#121722"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Selasa Pahing, 5 Jan · 27 Rajab 1448 H"
-            android:textColor="#5F6B7E"
-            android:textSize="10sp" />
+            android:text="H-3"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:textColor="#D42F2F"
+            android:background="@drawable/widget_holiday_soft"
+            android:paddingStart="8dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="4dp" />
     </LinearLayout>
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:background="@drawable/widget_pill_rounded"
-        android:paddingStart="11dp"
-        android:paddingEnd="11dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp"
-        android:text="H-3"
-        android:textColor="#FFFFFF"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/widget_note_tonal"
+        android:paddingStart="8dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="3dp"
+        android:layout_marginTop="4dp">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Berikutnya: Imlek 2578 (6 Feb)"
+            android:textSize="8sp"
+            android:textStyle="bold"
+            android:textColor="#4A5A6D"
+            android:singleLine="true" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="2027 · ID"
+            android:textSize="8sp"
+            android:textStyle="bold"
+            android:textColor="#1E40AF" />
+    </LinearLayout>
 </LinearLayout>

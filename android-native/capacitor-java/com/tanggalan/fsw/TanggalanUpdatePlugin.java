@@ -135,6 +135,9 @@ public class TanggalanUpdatePlugin extends Plugin {
         String monthEventsCsv = call.getString("monthEventsCsv", null);
         String weekStart = call.getString("weekStart", null);
         String textScale = call.getString("textScale", null);
+        String followingHolidayTitle = call.getString("followingHolidayTitle", null);
+        String followingHolidayDate = call.getString("followingHolidayDate", null);
+        String region = call.getString("region", null);
         WidgetPrefs.saveSyncDataExtended(
                 getContext(),
                 themePrimary,
@@ -164,6 +167,9 @@ public class TanggalanUpdatePlugin extends Plugin {
                 weekStart,
                 textScale
         );
+        if (followingHolidayTitle != null || followingHolidayDate != null || region != null) {
+            WidgetPrefs.saveFollowingHoliday(getContext(), followingHolidayTitle, followingHolidayDate, region);
+        }
         if (getActivity() != null) {
             getActivity().runOnUiThread(() -> DynamicDateIconManager.applyTaskDescription(getActivity()));
         }

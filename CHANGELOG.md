@@ -2,6 +2,19 @@
 
 All notable changes to **Tanggalan (`com.tanggalan.fsw`)** will be documented in this file.
 
+## [0.2.5-beta] - 2027-01-02
+
+- **`versionName`:** `0.2.5-beta` | **`versionCode`:** `28` (see [`VERSIONING.md`](./VERSIONING.md))
+
+### Added
+- **Widget Baru `4×2` Split `70:30` (`TGL-084`)**: Menambahkan `SplitCalendarWidgetReceiver`, `xml/split_calendar_widget_info.xml` (`250×118dp` min, rasio `2.12:1`), `layout/widget_split_calendar.xml`, varian opsional terbalik `layout/widget_split_calendar_flipped.xml` (`30:70` via `WidgetPrefs.isSplitFlipped`), pratinjau `widget_preview_split_calendar.xml` & PNG fallback `drawable-nodpi/widget_preview_split_calendar.png`. Sisi 70% memuat judul bulan, subjudul Jawa/Hijriah, pill `Hari ini`, tombol cepat `+`, dan grid ringkas 5 baris (pita timeline solid + label pasaran 1 huruf `24·W`); sisi 30% memuat 4 panel solid/tonal (`Libur Nasional`, `Cuti Bersama` auto-sembunyi bila kosong, `Event Terdekat` solid `pal.primary`, `Catatan Islam` tonal).
+
+### Changed
+- **Latar Belakang 100% Solid Seluruh 4 Widget (`TGL-081`)**: Memperbarui `TanggalanWidgetSpec.java` (+ mirror `TanggalanWidgetSpec.kt`), `widget_bg_rounded.xml`, 11 drawable solid baru, dan keempat receiver agar memakai permukaan **100% solid (`alpha = 255`, tanpa transparansi dan tanpa `<stroke>`)** dengan pencampuran sRGB opak (`blendOpaque`) untuk sel luar bulan, pita timeline, pill libur/cuti/catatan, serta kontras tinggi Mode Gelap (`#FFFFFF`, `#CBD5E1`, `primaryInkDark`) pada seluruh 14 palet (`00`–`13`).
+- **Overhaul Widget `1×1` Harian (`TGL-082`)**: Menghapus pita aksen lurus bagian atas pada `DateIconWidgetReceiver.java` yang memotong sudut membulat. Kini merender pill atas (`SAB · JAN`), angka tanggal hero (~46% tinggi, presisi tengah via `FontMetrics`), subjudul `24 RJB · WAGE`, dan motif khas `▬ ● ●` di dalam padding aman, plus pembaruan `date_icon_widget_info.xml`, `widget_preview_date_icon.xml`, dan PNG pratinjau.
+- **Overhaul Widget `3×1` Libur Nasional (`TGL-083`)**: Merombak `CountdownWidgetReceiver.java` dan `widget_countdown.xml` menjadi widget **Libur Nasional terdekat** dengan lencana tanggal merah solid (`05` / `JAN`), kicker merah (`LIBUR NASIONAL · 27 RAJAB`), judul & subjudul Weton/tanggal, pill `H-X` merah lembut solid, serta footer strip tonal (`Berikutnya: ...` dan `2027 · ID`) yang disinkronkan langsung dari `NativeWidgetSyncPayload` (`followingHolidayTitle`, `followingHolidayDate`, `region`).
+- **CI & Manifest (`build-apk.yml`)**: Mendaftarkan receiver widget ke-4 `.widgets.SplitCalendarWidgetReceiver` beserta validasi seluruh resource solid, layout, preview PNG, dan provider XML.
+
 ## [0.2.4-beta] - 2027-01-02
 
 - **`versionName`:** `0.2.4-beta` | **`versionCode`:** `27` (see [`VERSIONING.md`](./VERSIONING.md))

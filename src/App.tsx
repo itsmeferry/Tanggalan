@@ -791,6 +791,7 @@ export default function App() {
       .filter((h) => h.type === 'national' && h.date >= todayKey)
       .sort((a, b) => a.date.localeCompare(b.date));
     const nextHoliday = nationalHolidays[0] ?? null;
+    const followingHoliday = nationalHolidays[1] ?? null;
 
     // Only surface Cuti Bersama when it exists in the current month (per Sesi #16 spec)
     const monthCutiList = allHolidays
@@ -844,6 +845,8 @@ export default function App() {
     return {
       nextHolidayTitle: nextHoliday?.name ?? '',
       nextHolidayDate: nextHoliday?.date ?? '',
+      followingHolidayTitle: followingHoliday?.name ?? '',
+      followingHolidayDate: followingHoliday?.date ?? '',
       nextHolidayDays,
       nextCutiTitle: nextCuti?.name ?? '',
       nextCutiDate: nextCuti?.date ?? '',
@@ -904,6 +907,9 @@ export default function App() {
       dot3: activePalette.dot3,
       nextHolidayTitle: upcomingWidgetInfo.nextHolidayTitle,
       nextHolidayDate: upcomingWidgetInfo.nextHolidayDate,
+      followingHolidayTitle: upcomingWidgetInfo.followingHolidayTitle,
+      followingHolidayDate: upcomingWidgetInfo.followingHolidayDate,
+      region: prefs.region,
       nextCutiTitle: upcomingWidgetInfo.nextCutiTitle,
       nextCutiDate: upcomingWidgetInfo.nextCutiDate,
       nextEventTitle: upcomingWidgetInfo.nextEventTitle,
@@ -920,7 +926,7 @@ export default function App() {
       weekStart: prefs.weekStart,
       isDark: effectiveIsDark,
     });
-  }, [activePalette, effectiveIsDark, upcomingWidgetInfo, prefs.hijriOffset, prefs.weekStart]);
+  }, [activePalette, effectiveIsDark, upcomingWidgetInfo, prefs.hijriOffset, prefs.weekStart, prefs.region]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);

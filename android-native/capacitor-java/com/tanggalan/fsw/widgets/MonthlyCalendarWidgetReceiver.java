@@ -147,9 +147,9 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
             : R.layout.widget_monthly_calendar;
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
 
-        // Borderless card tinted with active palette surface & live opacity (no borders, no blur)
-        views.setInt(R.id.widget_monthly_bg, "setColorFilter", pal.bg(dark));
-        views.setInt(R.id.widget_monthly_bg, "setImageAlpha", WidgetPrefs.opacityToAlpha(opacity));
+        // 100% SOLID card tinted with active palette surface (alpha = 255, no borders, no blur)
+        views.setInt(R.id.widget_monthly_bg, "setColorFilter", TanggalanWidgetSpec.forceOpaque(pal.bg(dark)));
+        views.setInt(R.id.widget_monthly_bg, "setImageAlpha", TanggalanWidgetSpec.SURFACE_ALPHA);
 
         // Header text (crisp native RemoteViews typography)
         String monthTitle = isCompact
@@ -174,12 +174,11 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
             (isCompact ? 8.4f : 9.4f) * textScale
         );
 
-        // Today pill ("2 Sab" in compact / "Hari ini" in full/wide)
-        int todayPillBg = dark
-            ? TanggalanWidgetSpec.withAlpha(pal.primaryInkDark, 82)
-            : pal.primaryContainer;
+        // Today pill ("2 Sab" in compact / "Hari ini" in full/wide) — 100% solid
+        int todayPillBg = pal.badgeBg(dark);
         int todayPillFg = dark ? TanggalanWidgetSpec.INK_DARK : pal.onPrimaryContainer;
         views.setInt(R.id.widget_month_today_pill_bg, "setColorFilter", todayPillBg);
+        views.setInt(R.id.widget_month_today_pill_bg, "setImageAlpha", TanggalanWidgetSpec.SURFACE_ALPHA);
         views.setTextViewText(
             R.id.widget_month_today_pill,
             isCompact ? (todayDay + " " + WidgetPrefs.formatDayShortCap(now)) : "Hari ini"
@@ -188,6 +187,7 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
 
         // Quick Add (+) pill button -> opens Event Editor
         views.setInt(R.id.widget_month_add_bg, "setColorFilter", pal.primary);
+        views.setInt(R.id.widget_month_add_bg, "setImageAlpha", TanggalanWidgetSpec.SURFACE_ALPHA);
         views.setTextColor(R.id.widget_month_add_text, Color.WHITE);
         views.setOnClickPendingIntent(
             R.id.widget_month_add_btn,
@@ -219,6 +219,7 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
                 R.id.widget_hol_bg, "setColorFilter",
                 dark ? TanggalanWidgetSpec.HOLIDAY_SOFT_DARK : TanggalanWidgetSpec.HOLIDAY_SOFT_LIGHT
             );
+            views.setInt(R.id.widget_hol_bg, "setImageAlpha", TanggalanWidgetSpec.SURFACE_ALPHA);
             views.setTextViewText(R.id.widget_hol_badge, nextHoliday.dayBadge);
             views.setTextViewText(R.id.widget_hol_title, nextHoliday.title);
             views.setTextColor(R.id.widget_hol_title, WidgetPrefs.getTextPrimary(dark));
@@ -245,6 +246,7 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
                 R.id.widget_cuti_bg, "setColorFilter",
                 dark ? TanggalanWidgetSpec.CUTI_SOFT_DARK : TanggalanWidgetSpec.CUTI_SOFT_LIGHT
             );
+            views.setInt(R.id.widget_cuti_bg, "setImageAlpha", TanggalanWidgetSpec.SURFACE_ALPHA);
             views.setTextViewText(R.id.widget_cuti_badge, nextCuti.dayBadge);
             views.setTextViewText(R.id.widget_cuti_title, nextCuti.title);
             views.setTextColor(R.id.widget_cuti_title, WidgetPrefs.getTextPrimary(dark));
@@ -261,6 +263,7 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
             WidgetPrefs.UpcomingItem nextEvent = WidgetPrefs.resolveNextEvent(context);
             String eventTime = WidgetPrefs.getNextEventTime(context);
             views.setInt(R.id.widget_event_pill_bg, "setColorFilter", pal.primary);
+            views.setInt(R.id.widget_event_pill_bg, "setImageAlpha", TanggalanWidgetSpec.SURFACE_ALPHA);
             views.setTextColor(R.id.widget_event_kicker, pal.primaryContainer);
             if (nextEvent != null && nextEvent.title != null && !nextEvent.title.isEmpty()) {
                 String kicker = nextEvent.daysRemaining == 0
@@ -288,12 +291,9 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
                 );
             }
 
-            // Soft tonal Catatan Islam pill with green dot
-            views.setInt(
-                R.id.widget_note_pill_bg, "setColorFilter",
-                dark ? TanggalanWidgetSpec.withAlpha(pal.primaryInkDark, 48)
-                     : TanggalanWidgetSpec.withAlpha(pal.primary, 28)
-            );
+            // 100% solid tonal Catatan Islam pill with green dot
+            views.setInt(R.id.widget_note_pill_bg, "setColorFilter", pal.footBg(dark));
+            views.setInt(R.id.widget_note_pill_bg, "setImageAlpha", TanggalanWidgetSpec.SURFACE_ALPHA);
             views.setTextColor(R.id.widget_note_kicker, pal.primaryInk(dark));
             views.setTextViewText(R.id.widget_note_title, WidgetPrefs.getIslamicNoteText(context, now));
             views.setTextColor(R.id.widget_note_title, WidgetPrefs.getTextPrimary(dark));
@@ -371,6 +371,8 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
 
         Bitmap bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
+        int solidCardBg = TanggalanWidgetSpec.forceOpaque(pal.bg(dark));
+        canvas.drawColor(solidCardBg);
 
         Calendar prevCal = (Calendar) firstCal.clone();
         prevCal.add(Calendar.MONTH, -1);
@@ -480,7 +482,8 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
                 boolean isCuti = inMonth && markers.cuti.containsKey(cDay);
                 boolean hasEvent = inMonth && markers.events.containsKey(cDay);
 
-                // Cell fill (strictly uniform square-circle corner radius!)
+                int outCellFill = TanggalanWidgetSpec.blendOpaque(pal.cellTint(dark), solidCardBg, 0.36f);
+                // Cell fill (strictly uniform square-circle corner radius, 100% solid!)
                 if (isToday) {
                     cellPaint.setColor(pal.primary);
                     canvas.drawRoundRect(rect, uniformCorner, uniformCorner, cellPaint);
@@ -491,13 +494,11 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
                     cellPaint.setColor(pal.cellTint(dark));
                     canvas.drawRoundRect(rect, uniformCorner, uniformCorner, cellPaint);
                 } else if (!inMonth) {
-                    cellPaint.setColor(
-                        TanggalanWidgetSpec.withAlpha(pal.cellTint(dark), dark ? 14 : 10)
-                    );
+                    cellPaint.setColor(outCellFill);
                     canvas.drawRoundRect(rect, uniformCorner, uniformCorner, cellPaint);
                 }
 
-                // Number color with high contrast in Dark Mode
+                // Number color with high contrast in Dark Mode (100% solid blended)
                 int numColor;
                 if (isToday) {
                     numColor = Color.WHITE;
@@ -509,7 +510,7 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
                     numColor = WidgetPrefs.getTextPrimary(dark);
                 }
                 if (!inMonth) {
-                    numColor = TanggalanWidgetSpec.withAlpha(numColor, Math.round(outAlpha * 255f));
+                    numColor = TanggalanWidgetSpec.blendOpaque(numColor, outCellFill, outAlpha);
                 }
                 numPaint.setColor(numColor);
 
@@ -518,10 +519,10 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
                 String pasShort = WidgetPrefs.computePasaranShort(cYear, cMonth, cDay);
                 String cellSub = hd.day + "·" + pasShort;
                 int subColor = isToday
-                    ? TanggalanWidgetSpec.withAlpha(Color.WHITE, 224)
+                    ? TanggalanWidgetSpec.blendOpaque(Color.WHITE, pal.primary, 0.88f)
                     : WidgetPrefs.getTextMuted(dark);
                 if (!inMonth) {
-                    subColor = TanggalanWidgetSpec.withAlpha(subColor, Math.round(outAlpha * 255f));
+                    subColor = TanggalanWidgetSpec.blendOpaque(subColor, outCellFill, outAlpha);
                 }
                 subPaint.setColor(subColor);
 
@@ -556,8 +557,8 @@ public class MonthlyCalendarWidgetReceiver extends AppWidgetProvider {
                             canvas.drawCircle(dx + 3f, dotY, 3.2f, dotPaint);
                         }
                     } else if (isToday) {
-                        // Subtle signature motif ▬ ● ● inside today's squircle when no other dots
-                        dotPaint.setColor(TanggalanWidgetSpec.withAlpha(Color.WHITE, 210));
+                        // Subtle signature motif ▬ ● ● inside today's squircle when no other dots (solid blend)
+                        dotPaint.setColor(TanggalanWidgetSpec.blendOpaque(Color.WHITE, pal.primary, 0.84f));
                         canvas.drawRoundRect(new RectF(cx - 14f, dotY - 2.6f, cx - 2f, dotY + 2.6f), 2.6f, 2.6f, dotPaint);
                         canvas.drawCircle(cx + 4f, dotY, 2.6f, dotPaint);
                         canvas.drawCircle(cx + 12f, dotY, 2.6f, dotPaint);

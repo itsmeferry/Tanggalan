@@ -36,6 +36,8 @@ public final class WidgetPrefs {
     public static final String KEY_THEME_PRIMARY = "theme_primary";
     public static final String KEY_NEXT_HOLIDAY_TITLE = "next_holiday_title";
     public static final String KEY_NEXT_HOLIDAY_DATE = "next_holiday_date";
+    public static final String KEY_NEXT_HOLIDAY2_TITLE = "next_holiday2_title";
+    public static final String KEY_NEXT_HOLIDAY2_DATE = "next_holiday2_date";
     public static final String KEY_NEXT_CUTI_TITLE = "next_cuti_title";
     public static final String KEY_NEXT_CUTI_DATE = "next_cuti_date";
     public static final String KEY_NEXT_EVENT_TITLE = "next_event_title";
@@ -62,6 +64,8 @@ public final class WidgetPrefs {
     public static final String KEY_MONTH_EVENTS_CSV = "month_events_csv";
     public static final String KEY_MONTH_CSV_YM = "month_csv_ym";
     public static final String KEY_WEEK_START = "week_start";
+    public static final String KEY_REGION = "region_code";
+    public static final String KEY_SPLIT_FLIP = "split_widget_flip_30_70";
 
     public static final String EXTRA_WIDGET_ACTION = "tanggalan_action";
     public static final String EXTRA_WIDGET_DATE = "tanggalan_date";
@@ -158,6 +162,21 @@ public final class WidgetPrefs {
     public static boolean isWeekStartSunday(Context context) {
         String raw = prefs(context).getString(KEY_WEEK_START, "mon");
         return "sun".equalsIgnoreCase(raw);
+    }
+
+    public static String getRegion(Context context) {
+        String raw = prefs(context).getString(KEY_REGION, "ID");
+        if (raw == null || raw.trim().isEmpty()) return "ID";
+        return raw.trim().toUpperCase(Locale.US);
+    }
+
+    public static boolean isSplitFlipped(Context context) {
+        return prefs(context).getBoolean(KEY_SPLIT_FLIP, false);
+    }
+
+    public static void setSplitFlipped(Context context, boolean flipped) {
+        prefs(context).edit().putBoolean(KEY_SPLIT_FLIP, flipped).apply();
+        scheduleRefreshAllWidgets(context);
     }
 
     public static String getPaletteCode(Context context) {
@@ -293,6 +312,27 @@ public final class WidgetPrefs {
         }
         if (textScale != null && !textScale.trim().isEmpty()) {
             ed.putString(KEY_TEXT_SCALE, textScale.trim());
+        }
+        ed.apply();
+        scheduleRefreshAllWidgets(context);
+    }
+
+    /** Optional Sesi #19 extended sync for 3x1 National Holiday footer & region code. */
+    public static void saveFollowingHoliday(
+        Context context,
+        String followingHolidayTitle,
+        String followingHolidayDate,
+        String region
+    ) {
+        SharedPreferences.Editor ed = prefs(context).edit();
+        if (followingHolidayTitle != null) {
+            ed.putString(KEY_NEXT_HOLIDAY2_TITLE, followingHolidayTitle.trim());
+        }
+        if (followingHolidayDate != null) {
+            ed.putString(KEY_NEXT_HOLIDAY2_DATE, followingHolidayDate.trim());
+        }
+        if (region != null && !region.trim().isEmpty()) {
+            ed.putString(KEY_REGION, region.trim().toUpperCase(Locale.US));
         }
         ed.apply();
         scheduleRefreshAllWidgets(context);
@@ -434,8 +474,21 @@ public final class WidgetPrefs {
         return s.substring(0, 1) + s.substring(1).toLowerCase(Locale.US);
     }
 
+    public static String formatMonthShort(Calendar cal) {
+        return MONTHS_SHORT_ID[cal.get(Calendar.MONTH)].toUpperCase(Locale.US);
+    }
+
+    public static String formatMonthShortDate(Calendar cal) {
+        return String.format(Locale.US, "%02d", cal.get(Calendar.DAY_OF_MONTH))
+            + " " + MONTHS_SHORT_ID[cal.get(Calendar.MONTH)];
+    }
+
     public static String formatShortDateDayMonth(Calendar cal) {
         return cal.get(Calendar.DAY_OF_MONTH) + " " + MONTHS_SHORT_ID[cal.get(Calendar.MONTH)];
+    }
+
+    public static String formatYearRegionLabel(Context context, Calendar cal) {
+        return cal.get(Calendar.YEAR) + " · " + getRegion(context);
     }
 
     public static String computePasaran(int year, int monthZeroBased, int day) {
@@ -659,6 +712,17 @@ public final class WidgetPrefs {
         );
     }
 
+    public static UpcomingItem resolveFollowingHoliday(Context context) {
+        SharedPreferences sp = prefs(context);
+        return buildUpcoming(
+            context,
+            sp.getString(KEY_NEXT_HOLIDAY2_TITLE, ""),
+            sp.getString(KEY_NEXT_HOLIDAY2_DATE, ""),
+            true,
+            false
+        );
+    }
+
     public static UpcomingItem resolveNextCuti(Context context) {
         SharedPreferences sp = prefs(context);
         return buildUpcoming(
@@ -851,6 +915,15 @@ public final class WidgetPrefs {
             if (iconIds != null && iconIds.length > 0) {
                 for (int id : iconIds) {
                     DateIconWidgetReceiver.updateWidgetSync(app, mgr, id);
+                }
+            }
+
+            int[] splitIds = mgr.getAppWidgetIds(
+                new ComponentName(app, SplitCalendarWidgetReceiver.class)
+            );
+            if (splitIds != null && splitIds.length > 0) {
+                for (int id : splitIds) {
+                    SplitCalendarWidgetReceiver.updateWidgetSync(app, mgr, id);
                 }
             }
         } catch (Exception ignored) {

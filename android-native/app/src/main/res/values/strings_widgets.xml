@@ -6,4 +6,6 @@
     <string name="widget_countdown_desc">Hitung mundur H-X menuju libur nasional atau agenda terdekat</string>
     <string name="widget_date_icon_label">Tanggalan · Ikon 1×1</string>
     <string name="widget_date_icon_desc">Ikon tanggal hari ini yang otomatis mengikuti warna tema aktif</string>
+    <string name="widget_split_calendar_label">Tanggalan · Split 70:30</string>
+    <string name="widget_split_calendar_desc">Kalender ringkas dengan panel Libur, Cuti Bersama, Event, dan Catatan Islam</string>
 </resources>

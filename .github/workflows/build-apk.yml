@@ -214,6 +214,7 @@ jobs:
               ".widgets.MonthlyCalendarWidgetReceiver",
               ".widgets.CountdownWidgetReceiver",
               ".widgets.DateIconWidgetReceiver",
+              ".widgets.SplitCalendarWidgetReceiver",
           }
           for elem in list(app.findall("receiver")):
               if elem.get(f"{ns}name", "") in managed_receivers:
@@ -253,11 +254,12 @@ jobs:
           ]:
               ET.SubElement(rflt, "action", {f"{ns}name": act_name})
 
-          # Add 3 native RemoteViews home/lock screen widget receivers (all listen to date/time/tz/boot/upgrade)
+          # Add 4 native RemoteViews home/lock screen widget receivers (all listen to date/time/tz/boot/upgrade)
           widget_specs = [
               (".widgets.MonthlyCalendarWidgetReceiver", "@string/widget_monthly_label", "@xml/monthly_calendar_widget_info", True),
               (".widgets.CountdownWidgetReceiver", "@string/widget_countdown_label", "@xml/countdown_widget_info", True),
               (".widgets.DateIconWidgetReceiver", "@string/widget_date_icon_label", "@xml/date_icon_widget_info", True),
+              (".widgets.SplitCalendarWidgetReceiver", "@string/widget_split_calendar_label", "@xml/split_calendar_widget_info", True),
           ]
           for wname, wlabel, wxml, extra_date_actions in widget_specs:
               wrecv = ET.SubElement(app, "receiver", {
@@ -338,6 +340,8 @@ jobs:
               "values/colors_palette_icons.xml",
               "values/strings_widgets.xml",
               "drawable/widget_bg_rounded.xml",
+              "drawable/widget_bg_solid_light.xml",
+              "drawable/widget_bg_solid_dark.xml",
               "drawable/widget_squircle_rounded.xml",
               "drawable/widget_pill_rounded.xml",
               "drawable/widget_capsule_top.xml",
@@ -352,15 +356,20 @@ jobs:
               "drawable/widget_dot_green.xml",
               "drawable-nodpi/widget_preview_date_icon.png",
               "drawable-nodpi/widget_preview_countdown.png",
+              "drawable-nodpi/widget_preview_split_calendar.png",
               "drawable-nodpi/widget_preview_monthly_calendar.png",
               "layout/widget_monthly_calendar.xml",
               "layout/widget_monthly_calendar_compact.xml",
+              "layout/widget_split_calendar.xml",
+              "layout/widget_split_calendar_flipped.xml",
               "layout/widget_countdown.xml",
               "layout/widget_date_icon.xml",
               "layout/widget_preview_monthly_calendar.xml",
+              "layout/widget_preview_split_calendar.xml",
               "layout/widget_preview_countdown.xml",
               "layout/widget_preview_date_icon.xml",
               "xml/monthly_calendar_widget_info.xml",
+              "xml/split_calendar_widget_info.xml",
               "xml/countdown_widget_info.xml",
               "xml/date_icon_widget_info.xml",
           ]:
@@ -370,7 +379,7 @@ jobs:
               for fname in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png", "ic_launcher_background.png"]:
                   assert os.path.isfile(os.path.join(res_root, dens, fname)), f"Missing {dens}/{fname}"
 
-          print("AndroidManifest.xml, 434 daily palette aliases, 3 widget receivers, and ALL resources validated.")
+          print("AndroidManifest.xml, 434 daily palette aliases, 4 widget receivers, and ALL resources validated.")
           PY
 
       - name: Prepare signing keystore (permanent release keystore required)
