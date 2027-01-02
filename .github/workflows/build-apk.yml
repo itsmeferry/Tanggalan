@@ -143,13 +143,18 @@ jobs:
           tree = ET.parse(manifest_path)
           root = tree.getroot()
 
-          # Ensure RECEIVE_BOOT_COMPLETED + REQUEST_INSTALL_PACKAGES permissions exist
-          # (REQUEST_INSTALL_PACKAGES: pembaruan otomatis membuka installer Android)
-          perms = {p.get(f"{ns}name") for p in root.findall("uses-permission")}
-          for perm_name in [
+          # Ensure RECEIVE_BOOT_COMPLETED + REQUEST_INSTALL_PACKAGES +
+          # READ_CALENDAR + WRITE_CALENDAR permissions exist
+          # (REQUEST_INSTALL_PACKAGES: pembaruan otomatis membuka installer Android;
+          #  READ/WRITE_CALENDAR: sinkron kalender perangkat poin 2)
+          required_perms = [
               "android.permission.RECEIVE_BOOT_COMPLETED",
               "android.permission.REQUEST_INSTALL_PACKAGES",
-          ]:
+              "android.permission.READ_CALENDAR",
+              "android.permission.WRITE_CALENDAR",
+          ]
+          perms = {p.get(f"{ns}name") for p in root.findall("uses-permission")}
+          for perm_name in required_perms:
               if perm_name not in perms:
                   perm = ET.Element("uses-permission", {f"{ns}name": perm_name})
                   root.insert(0, perm)
@@ -224,7 +229,11 @@ jobs:
 
           # Re-parse & validate strictly
           vtree = ET.parse(manifest_path)
-          vapp = vtree.getroot().find("application")
+          vroot = vtree.getroot()
+          vperms = {p.get(f"{ns}name") for p in vroot.findall("uses-permission")}
+          for perm_name in required_perms:
+              assert perm_name in vperms, f"Missing required permission: {perm_name}"
+          vapp = vroot.find("application")
           aliases = vapp.findall("activity-alias")
           assert len(aliases) == 31, f"Expected 31 aliases, found {len(aliases)}"
           enabled = []
